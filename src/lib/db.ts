@@ -1,0 +1,1421 @@
+import { Pool, type PoolClient, type QueryResultRow } from "pg";
+import { generateId } from "./security";
+import { seedDatabaseIfNeeded } from "./seed";
+
+export interface PlatformSettingsRow {
+  id: number;
+  fee_percent: number;
+  promo_zero_fee: number;
+  treasury_base: string;
+  treasury_polygon: string;
+  treasury_arbitrum: string;
+  treasury_bsc: string;
+  treasury_base_sepolia: string;
+  router_base: string;
+  router_polygon: string;
+  router_arbitrum: string;
+  router_bsc: string;
+  router_base_sepolia: string;
+  updated_at: string;
+}
+
+export type AffiliatePayoutChain =
+  | "base"
+  | "polygon"
+  | "arbitrum"
+  | "bsc"
+  | "solana";
+
+export type AffiliatePayoutToken = "USDC" | "USDT";
+
+export interface UserRow {
+  id: string;
+  username: string;
+  password_hash: string;
+  email_encrypted: string | null;
+  personal_key_hash: string;
+  personal_key_encrypted: string;
+  default_payout_wallet: string;
+  role: "merchant" | "super_admin";
+  status: "active" | "banned";
+  is_verified: number;
+  two_fa_enabled: number;
+  telegram_chat_id: string | null;
+  dashboard_mode: "freelancer" | "developer";
+  bio: string | null;
+  mode_onboarded: number;
+  referral_code: string | null;
+  referred_by_user_id: string | null;
+  affiliate_rate_override: number | null;
+  affiliate_payout_chain: AffiliatePayoutChain;
+  affiliate_payout_token: AffiliatePayoutToken;
+  affiliate_payout_address: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AffiliateClickRow {
+  id: string;
+  referrer_user_id: string;
+  referral_code: string;
+  landing_path: string;
+  visitor_hash: string;
+  created_at: string;
+}
+
+export interface AffiliateCommissionRow {
+  id: string;
+  referrer_user_id: string;
+  referred_merchant_id: string;
+  invoice_id: string;
+  chain: string;
+  token: string;
+  invoice_usd_amount: number;
+  protocol_fee_usd: number;
+  commission_rate: number;
+  commission_usd: number;
+  status: "pending" | "paid" | "reversed";
+  payout_batch_id: string | null;
+  created_at: string;
+}
+
+export interface AffiliatePayoutRow {
+  id: string;
+  affiliate_user_id: string;
+  amount_usd: number;
+  payout_chain: AffiliatePayoutChain;
+  payout_token: AffiliatePayoutToken;
+  payout_address: string;
+  tx_hash: string;
+  status: "completed";
+  paid_by_admin_id: string;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface MerchantRow {
+  id: string;
+  user_id: string;
+  name: string;
+  website_url: string | null;
+  api_key_prefix: string;
+  api_key_hash: string;
+  api_key_encrypted: string;
+  webhook_secret_encrypted: string;
+  callback_url: string | null;
+  default_settlement_mode: "auto" | "router_split" | "direct_p2p";
+  wallet_base: string;
+  wallet_polygon: string;
+  wallet_arbitrum: string;
+  wallet_bsc: string;
+  wallet_base_sepolia: string;
+  solana_payout_address: string;
+  bitcoin_payout_address: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InvoiceRow {
+  id: string;
+  merchant_id: string;
+  order_id: string;
+  base_amount: number;
+  pay_amount: string;
+  pay_amount_units: string;
+  fee_percent: number;
+  fee_amount: string;
+  merchant_amount: string;
+  currency: "USDC" | "USDT" | "SOL" | "BTC";
+  network:
+    | "base"
+    | "polygon"
+    | "arbitrum"
+    | "bsc"
+    | "base_sepolia"
+    | "solana"
+    | "bitcoin";
+  payment_family?: "evm" | "solana" | "bitcoin";
+  token_address: string;
+  token_decimals: number;
+  settlement_mode: "router_split" | "direct_p2p";
+  merchant_wallet: string;
+  treasury_wallet: string;
+  router_address: string | null;
+  invoice_bytes32: string;
+  micro_offset: number;
+  status: "pending" | "confirming" | "paid" | "expired";
+  tx_hash: string | null;
+  payer_wallet: string | null;
+  confirmations: number;
+  callback_url: string | null;
+  success_url: string | null;
+  metadata_json: string | null;
+  allow_open_amount: number;
+  description: string | null;
+  paid_at: string | null;
+  expires_at: string;
+  created_at: string;
+  created_block: string | null;
+}
+
+export interface AdSlotRow {
+  slot_key:
+    | "header_banner"
+    | "checkout_top"
+    | "checkout_verifying"
+    | "checkout_bottom"
+    | "blog_sidebar"
+    | "footer_banner";
+  label: string;
+  dimensions: string;
+  html_code: string;
+  is_enabled: number;
+  requires_consent: number;
+  impressions: number;
+  updated_at: string;
+}
+
+export interface BlogPostRow {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string | null;
+  meta_title: string;
+  meta_description: string;
+  canonical_url: string | null;
+  focus_keyword: string;
+  category: string;
+  tags_json: string;
+  key_takeaways_json: string;
+  faq_json: string;
+  sources_json: string;
+  author_name: string;
+  author_role: string;
+  author_bio: string | null;
+  reviewer_name: string;
+  reviewer_role: string | null;
+  last_reviewed_at: string | null;
+  reading_time: number;
+  reading_time_min: number;
+  schema_type: "TechArticle" | "Article" | "HowTo";
+  featured: number;
+  content: string;
+  is_published: number;
+  publish_status: "published" | "scheduled" | "draft";
+  scheduled_for: string | null;
+  published_at: string;
+  updated_at: string;
+}
+
+export type GuideDifficultyLevel =
+  | "beginner"
+  | "intermediate"
+  | "advanced"
+  | "expert";
+
+export type GuideLearningTrack =
+  | "fundamentals"
+  | "merchants"
+  | "developers"
+  | "security";
+
+export interface GuideStepItem {
+  step_number: number;
+  title: string;
+  body_markdown: string;
+  verification: string;
+}
+
+export interface GuideRelatedLink {
+  label: string;
+  href: string;
+}
+
+export interface GuideRow {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string;
+  meta_title: string;
+  meta_description: string;
+  difficulty_level: GuideDifficultyLevel;
+  learning_track: GuideLearningTrack;
+  track_order: number;
+  estimated_minutes: number;
+  prerequisites_json: string;
+  key_takeaways_json: string;
+  intro_markdown: string;
+  steps_json: string;
+  deep_dive_markdown: string;
+  faq_json: string;
+  sources_json: string;
+  related_links_json: string;
+  author_name: string;
+  author_role: string;
+  reviewer_name: string;
+  reviewer_role: string;
+  last_reviewed_at: string;
+  publish_status: "published" | "scheduled" | "draft";
+  scheduled_for: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WebhookLogRow {
+  id: string;
+  invoice_id: string;
+  merchant_id: string;
+  target_url: string;
+  payload_json: string;
+  signature: string;
+  http_status: number | null;
+  response_body: string | null;
+  attempt_number: number;
+  success: number;
+  created_at: string;
+}
+
+export interface SecurityLogRow {
+  id: string;
+  user_id: string | null;
+  event_type: string;
+  ip_address: string;
+  user_agent: string | null;
+  severity: "info" | "warning" | "critical";
+  details: string;
+  created_at: string;
+}
+
+export interface RpcEndpointRow {
+  id: string;
+  chain_key:
+    | "base"
+    | "polygon"
+    | "arbitrum"
+    | "bsc"
+    | "base_sepolia"
+    | "solana"
+    | "bitcoin";
+  label: string;
+  encrypted_url: string;
+  priority: number;
+  is_enabled: number;
+  status: "healthy" | "cooldown" | "failed";
+  last_latency_ms: number | null;
+  last_block_number: string | null;
+  failure_count: number;
+  last_error: string | null;
+  cooldown_until: string | null;
+  last_checked_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SystemSettingRow {
+  key: string;
+  value: string;
+  updated_at: string;
+}
+
+export interface AdminAuditLogRow {
+  id: string;
+  admin_user_id: string;
+  admin_username: string;
+  actor_email?: string | null;
+  action: string;
+  target: string;
+  details_json: string;
+  metadata_json?: Record<string, unknown> | null;
+  ip_address: string;
+  user_agent?: string | null;
+  created_at: string;
+}
+
+export interface Admin2FaSettingsRow {
+  user_id: string;
+  totp_enabled: number;
+  totp_secret_encrypted: string | null;
+  totp_pending_secret_encrypted: string | null;
+  telegram_enabled: number;
+  telegram_chat_id: string | null;
+  active_mode: "none" | "totp" | "telegram" | "both";
+  updated_at: string;
+}
+
+export interface AdminRecoveryCodeRow {
+  id: string;
+  user_id: string;
+  code_salt: string;
+  code_hash: string;
+  used_at: string | null;
+  created_at: string;
+}
+
+export interface AmlScreenedAddressRow {
+  id: string;
+  address: string;
+  chain_scope: string;
+  risk_category: "sanctions" | "exploit" | "scam" | "custom_block";
+  source: string;
+  reason: string | null;
+  is_active: number;
+  created_at: string;
+}
+
+export interface AmlScreeningEventRow {
+  id: string;
+  address: string;
+  context: "merchant_wallet_save" | "invoice_verify_payer" | "checkout_check";
+  invoice_id: string | null;
+  action_taken: "blocked" | "flagged";
+  risk_category: string | null;
+  created_at: string;
+}
+
+export type ContactMessageCategory =
+  | "technical_support"
+  | "merchant_integration"
+  | "security_vulnerability"
+  | "privacy_gdpr"
+  | "business_partnership";
+
+export type ContactMessageStatus =
+  | "new"
+  | "in_progress"
+  | "replied"
+  | "archived";
+
+export interface ContactMessageRow {
+  id: string;
+  name: string;
+  email: string;
+  category: ContactMessageCategory;
+  subject: string;
+  message: string;
+  status: ContactMessageStatus;
+  admin_notes: string | null;
+  reply_body: string | null;
+  replied_at: string | null;
+  replied_by: string | null;
+  email_delivery_status: "pending" | "sent" | "skipped_no_api_key" | "failed";
+  ip_hash: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __payvifyPgPool: Pool | undefined;
+  // eslint-disable-next-line no-var
+  var __payvifyInitPromise: Promise<void> | undefined;
+  // eslint-disable-next-line no-var
+  var __payvifyDbReady: boolean | undefined;
+  // eslint-disable-next-line no-var
+  var __payvifyRuntimeConfigCache:
+    | { expiresAt: number; data: unknown }
+    | undefined;
+}
+
+function shouldUseSsl(connectionString: string): boolean | { rejectUnauthorized: boolean } {
+  try {
+    const parsed = new URL(connectionString);
+    const host = parsed.hostname.toLowerCase();
+    if (host === "localhost" || host === "127.0.0.1" || host === "::1") {
+      return process.env.NODE_ENV === "production"
+        ? { rejectUnauthorized: false }
+        : false;
+    }
+    if (
+      host.endsWith(".supabase.com") ||
+      host.endsWith(".supabase.co") ||
+      host.includes("supabase") ||
+      process.env.NODE_ENV === "production"
+    ) {
+      return { rejectUnauthorized: false };
+    }
+    return { rejectUnauthorized: false };
+  } catch {
+    return process.env.NODE_ENV === "production"
+      ? { rejectUnauthorized: false }
+      : false;
+  }
+}
+
+export function getPool(): Pool {
+  if (globalThis.__payvifyPgPool) {
+    return globalThis.__payvifyPgPool;
+  }
+
+  const connectionString = process.env.DATABASE_URL?.trim();
+  if (!connectionString) {
+    throw new Error(
+      "DATABASE_URL environment variable is not configured for PostgreSQL."
+    );
+  }
+
+  const pool = new Pool({
+    connectionString,
+    max: 5,
+    idleTimeoutMillis: 20000,
+    connectionTimeoutMillis: 10000,
+    allowExitOnIdle: true,
+    ssl: shouldUseSsl(connectionString),
+  });
+
+  pool.on("error", (err) => {
+    console.error("[Payvify DB Pool] Unexpected idle client error:", err.message);
+  });
+
+  globalThis.__payvifyPgPool = pool;
+  return pool;
+}
+
+/**
+ * Low-level unnamed query helper (safe for Supabase PgBouncer Transaction Pooler port 6543).
+ */
+export async function rawQuery<T extends QueryResultRow = Record<string, unknown>>(
+  sql: string,
+  params: unknown[] = [],
+  client?: PoolClient
+): Promise<T[]> {
+  const runner = client ?? getPool();
+  const res =
+    params.length > 0 ? await runner.query<T>(sql, params) : await runner.query<T>(sql);
+  return res.rows;
+}
+
+export async function rawQueryOne<T extends QueryResultRow = Record<string, unknown>>(
+  sql: string,
+  params: unknown[] = [],
+  client?: PoolClient
+): Promise<T | null> {
+  const rows = await rawQuery<T>(sql, params, client);
+  return rows[0] ?? null;
+}
+
+export async function rawExecute(
+  sql: string,
+  params: unknown[] = [],
+  client?: PoolClient
+): Promise<{ rowCount: number }> {
+  const runner = client ?? getPool();
+  const res = params.length > 0 ? await runner.query(sql, params) : await runner.query(sql);
+  return { rowCount: res.rowCount ?? 0 };
+}
+
+export async function withRawTransaction<T>(
+  fn: (client: PoolClient) => Promise<T>
+): Promise<T> {
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+    const result = await fn(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      // Ignore rollback error if connection dropped
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+const POSTGRES_SCHEMA_DDL = `
+  CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    username TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    email_encrypted TEXT,
+    personal_key_hash TEXT NOT NULL,
+    personal_key_encrypted TEXT NOT NULL,
+    default_payout_wallet TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'merchant',
+    status TEXT NOT NULL DEFAULT 'active',
+    is_verified INTEGER NOT NULL DEFAULT 0,
+    two_fa_enabled INTEGER NOT NULL DEFAULT 0,
+    telegram_chat_id TEXT,
+    dashboard_mode TEXT NOT NULL DEFAULT 'freelancer',
+    bio TEXT,
+    mode_onboarded INTEGER NOT NULL DEFAULT 0,
+    referral_code TEXT,
+    referred_by_user_id TEXT REFERENCES users(id),
+    affiliate_rate_override DOUBLE PRECISION,
+    affiliate_payout_chain TEXT NOT NULL DEFAULT 'base',
+    affiliate_payout_token TEXT NOT NULL DEFAULT 'USDC',
+    affiliate_payout_address TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_lower
+    ON users (LOWER(username));
+
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_users_referral_code
+    ON users(referral_code)
+    WHERE referral_code IS NOT NULL AND referral_code != '';
+
+  CREATE TABLE IF NOT EXISTS otp_challenges (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    purpose TEXT NOT NULL,
+    code_hash TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 3,
+    expires_at BIGINT NOT NULL,
+    consumed INTEGER NOT NULL DEFAULT 0,
+    metadata_json TEXT,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS merchants (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    website_url TEXT,
+    api_key_prefix TEXT NOT NULL,
+    api_key_hash TEXT NOT NULL UNIQUE,
+    api_key_encrypted TEXT NOT NULL,
+    webhook_secret_encrypted TEXT NOT NULL,
+    callback_url TEXT,
+    default_settlement_mode TEXT NOT NULL DEFAULT 'auto',
+    wallet_base TEXT NOT NULL,
+    wallet_polygon TEXT NOT NULL,
+    wallet_arbitrum TEXT NOT NULL,
+    wallet_bsc TEXT NOT NULL,
+    wallet_base_sepolia TEXT NOT NULL,
+    solana_payout_address TEXT NOT NULL DEFAULT '',
+    bitcoin_payout_address TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS platform_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    fee_percent DOUBLE PRECISION NOT NULL DEFAULT 0.50,
+    promo_zero_fee INTEGER NOT NULL DEFAULT 0,
+    treasury_base TEXT NOT NULL,
+    treasury_polygon TEXT NOT NULL,
+    treasury_arbitrum TEXT NOT NULL,
+    treasury_bsc TEXT NOT NULL,
+    treasury_base_sepolia TEXT NOT NULL,
+    router_base TEXT NOT NULL DEFAULT '',
+    router_polygon TEXT NOT NULL DEFAULT '',
+    router_arbitrum TEXT NOT NULL DEFAULT '',
+    router_bsc TEXT NOT NULL DEFAULT '',
+    router_base_sepolia TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS invoices (
+    id TEXT PRIMARY KEY,
+    merchant_id TEXT NOT NULL REFERENCES merchants(id) ON DELETE CASCADE,
+    order_id TEXT NOT NULL,
+    base_amount DOUBLE PRECISION NOT NULL,
+    pay_amount TEXT NOT NULL,
+    pay_amount_units TEXT NOT NULL,
+    fee_percent DOUBLE PRECISION NOT NULL,
+    fee_amount TEXT NOT NULL,
+    merchant_amount TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    network TEXT NOT NULL,
+    payment_family TEXT NOT NULL DEFAULT 'evm',
+    token_address TEXT NOT NULL,
+    token_decimals INTEGER NOT NULL,
+    settlement_mode TEXT NOT NULL,
+    merchant_wallet TEXT NOT NULL,
+    treasury_wallet TEXT NOT NULL,
+    router_address TEXT,
+    invoice_bytes32 TEXT NOT NULL,
+    micro_offset INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'pending',
+    tx_hash TEXT,
+    payer_wallet TEXT,
+    confirmations INTEGER NOT NULL DEFAULT 0,
+    callback_url TEXT,
+    success_url TEXT,
+    metadata_json TEXT,
+    allow_open_amount INTEGER NOT NULL DEFAULT 0,
+    description TEXT,
+    paid_at TEXT,
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    created_block TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS webhook_logs (
+    id TEXT PRIMARY KEY,
+    invoice_id TEXT NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+    merchant_id TEXT NOT NULL REFERENCES merchants(id) ON DELETE CASCADE,
+    target_url TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    signature TEXT NOT NULL,
+    http_status INTEGER,
+    response_body TEXT,
+    attempt_number INTEGER NOT NULL DEFAULT 1,
+    success INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS ad_slots (
+    slot_key TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    dimensions TEXT NOT NULL,
+    html_code TEXT NOT NULL,
+    is_enabled INTEGER NOT NULL DEFAULT 1,
+    requires_consent INTEGER NOT NULL DEFAULT 0,
+    impressions INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS blog_posts (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    slug TEXT NOT NULL UNIQUE,
+    excerpt TEXT,
+    meta_title TEXT NOT NULL,
+    meta_description TEXT NOT NULL,
+    canonical_url TEXT,
+    focus_keyword TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'Guides',
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    key_takeaways_json TEXT NOT NULL DEFAULT '[]',
+    faq_json TEXT NOT NULL DEFAULT '[]',
+    sources_json TEXT NOT NULL DEFAULT '[]',
+    author_name TEXT NOT NULL,
+    author_role TEXT NOT NULL,
+    author_bio TEXT,
+    reviewer_name TEXT NOT NULL,
+    reviewer_role TEXT,
+    last_reviewed_at TEXT,
+    reading_time INTEGER NOT NULL DEFAULT 10,
+    reading_time_min INTEGER NOT NULL DEFAULT 10,
+    schema_type TEXT NOT NULL DEFAULT 'TechArticle',
+    featured INTEGER NOT NULL DEFAULT 0,
+    content TEXT NOT NULL,
+    is_published INTEGER NOT NULL DEFAULT 1,
+    publish_status TEXT NOT NULL DEFAULT 'published',
+    scheduled_for TEXT,
+    published_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS security_logs (
+    id TEXT PRIMARY KEY,
+    user_id TEXT,
+    event_type TEXT NOT NULL,
+    ip_address TEXT NOT NULL,
+    user_agent TEXT,
+    severity TEXT NOT NULL DEFAULT 'info',
+    details TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS rate_limits (
+    key TEXT PRIMARY KEY,
+    count INTEGER NOT NULL,
+    reset_at BIGINT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS rpc_endpoints (
+    id TEXT PRIMARY KEY,
+    chain_key TEXT NOT NULL,
+    label TEXT NOT NULL,
+    encrypted_url TEXT NOT NULL,
+    priority INTEGER NOT NULL DEFAULT 1,
+    is_enabled INTEGER NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'healthy',
+    last_latency_ms INTEGER,
+    last_block_number TEXT,
+    failure_count INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    cooldown_until TEXT,
+    last_checked_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS system_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS admin_audit_logs (
+    id TEXT PRIMARY KEY,
+    admin_user_id TEXT NOT NULL,
+    admin_username TEXT NOT NULL,
+    actor_email TEXT,
+    action TEXT NOT NULL,
+    target TEXT NOT NULL,
+    details_json TEXT NOT NULL,
+    metadata_json JSONB,
+    ip_address TEXT NOT NULL,
+    user_agent TEXT,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS admin_2fa_settings (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    totp_enabled INTEGER NOT NULL DEFAULT 0,
+    totp_secret_encrypted TEXT,
+    totp_pending_secret_encrypted TEXT,
+    telegram_enabled INTEGER NOT NULL DEFAULT 0,
+    telegram_chat_id TEXT,
+    active_mode TEXT NOT NULL DEFAULT 'none',
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS admin_recovery_codes (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code_salt TEXT NOT NULL,
+    code_hash TEXT NOT NULL,
+    used_at TEXT,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS aml_screened_addresses (
+    id TEXT PRIMARY KEY,
+    address TEXT UNIQUE NOT NULL,
+    chain_scope TEXT NOT NULL DEFAULT 'all',
+    risk_category TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'admin_manual',
+    reason TEXT,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS aml_screening_events (
+    id TEXT PRIMARY KEY,
+    address TEXT NOT NULL,
+    context TEXT NOT NULL,
+    invoice_id TEXT,
+    action_taken TEXT NOT NULL,
+    risk_category TEXT,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS contact_messages (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    category TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    message TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'new',
+    admin_notes TEXT,
+    reply_body TEXT,
+    replied_at TEXT,
+    replied_by TEXT,
+    email_delivery_status TEXT NOT NULL DEFAULT 'pending',
+    ip_hash TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS guides (
+    id TEXT PRIMARY KEY,
+    slug TEXT UNIQUE NOT NULL,
+    title TEXT NOT NULL,
+    subtitle TEXT NOT NULL,
+    meta_title TEXT NOT NULL,
+    meta_description TEXT NOT NULL,
+    difficulty_level TEXT NOT NULL,
+    learning_track TEXT NOT NULL,
+    track_order INTEGER NOT NULL DEFAULT 1,
+    estimated_minutes INTEGER NOT NULL DEFAULT 8,
+    prerequisites_json TEXT NOT NULL DEFAULT '[]',
+    key_takeaways_json TEXT NOT NULL DEFAULT '[]',
+    intro_markdown TEXT NOT NULL,
+    steps_json TEXT NOT NULL,
+    deep_dive_markdown TEXT NOT NULL,
+    faq_json TEXT NOT NULL DEFAULT '[]',
+    sources_json TEXT NOT NULL DEFAULT '[]',
+    related_links_json TEXT NOT NULL DEFAULT '[]',
+    author_name TEXT NOT NULL,
+    author_role TEXT NOT NULL,
+    reviewer_name TEXT NOT NULL,
+    reviewer_role TEXT NOT NULL,
+    last_reviewed_at TEXT NOT NULL,
+    publish_status TEXT NOT NULL DEFAULT 'published',
+    scheduled_for TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS affiliate_clicks (
+    id TEXT PRIMARY KEY,
+    referrer_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    referral_code TEXT NOT NULL,
+    landing_path TEXT NOT NULL DEFAULT '/',
+    visitor_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS affiliate_commissions (
+    id TEXT PRIMARY KEY,
+    referrer_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    referred_merchant_id TEXT NOT NULL REFERENCES merchants(id) ON DELETE CASCADE,
+    invoice_id TEXT UNIQUE NOT NULL,
+    chain TEXT NOT NULL,
+    token TEXT NOT NULL,
+    invoice_usd_amount DOUBLE PRECISION NOT NULL,
+    protocol_fee_usd DOUBLE PRECISION NOT NULL,
+    commission_rate DOUBLE PRECISION NOT NULL,
+    commission_usd DOUBLE PRECISION NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    payout_batch_id TEXT,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS affiliate_payouts (
+    id TEXT PRIMARY KEY,
+    affiliate_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    amount_usd DOUBLE PRECISION NOT NULL,
+    payout_chain TEXT NOT NULL,
+    payout_token TEXT NOT NULL,
+    payout_address TEXT NOT NULL,
+    tx_hash TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'completed',
+    paid_by_admin_id TEXT NOT NULL,
+    notes TEXT,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_merchants_user ON merchants(user_id);
+  CREATE INDEX IF NOT EXISTS idx_invoices_merchant ON invoices(merchant_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_invoices_status ON invoices(status, expires_at);
+  CREATE INDEX IF NOT EXISTS idx_webhook_logs_invoice ON webhook_logs(invoice_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_webhook_logs_merchant ON webhook_logs(merchant_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_blog_published ON blog_posts(is_published, published_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_security_logs_created ON security_logs(created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_rpc_endpoints_chain ON rpc_endpoints(chain_key, priority ASC);
+  CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit_logs(created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_aml_addresses_lookup ON aml_screened_addresses(address, is_active);
+  CREATE INDEX IF NOT EXISTS idx_aml_events_created ON aml_screening_events(created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_contact_messages_status ON contact_messages(status, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_guides_track ON guides(learning_track, track_order ASC);
+  CREATE INDEX IF NOT EXISTS idx_guides_publish ON guides(publish_status, scheduled_for);
+  CREATE INDEX IF NOT EXISTS idx_aff_clicks_ref ON affiliate_clicks(referrer_user_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_aff_comm_ref ON affiliate_commissions(referrer_user_id, status, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_aff_payouts_user ON affiliate_payouts(affiliate_user_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_admin_audit_action ON admin_audit_logs(action, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_admin_recovery_user ON admin_recovery_codes(user_id, used_at);
+`;
+
+const POSTGRES_SAFE_COLUMN_MIGRATIONS = `
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS dashboard_mode TEXT NOT NULL DEFAULT 'freelancer';
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS mode_onboarded INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_code TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by_user_id TEXT REFERENCES users(id);
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS affiliate_rate_override DOUBLE PRECISION;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS affiliate_payout_chain TEXT NOT NULL DEFAULT 'base';
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS affiliate_payout_token TEXT NOT NULL DEFAULT 'USDC';
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS affiliate_payout_address TEXT NOT NULL DEFAULT '';
+
+  ALTER TABLE merchants ADD COLUMN IF NOT EXISTS solana_payout_address TEXT NOT NULL DEFAULT '';
+  ALTER TABLE merchants ADD COLUMN IF NOT EXISTS bitcoin_payout_address TEXT NOT NULL DEFAULT '';
+
+  ALTER TABLE invoices ADD COLUMN IF NOT EXISTS allow_open_amount INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE invoices ADD COLUMN IF NOT EXISTS description TEXT;
+  ALTER TABLE invoices ADD COLUMN IF NOT EXISTS payment_family TEXT NOT NULL DEFAULT 'evm';
+
+  ALTER TABLE ad_slots ADD COLUMN IF NOT EXISTS requires_consent INTEGER NOT NULL DEFAULT 0;
+
+  ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS excerpt TEXT;
+  ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS canonical_url TEXT;
+  ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS tags_json TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS key_takeaways_json TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS sources_json TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS author_bio TEXT;
+  ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS reviewer_role TEXT;
+  ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS last_reviewed_at TEXT;
+  ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS reading_time_min INTEGER NOT NULL DEFAULT 10;
+  ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS schema_type TEXT NOT NULL DEFAULT 'TechArticle';
+  ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS featured INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS publish_status TEXT NOT NULL DEFAULT 'published';
+  ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS scheduled_for TEXT;
+
+  ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS actor_email TEXT;
+  ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS user_agent TEXT;
+  ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS metadata_json JSONB;
+`;
+
+async function backfillMissingReferralCodes(): Promise<void> {
+  const missingRefUsers = await rawQuery<{ id: string }>(
+    "SELECT id FROM users WHERE referral_code IS NULL OR referral_code = ''"
+  );
+  if (missingRefUsers.length === 0) return;
+
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  for (const u of missingRefUsers) {
+    let assigned = "";
+    for (let i = 0; i < 25; i++) {
+      let code = "PVF";
+      for (let c = 0; c < 6; c++) {
+        code += alphabet[Math.floor(Math.random() * alphabet.length)];
+      }
+      const exists = await rawQueryOne<{ id: string }>(
+        "SELECT id FROM users WHERE referral_code = $1 LIMIT 1",
+        [code]
+      );
+      if (!exists) {
+        assigned = code;
+        break;
+      }
+    }
+    if (!assigned) {
+      assigned = `PVF${u.id.replace(/[^a-zA-Z0-9]/g, "").slice(-6).toUpperCase()}`;
+    }
+    await rawExecute(
+      "UPDATE users SET referral_code = $1 WHERE id = $2",
+      [assigned, u.id]
+    );
+  }
+}
+
+async function runBootstrap(forceFullSeed: boolean): Promise<void> {
+  if (!forceFullSeed) {
+    try {
+      const probe = await rawQueryOne<{
+        g: number;
+        b: number;
+        s: number;
+        s9: number;
+      }>(
+        `SELECT
+          (SELECT COUNT(*)::int FROM guides) AS g,
+          (SELECT COUNT(*)::int FROM blog_posts) AS b,
+          (SELECT COUNT(*)::int FROM system_settings WHERE key = 'affiliate_enabled') AS s,
+          (SELECT COUNT(*)::int FROM system_settings WHERE key = 'sprint9_schema_v1') AS s9`
+      );
+      if (
+        probe &&
+        Number(probe.g) >= 20 &&
+        Number(probe.b) >= 40 &&
+        Number(probe.s) >= 1 &&
+        Number(probe.s9) >= 1
+      ) {
+        globalThis.__payvifyDbReady = true;
+        return;
+      }
+    } catch {
+      // Tables or columns not initialized yet; fall through to full DDL + idempotent seed.
+    }
+  }
+
+  const pool = getPool();
+  await pool.query(POSTGRES_SCHEMA_DDL);
+  await pool.query(POSTGRES_SAFE_COLUMN_MIGRATIONS);
+  await backfillMissingReferralCodes();
+  await seedDatabaseIfNeeded({ force: forceFullSeed });
+  globalThis.__payvifyDbReady = true;
+}
+
+export async function ensureDatabaseReady(options?: {
+  forceFullSeed?: boolean;
+}): Promise<void> {
+  const forceFullSeed = Boolean(options?.forceFullSeed);
+
+  if (!forceFullSeed && globalThis.__payvifyDbReady) {
+    return;
+  }
+
+  if (!forceFullSeed && globalThis.__payvifyInitPromise) {
+    return globalThis.__payvifyInitPromise;
+  }
+
+  const promise = runBootstrap(forceFullSeed).catch((err) => {
+    globalThis.__payvifyInitPromise = undefined;
+    globalThis.__payvifyDbReady = false;
+    throw err;
+  });
+
+  if (!forceFullSeed) {
+    globalThis.__payvifyInitPromise = promise;
+  }
+
+  return promise;
+}
+
+export async function query<T extends QueryResultRow = Record<string, unknown>>(
+  sql: string,
+  params: unknown[] = []
+): Promise<T[]> {
+  await ensureDatabaseReady();
+  return rawQuery<T>(sql, params);
+}
+
+export async function queryOne<T extends QueryResultRow = Record<string, unknown>>(
+  sql: string,
+  params: unknown[] = []
+): Promise<T | null> {
+  await ensureDatabaseReady();
+  return rawQueryOne<T>(sql, params);
+}
+
+export async function execute(
+  sql: string,
+  params: unknown[] = []
+): Promise<{ rowCount: number }> {
+  await ensureDatabaseReady();
+  return rawExecute(sql, params);
+}
+
+export async function withTransaction<T>(
+  fn: (client: PoolClient) => Promise<T>
+): Promise<T> {
+  await ensureDatabaseReady();
+  return withRawTransaction(fn);
+}
+
+export async function getPlatformSettings(): Promise<PlatformSettingsRow> {
+  let row = await queryOne<PlatformSettingsRow>(
+    "SELECT * FROM platform_settings WHERE id = 1"
+  );
+  if (!row) {
+    await ensureDatabaseReady({ forceFullSeed: true });
+    row = await queryOne<PlatformSettingsRow>(
+      "SELECT * FROM platform_settings WHERE id = 1"
+    );
+  }
+  if (!row) {
+    throw new Error("Platform settings singleton row could not be initialized.");
+  }
+  return {
+    ...row,
+    id: Number(row.id),
+    fee_percent: Number(row.fee_percent),
+    promo_zero_fee: Number(row.promo_zero_fee),
+  };
+}
+
+export function getEffectiveFeePercent(settings: PlatformSettingsRow): number {
+  if (Number(settings.promo_zero_fee) === 1) {
+    return 0;
+  }
+  return Math.max(0, Math.min(5.0, Number(settings.fee_percent)));
+}
+
+export async function getSystemSettingsMap(): Promise<Record<string, string>> {
+  const rows = await query<{ key: string; value: string }>(
+    "SELECT key, value FROM system_settings"
+  );
+  const out: Record<string, string> = {};
+  for (const r of rows) {
+    out[r.key] = r.value;
+  }
+  return out;
+}
+
+export async function getSystemSetting(
+  key: string,
+  fallback = ""
+): Promise<string> {
+  const row = await queryOne<{ value: string }>(
+    "SELECT value FROM system_settings WHERE key = $1",
+    [key]
+  );
+  return row ? row.value : fallback;
+}
+
+export async function setSystemSetting(
+  key: string,
+  value: string
+): Promise<void> {
+  const now = new Date().toISOString();
+  await execute(
+    `INSERT INTO system_settings (key, value, updated_at)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (key) DO UPDATE
+     SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at`,
+    [key, value, now]
+  );
+  globalThis.__payvifyRuntimeConfigCache = undefined;
+}
+
+const ALL_CHAIN_KEYS = [
+  "base",
+  "polygon",
+  "arbitrum",
+  "bsc",
+  "solana",
+  "bitcoin",
+  "base_sepolia",
+] as const;
+
+export async function getEnabledChainKeysFromSettings(): Promise<string[]> {
+  const map = await getSystemSettingsMap();
+  const raw =
+    map.enabled_chains_json ||
+    '["base","polygon","arbitrum","bsc","solana","bitcoin","base_sepolia"]';
+
+  let list: string[] = [...ALL_CHAIN_KEYS];
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      list = parsed.filter((v): v is string => typeof v === "string");
+    }
+  } catch {
+    list = [...ALL_CHAIN_KEYS];
+  }
+
+  return list.filter((chainKey) => {
+    const explicitToggle = map[`chain_enabled_${chainKey}`];
+    if (explicitToggle === "false") return false;
+    return true;
+  });
+}
+
+/**
+ * Masks any API keys/tokens in an RPC URL so neither UI nor audit logs ever leak raw credentials.
+ */
+export function maskRpcUrl(rawUrl: string): string {
+  try {
+    const u = new URL(rawUrl.trim());
+    const segments = u.pathname.split("/").filter(Boolean);
+    const maskedSegments = segments.map((seg, idx) => {
+      if (
+        seg.length >= 12 ||
+        (idx === segments.length - 1 &&
+          seg.length > 6 &&
+          !/^(rpc|v1|v2|v3|eth|mainnet|sepolia)$/i.test(seg))
+      ) {
+        return `****${seg.slice(-4)}`;
+      }
+      return seg;
+    });
+    const pathPart = maskedSegments.length ? `/${maskedSegments.join("/")}` : "";
+    const queryKeys = Array.from(u.searchParams.keys());
+    const queryPart = queryKeys.length
+      ? `?${queryKeys.map((k) => `${k}=****`).join("&")}`
+      : "";
+    return `${u.protocol}//${u.host}${pathPart}${queryPart}`;
+  } catch {
+    return "https://****";
+  }
+}
+
+function sanitizeAuditValue(key: string, val: unknown): unknown {
+  if (/password|secret|pin|otp|private|encrypted|token|api_key|recovery|totp|database_url|jwt|cipher/i.test(key)) {
+    return "[REDACTED]";
+  }
+  if (typeof val === "string") {
+    if (/url/i.test(key) && val.startsWith("http")) {
+      return maskRpcUrl(val);
+    }
+    if (/^(pvf_live_|pvf_user_|whsec_|re_|alch_)/i.test(val.trim())) {
+      const clean = val.trim();
+      return `****${clean.slice(-4)}`;
+    }
+    return val.replace(/https?:\/\/[^\s"']+/gi, (m) => maskRpcUrl(m));
+  }
+  if (Array.isArray(val)) {
+    return val.map((item) => sanitizeAuditValue("item", item));
+  }
+  if (val && typeof val === "object") {
+    const nested: Record<string, unknown> = {};
+    for (const [nk, nv] of Object.entries(val as Record<string, unknown>)) {
+      if (/password|secret|pin|otp|private|encrypted|token|api_key|recovery|totp|database_url|jwt|cipher/i.test(nk)) {
+        continue;
+      }
+      nested[nk] = sanitizeAuditValue(nk, nv);
+    }
+    return nested;
+  }
+  return val;
+}
+
+/**
+ * Sanitized Enterprise Admin Audit Logger (NEVER persists secrets, PINs, passwords, recovery codes, or raw RPC URLs).
+ */
+export async function logAdminAudit(params: {
+  adminUserId: string;
+  adminUsername: string;
+  actorEmail?: string | null;
+  action: string;
+  target: string;
+  details: Record<string, unknown>;
+  ipAddress: string;
+  userAgent?: string | null;
+}): Promise<void> {
+  const safeDetails: Record<string, unknown> = {};
+
+  for (const [k, v] of Object.entries(params.details)) {
+    if (/password|secret|pin|otp|private|encrypted|token|api_key|recovery|totp|database_url|jwt|cipher/i.test(k)) {
+      continue;
+    }
+    if (v === undefined) continue;
+    safeDetails[k] = sanitizeAuditValue(k, v);
+  }
+
+  const serializedJson = JSON.stringify(safeDetails).slice(0, 4000);
+  let jsonbValue: string = "{}";
+  try {
+    JSON.parse(serializedJson);
+    jsonbValue = serializedJson;
+  } catch {
+    jsonbValue = JSON.stringify({ summary: "truncated_metadata" });
+  }
+
+  await execute(
+    `INSERT INTO admin_audit_logs (
+      id, admin_user_id, admin_username, actor_email, action, target,
+      details_json, metadata_json, ip_address, user_agent, created_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11)`,
+    [
+      generateId("aud"),
+      params.adminUserId,
+      params.adminUsername,
+      params.actorEmail ? params.actorEmail.slice(0, 180) : null,
+      params.action,
+      params.target.slice(0, 180),
+      serializedJson,
+      jsonbValue,
+      params.ipAddress.slice(0, 64),
+      params.userAgent ? params.userAgent.slice(0, 255) : null,
+      new Date().toISOString(),
+    ]
+  );
+}
+
+export async function checkRateLimit(
+  key: string,
+  maxRequests: number,
+  windowMs: number
+): Promise<{ allowed: boolean; remaining: number; resetAt: number }> {
+  await ensureDatabaseReady();
+  const now = Date.now();
+
+  if (Math.random() < 0.05) {
+    await rawExecute("DELETE FROM rate_limits WHERE reset_at < $1", [now]);
+  }
+
+  const existing = await rawQueryOne<{
+    count: number;
+    reset_at: string | number;
+  }>("SELECT count, reset_at FROM rate_limits WHERE key = $1", [key]);
+
+  if (!existing || Number(existing.reset_at) <= now) {
+    const resetAt = now + windowMs;
+    await rawExecute(
+      `INSERT INTO rate_limits (key, count, reset_at)
+       VALUES ($1, 1, $2)
+       ON CONFLICT (key) DO UPDATE SET count = 1, reset_at = EXCLUDED.reset_at`,
+      [key, resetAt]
+    );
+    return { allowed: true, remaining: maxRequests - 1, resetAt };
+  }
+
+  const currentCount = Number(existing.count);
+  const existingResetAt = Number(existing.reset_at);
+
+  if (currentCount >= maxRequests) {
+    return { allowed: false, remaining: 0, resetAt: existingResetAt };
+  }
+
+  const nextCount = currentCount + 1;
+  await rawExecute("UPDATE rate_limits SET count = $1 WHERE key = $2", [
+    nextCount,
+    key,
+  ]);
+  return {
+    allowed: true,
+    remaining: Math.max(0, maxRequests - nextCount),
+    resetAt: existingResetAt,
+  };
+}
+
+export async function logSecurityEvent(params: {
+  userId?: string | null;
+  eventType: string;
+  ipAddress: string;
+  userAgent?: string | null;
+  severity?: "info" | "warning" | "critical";
+  details: string;
+}): Promise<void> {
+  await execute(
+    `INSERT INTO security_logs (id, user_id, event_type, ip_address, user_agent, severity, details, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [
+      generateId("sec"),
+      params.userId ?? null,
+      params.eventType,
+      params.ipAddress,
+      params.userAgent ? params.userAgent.slice(0, 255) : null,
+      params.severity ?? "info",
+      params.details.slice(0, 1000),
+      new Date().toISOString(),
+    ]
+  );
+}
+
+export async function allocateDirectP2pMicroAmount(params: {
+  merchantWallet: string;
+  network: string;
+  currency: string;
+  baseAmount: number;
+}): Promise<{ microOffset: number; payAmount: string }> {
+  const nowIso = new Date().toISOString();
+  const baseCents = Math.round(params.baseAmount * 100);
+
+  const activeRows = await query<{
+    micro_offset: number;
+    base_amount: number;
+  }>(
+    `SELECT micro_offset, base_amount FROM invoices
+     WHERE LOWER(merchant_wallet) = LOWER($1)
+       AND network = $2
+       AND currency = $3
+       AND settlement_mode = 'direct_p2p'
+       AND status IN ('pending', 'confirming')
+       AND expires_at > $4`,
+    [params.merchantWallet, params.network, params.currency, nowIso]
+  );
+
+  const usedOffsets = new Set<number>();
+  for (const row of activeRows) {
+    if (Math.round(Number(row.base_amount) * 100) === baseCents) {
+      usedOffsets.add(Number(row.micro_offset));
+    }
+  }
+
+  const countRow = await queryOne<{ c: number }>(
+    "SELECT COUNT(*)::int AS c FROM invoices"
+  );
+  const totalInvoices = Number(countRow?.c ?? 0);
+  const startCandidate = ((totalInvoices * 13 + 14) % 85) + 11;
+
+  let chosenOffset = 1;
+  for (let i = 0; i < 9998; i++) {
+    const candidate = ((startCandidate + i - 1) % 9998) + 1;
+    if (!usedOffsets.has(candidate)) {
+      chosenOffset = candidate;
+      break;
+    }
+  }
+
+  const totalTenThousandths = baseCents * 100 + chosenOffset;
+  const wholePart = Math.floor(totalTenThousandths / 10000);
+  const fracPart = String(totalTenThousandths % 10000).padStart(4, "0");
+
+  return {
+    microOffset: chosenOffset,
+    payAmount: `${wholePart}.${fracPart}`,
+  };
+}
+
+export async function expireOverdueInvoices(): Promise<void> {
+  const nowIso = new Date().toISOString();
+  await execute(
+    `UPDATE invoices
+     SET status = 'expired'
+     WHERE status = 'pending' AND expires_at <= $1`,
+    [nowIso]
+  );
+}

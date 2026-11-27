@@ -1,0 +1,325 @@
+import crypto from "node:crypto";
+import bcrypt from "bcryptjs";
+import { SignJWT, jwtVerify } from "jose";
+
+const DEFAULT_FALLBACK_HEX =
+  "218acb44868ccd8e433b2174e13c9d9afbedad3e138a6c5e590425d3135a836b";
+
+function getMasterKeyBuffer(): Buffer {
+  const raw = process.env.MASTER_ENCRYPTION_KEY || DEFAULT_FALLBACK_HEX;
+  if (/^[0-9a-fA-F]{64}$/.test(raw)) {
+    return Buffer.from(raw, "hex");
+  }
+  return crypto.createHash("sha256").update(raw).digest();
+}
+
+function getJwtSecretBytes(): Uint8Array {
+  const raw =
+    process.env.JWT_SECRET ||
+    "1311acb41dde503adba5ed5ba44585920f5d3c585f520c4b8dd1aac0309a5591";
+  return new TextEncoder().encode(raw);
+}
+
+export function getAdminMasterPin(): string {
+  return process.env.ADMIN_MASTER_PIN || "849204";
+}
+
+/**
+ * Encrypts plaintext using AES-256-GCM with random 12-byte IV and 16-byte AuthTag.
+ * Output format: hex(iv):hex(authTag):hex(ciphertext)
+ */
+export function encryptAesGcm(plaintext: string): string {
+  const key = getMasterKeyBuffer();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const encrypted = Buffer.concat([
+    cipher.update(plaintext, "utf8"),
+    cipher.final(),
+  ]);
+  const authTag = cipher.getAuthTag();
+  return `${iv.toString("hex")}:${authTag.toString("hex")}:${encrypted.toString("hex")}`;
+}
+
+/**
+ * Decrypts AES-256-GCM payload formatted as hex(iv):hex(authTag):hex(ciphertext).
+ */
+export function decryptAesGcm(payload: string): string {
+  const parts = payload.split(":");
+  if (parts.length !== 3) {
+    throw new Error("Invalid AES-256-GCM ciphertext format");
+  }
+  const [ivHex, authTagHex, cipherHex] = parts;
+  const key = getMasterKeyBuffer();
+  const iv = Buffer.from(ivHex, "hex");
+  const authTag = Buffer.from(authTagHex, "hex");
+  const encrypted = Buffer.from(cipherHex, "hex");
+
+  const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+  decipher.setAuthTag(authTag);
+  const decrypted = Buffer.concat([
+    decipher.update(encrypted),
+    decipher.final(),
+  ]);
+  return decrypted.toString("utf8");
+}
+
+/**
+ * Computes deterministic SHA-256 hex digest.
+ */
+export function sha256Hex(value: string): string {
+  return crypto.createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+/**
+ * Timing-safe string equality comparison via SHA-256 digests.
+ */
+export function timingSafeEqualStrings(a: string, b: string): boolean {
+  const hashA = crypto.createHash("sha256").update(a, "utf8").digest();
+  const hashB = crypto.createHash("sha256").update(b, "utf8").digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+/**
+ * Generates HMAC-SHA256 webhook signature (`sha256=<hex>`).
+ */
+export function signWebhookPayload(rawJsonBody: string, secret: string): string {
+  const hmac = crypto
+    .createHmac("sha256", secret)
+    .update(rawJsonBody, "utf8")
+    .digest("hex");
+  return `sha256=${hmac}`;
+}
+
+/**
+ * Verifies HMAC-SHA256 webhook signature cleanly in constant time.
+ */
+export function verifyWebhookSignature(
+  rawJsonBody: string,
+  signatureHeader: string,
+  secret: string
+): boolean {
+  const expected = signWebhookPayload(rawJsonBody, secret);
+  return timingSafeEqualStrings(expected, signatureHeader);
+}
+
+/**
+ * Password hashing and verification using bcryptjs (cost factor 12).
+ */
+export async function hashPassword(password: string): Promise<string> {
+  return bcrypt.hash(password, 12);
+}
+
+export async function verifyPassword(
+  password: string,
+  passwordHash: string
+): Promise<boolean> {
+  return bcrypt.compare(password, passwordHash);
+}
+
+/**
+ * Generates cryptographically strong API keys and secrets.
+ */
+export function generatePersonalApiKey(): string {
+  return `pvf_user_${crypto.randomBytes(32).toString("hex")}`;
+}
+
+export function generateMerchantApiKey(): string {
+  return `pvf_live_${crypto.randomBytes(24).toString("hex")}`;
+}
+
+export function generateWebhookSecret(): string {
+  return `whsec_${crypto.randomBytes(24).toString("hex")}`;
+}
+
+export function generateId(prefix: string): string {
+  return `${prefix}_${crypto.randomBytes(10).toString("hex")}`;
+}
+
+export function generateOtpCode(): string {
+  const num = crypto.randomInt(100000, 1000000);
+  return String(num);
+}
+
+/**
+ * Session JWT Payload and Cookie Helpers
+ */
+export interface SessionPayload {
+  sub: string;
+  username: string;
+  role: "merchant" | "super_admin";
+  twoFaVerified: boolean;
+  adminPinVerified?: boolean;
+}
+
+export const SESSION_COOKIE_NAME = "payvify_session";
+
+export async function createSessionToken(
+  payload: SessionPayload,
+  expiresIn = "24h"
+): Promise<string> {
+  return new SignJWT({ ...payload })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setIssuer("payvify.io")
+    .setExpirationTime(expiresIn)
+    .sign(getJwtSecretBytes());
+}
+
+export async function verifySessionToken(
+  token: string
+): Promise<SessionPayload | null> {
+  try {
+    const { payload } = await jwtVerify(token, getJwtSecretBytes(), {
+      issuer: "payvify.io",
+    });
+    if (!payload.sub || typeof payload.username !== "string") {
+      return null;
+    }
+    return {
+      sub: payload.sub,
+      username: payload.username,
+      role: payload.role === "super_admin" ? "super_admin" : "merchant",
+      twoFaVerified: Boolean(payload.twoFaVerified),
+      adminPinVerified: Boolean(payload.adminPinVerified),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Dispatches 6-digit OTP via Telegram Bot API (if configured) AND always logs
+ * `[LOCAL 2FA OTP]` to local server stdout for 100% offline/local reliability.
+ */
+export async function dispatchTwoFactorOtp(params: {
+  username: string;
+  purpose: string;
+  code: string;
+  telegramChatId?: string | null;
+  botTokenOverride?: string | null;
+}): Promise<{ deliveredTelegram: boolean; loggedConsole: boolean }> {
+  const { username, purpose, code, telegramChatId, botTokenOverride } = params;
+
+  const botToken = (
+    botTokenOverride ??
+    process.env.TELEGRAM_BOT_TOKEN ??
+    ""
+  ).trim();
+
+  let loggedConsole = false;
+  if (process.env.NODE_ENV !== "production" && (!botToken || !telegramChatId)) {
+    console.log(
+      `\n======================================================================\n` +
+        `[LOCAL 2FA OTP] User: ${username} | Purpose: ${purpose} | OTP: ${code}\n` +
+        `Valid for 5 minutes\n` +
+        `======================================================================\n`
+    );
+    loggedConsole = true;
+  }
+
+  if (!botToken || !telegramChatId) {
+    return { deliveredTelegram: false, loggedConsole };
+  }
+
+  try {
+    const text = [
+      "Payvify.io Security Verification",
+      `Account: ${username}`,
+      `Action: ${purpose}`,
+      `One-Time Code: ${code}`,
+      "Expires in 5 minutes. Never share this code.",
+    ].join("\n");
+
+    const res = await fetch(
+      `https://api.telegram.org/bot${botToken}/sendMessage`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: telegramChatId,
+          text,
+        }),
+        signal: AbortSignal.timeout(5000),
+      }
+    );
+
+    return { deliveredTelegram: res.ok, loggedConsole };
+  } catch {
+    return { deliveredTelegram: false, loggedConsole };
+  }
+}
+
+/**
+ * Fetches recent chat IDs that messaged the configured Telegram bot (`getUpdates`)
+ * to assist Telegram 2FA pairing.
+ */
+export async function fetchTelegramRecentChats(
+  botTokenOverride?: string | null
+): Promise<Array<{ chatId: string; username: string; firstName: string }>> {
+  const botToken = (
+    botTokenOverride ??
+    process.env.TELEGRAM_BOT_TOKEN ??
+    ""
+  ).trim();
+  if (!botToken) {
+    return [];
+  }
+  try {
+    const res = await fetch(
+      `https://api.telegram.org/bot${botToken}/getUpdates?limit=20`,
+      { signal: AbortSignal.timeout(5000) }
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      ok: boolean;
+      result?: Array<{
+        message?: {
+          chat?: { id: number; username?: string; first_name?: string };
+        };
+      }>;
+    };
+    if (!data.ok || !Array.isArray(data.result)) return [];
+
+    const seen = new Map<
+      string,
+      { chatId: string; username: string; firstName: string }
+    >();
+    for (const item of data.result) {
+      const chat = item.message?.chat;
+      if (chat && chat.id) {
+        const idStr = String(chat.id);
+        seen.set(idStr, {
+          chatId: idStr,
+          username: chat.username || "unknown",
+          firstName: chat.first_name || "Telegram User",
+        });
+      }
+    }
+    return Array.from(seen.values());
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Server-side text sanitization helper stripping dangerous control chars and tags
+ * for plain text inputs (usernames, store names, order IDs, metadata strings).
+ */
+export function sanitizePlainText(input: string, maxLength = 500): string {
+  return input
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+    .replace(/[<>]/g, "")
+    .trim()
+    .slice(0, maxLength);
+}
+
+/**
+ * Extracts client IP cleanly for rate-limiting and security audit logs.
+ */
+export function extractClientIp(headers: Headers): string {
+  const forwarded = headers.get("x-forwarded-for");
+  if (forwarded) {
+    return forwarded.split(",")[0].trim().slice(0, 64);
+  }
+  return headers.get("x-real-ip")?.trim().slice(0, 64) || "127.0.0.1";
+}

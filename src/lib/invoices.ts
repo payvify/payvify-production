@@ -1,0 +1,670 @@
+import { z } from "zod";
+import {
+  execute,
+  allocateDirectP2pMicroAmount,
+  expireOverdueInvoices,
+  queryOne,
+  type MerchantRow,
+  type InvoiceRow,
+} from "./db";
+import {
+  ALL_SUPPORTED_NETWORKS,
+  computeAtomicSplitUnits,
+  fromTokenSmallestUnits,
+  getChainFamily,
+  getCurrentBlockNumberSafe,
+  getExplorerTxUrl,
+  invoiceIdToBytes32,
+  isEvmNetwork,
+  isValidBitcoinAddress,
+  isValidEvmAddress,
+  isValidSolanaAddress,
+  normalizeAddress,
+  toTokenSmallestUnits,
+  type EvmNetworkKey,
+  type NetworkKey,
+  type SupportedCurrency,
+} from "./chains";
+import { getRuntimeConfig } from "./runtime-config";
+import { convertUsdToNativeAssetUnits } from "./price-feed";
+import { generateId, sanitizePlainText } from "./security";
+
+export class CheckoutPausedError extends Error {
+  public readonly statusCode = 503;
+  public readonly code: "CHECKOUT_PAUSED" | "CHAIN_PAUSED";
+
+  constructor(
+    message: string,
+    code: "CHECKOUT_PAUSED" | "CHAIN_PAUSED" = "CHECKOUT_PAUSED"
+  ) {
+    super(message);
+    this.name = "CheckoutPausedError";
+    this.code = code;
+  }
+}
+
+export const BaseCreateInvoiceSchema = z.object({
+  amount: z
+    .number({ invalid_type_error: "amount must be a number" })
+    .min(0, "Amount cannot be negative")
+    .max(10000000, "Maximum single invoice amount exceeded")
+    .default(0),
+  allow_open_amount: z.boolean().optional(),
+  description: z.string().max(240).optional().or(z.literal("")),
+  currency: z.enum(["USDC", "USDT", "SOL", "BTC"]),
+  network: z.enum([
+    "base",
+    "polygon",
+    "arbitrum",
+    "bsc",
+    "base_sepolia",
+    "solana",
+    "bitcoin",
+  ]),
+  order_id: z.string().min(1).max(128),
+  callback_url: z
+    .string()
+    .url()
+    .refine(
+      (u) => u.startsWith("http://") || u.startsWith("https://"),
+      "callback_url must use http or https protocol"
+    )
+    .optional()
+    .or(z.literal("")),
+  success_url: z
+    .string()
+    .url()
+    .refine(
+      (u) => u.startsWith("http://") || u.startsWith("https://"),
+      "success_url must use http or https protocol"
+    )
+    .optional()
+    .or(z.literal("")),
+  settlement_mode: z.enum(["auto", "router_split", "direct_p2p"]).optional(),
+  metadata: z.record(z.unknown()).optional(),
+});
+
+export const CreateInvoiceSchema = BaseCreateInvoiceSchema.superRefine(
+  (val, ctx) => {
+    if (!val.allow_open_amount && val.amount < 0.1) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["amount"],
+        message:
+          "Invoice amount is below minimum threshold (unless allow_open_amount is enabled)",
+      });
+    }
+    const netCfg = ALL_SUPPORTED_NETWORKS[val.network];
+    if (netCfg && !netCfg.supportedCurrencies.includes(val.currency)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["currency"],
+        message: `${val.currency} is not supported on ${netCfg.name}. Supported: ${netCfg.supportedCurrencies.join(", ")}.`,
+      });
+    }
+  }
+);
+
+export type CreateInvoiceInput = z.infer<typeof CreateInvoiceSchema>;
+
+function getMerchantWalletForNetwork(
+  merchant: MerchantRow,
+  network: NetworkKey
+): string {
+  switch (network) {
+    case "base":
+      return merchant.wallet_base;
+    case "polygon":
+      return merchant.wallet_polygon;
+    case "arbitrum":
+      return merchant.wallet_arbitrum;
+    case "bsc":
+      return merchant.wallet_bsc;
+    case "base_sepolia":
+      return merchant.wallet_base_sepolia;
+    case "solana":
+      return merchant.solana_payout_address || "";
+    case "bitcoin":
+      return merchant.bitcoin_payout_address || "";
+  }
+}
+
+export async function getPlatformChainConfig(network: NetworkKey) {
+  const runtime = await getRuntimeConfig();
+  const feePercent = runtime.effectiveFeePercent;
+
+  if (network === "solana") {
+    return {
+      feePercent,
+      treasuryWallet: runtime.treasuries.solana,
+      routerAddress: "",
+    };
+  }
+
+  if (network === "bitcoin") {
+    return {
+      feePercent,
+      treasuryWallet: runtime.treasuries.bitcoin,
+      routerAddress: "",
+    };
+  }
+
+  const evmKey = network as EvmNetworkKey;
+  return {
+    feePercent,
+    treasuryWallet: runtime.treasuries[evmKey],
+    routerAddress: runtime.routers[evmKey].trim(),
+  };
+}
+
+function formatCleanDecimal(val: number): string {
+  return val.toFixed(6).replace(/0+$/, "").replace(/\.$/, "") || "0";
+}
+
+async function computeLockedAmountsForChain(params: {
+  networkKey: NetworkKey;
+  currency: SupportedCurrency;
+  decimals: number;
+  baseAmountUsd: number;
+  feePercent: number;
+  resolvedMode: "router_split" | "direct_p2p";
+  merchantWallet: string;
+}): Promise<{
+  microOffset: number;
+  payAmount: string;
+  payAmountUnits: string;
+  feeAmountUsd: string;
+  merchantAmountUsd: string;
+}> {
+  const feeVal = (params.baseAmountUsd * params.feePercent) / 100;
+  const merchVal = params.baseAmountUsd - feeVal;
+  const feeAmountUsd = formatCleanDecimal(feeVal);
+  const merchantAmountUsd = formatCleanDecimal(merchVal);
+
+  if (params.currency === "SOL" || params.currency === "BTC") {
+    const converted = await convertUsdToNativeAssetUnits({
+      usdAmount: params.baseAmountUsd,
+      currency: params.currency,
+    });
+    return {
+      microOffset: 0,
+      payAmount: converted.payAmountFormatted,
+      payAmountUnits: converted.payAmountUnits.toString(),
+      feeAmountUsd,
+      merchantAmountUsd,
+    };
+  }
+
+  if (params.networkKey === "solana" || params.resolvedMode === "router_split") {
+    const payAmount = params.baseAmountUsd.toFixed(2);
+    return {
+      microOffset: 0,
+      payAmount,
+      payAmountUnits: toTokenSmallestUnits(
+        payAmount,
+        params.decimals
+      ).toString(),
+      feeAmountUsd,
+      merchantAmountUsd,
+    };
+  }
+
+  const allocated = await allocateDirectP2pMicroAmount({
+    merchantWallet: params.merchantWallet,
+    network: params.networkKey,
+    currency: params.currency,
+    baseAmount: params.baseAmountUsd,
+  });
+
+  return {
+    microOffset: allocated.microOffset,
+    payAmount: allocated.payAmount,
+    payAmountUnits: toTokenSmallestUnits(
+      allocated.payAmount,
+      params.decimals
+    ).toString(),
+    feeAmountUsd,
+    merchantAmountUsd,
+  };
+}
+
+export async function createInvoiceForMerchant(
+  merchant: MerchantRow,
+  input: CreateInvoiceInput
+) {
+  await expireOverdueInvoices();
+  const runtime = await getRuntimeConfig();
+
+  if (runtime.maintenanceCheckoutPaused) {
+    throw new CheckoutPausedError(
+      runtime.maintenanceMessage,
+      "CHECKOUT_PAUSED"
+    );
+  }
+
+  const networkKey = input.network as NetworkKey;
+  const netConfig = ALL_SUPPORTED_NETWORKS[networkKey];
+
+  if (!runtime.chainEnabled[networkKey]) {
+    throw new CheckoutPausedError(
+      `New invoice creation on ${netConfig?.name || networkKey} is temporarily paused by platform operations.`,
+      "CHAIN_PAUSED"
+    );
+  }
+
+  const currency = input.currency as SupportedCurrency;
+  const assetConfig = netConfig?.assets[currency];
+
+  if (!netConfig || !assetConfig) {
+    throw new Error(`${currency} is not supported on ${networkKey}.`);
+  }
+
+  const isOpenAmountCheck = Boolean(input.allow_open_amount);
+  if (!isOpenAmountCheck) {
+    if (input.amount < runtime.minInvoiceUsd) {
+      throw new Error(
+        `Minimum invoice amount is $${runtime.minInvoiceUsd.toFixed(2)}.`
+      );
+    }
+    if (input.amount > runtime.maxInvoiceUsd) {
+      throw new Error(
+        `Maximum single invoice amount is $${runtime.maxInvoiceUsd.toLocaleString("en-US")}.`
+      );
+    }
+  }
+
+  const enableTestnet =
+    (process.env.NEXT_PUBLIC_ENABLE_TESTNET ?? "true").toLowerCase() === "true";
+  if (netConfig.isTestnet && !enableTestnet) {
+    throw new Error("Testnet invoices are disabled in current configuration.");
+  }
+
+  const merchantWalletRaw = getMerchantWalletForNetwork(
+    merchant,
+    networkKey
+  ).trim();
+  let merchantWallet = merchantWalletRaw;
+
+  if (networkKey === "solana") {
+    if (!isValidSolanaAddress(merchantWalletRaw)) {
+      throw new Error(
+        "Merchant store does not have a valid Solana Payout Address (Base58) configured yet. Add your Solana address in Store Settings."
+      );
+    }
+  } else if (networkKey === "bitcoin") {
+    if (!isValidBitcoinAddress(merchantWalletRaw)) {
+      throw new Error(
+        "Merchant store does not have a valid Bitcoin Payout Address (bc1q / bc1p / 1 / 3) configured yet. Add your Bitcoin address in Store Settings."
+      );
+    }
+  } else {
+    if (!isValidEvmAddress(merchantWalletRaw)) {
+      throw new Error(
+        `Merchant store does not have a valid payout wallet configured for ${netConfig.name}.`
+      );
+    }
+    merchantWallet = normalizeAddress(merchantWalletRaw);
+  }
+
+  const { feePercent, treasuryWallet, routerAddress } =
+    await getPlatformChainConfig(networkKey);
+
+  const family = getChainFamily(networkKey);
+  let resolvedMode: "router_split" | "direct_p2p" = "direct_p2p";
+  let normalizedTreasury = "";
+  let normalizedRouter: string | null = null;
+
+  if (family === "evm") {
+    const hasValidRouter = isValidEvmAddress(routerAddress);
+    const requestedMode =
+      input.settlement_mode || merchant.default_settlement_mode || "auto";
+    if (requestedMode === "router_split") {
+      resolvedMode = hasValidRouter ? "router_split" : "direct_p2p";
+    } else if (requestedMode === "direct_p2p") {
+      resolvedMode = "direct_p2p";
+    } else {
+      resolvedMode = hasValidRouter ? "router_split" : "direct_p2p";
+    }
+    normalizedTreasury = isValidEvmAddress(treasuryWallet)
+      ? normalizeAddress(treasuryWallet)
+      : merchantWallet;
+    normalizedRouter = hasValidRouter ? normalizeAddress(routerAddress) : null;
+  } else if (family === "solana") {
+    resolvedMode = treasuryWallet ? "router_split" : "direct_p2p";
+    normalizedTreasury = treasuryWallet;
+  } else {
+    resolvedMode =
+      runtime.btcFeeMode === "atomic_multi_output" && treasuryWallet
+        ? "router_split"
+        : "direct_p2p";
+    normalizedTreasury = treasuryWallet;
+  }
+
+  const invoiceId = generateId("inv");
+  const invoiceBytes32 = invoiceIdToBytes32(invoiceId);
+  const isOpenAmount = Boolean(input.allow_open_amount);
+
+  let baseAmount = 0;
+  let microOffset = 0;
+  let payAmount = "0.00";
+  let payAmountUnits = "0";
+  let feeAmount = "0";
+  let merchantAmount = "0";
+
+  if (!isOpenAmount) {
+    baseAmount = Math.round(input.amount * 100) / 100;
+    const locked = await computeLockedAmountsForChain({
+      networkKey,
+      currency,
+      decimals: assetConfig.decimals,
+      baseAmountUsd: baseAmount,
+      feePercent,
+      resolvedMode,
+      merchantWallet,
+    });
+    microOffset = locked.microOffset;
+    payAmount = locked.payAmount;
+    payAmountUnits = locked.payAmountUnits;
+    feeAmount = locked.feeAmountUsd;
+    merchantAmount = locked.merchantAmountUsd;
+  }
+
+  const createdBlock = await getCurrentBlockNumberSafe(networkKey);
+  const now = new Date();
+  const ttlMs = isOpenAmount
+    ? 30 * 24 * 60 * 60 * 1000
+    : runtime.invoiceExpiryMinutes * 60 * 1000;
+  const expiresAt = new Date(now.getTime() + ttlMs);
+
+  const callbackUrl =
+    (input.callback_url && input.callback_url.trim()) ||
+    merchant.callback_url ||
+    null;
+  const successUrl =
+    (input.success_url && input.success_url.trim()) || null;
+  const cleanDescription = input.description?.trim()
+    ? sanitizePlainText(input.description, 240)
+    : null;
+
+  await execute(
+    `INSERT INTO invoices (
+      id, merchant_id, order_id, base_amount, pay_amount, pay_amount_units,
+      fee_percent, fee_amount, merchant_amount, currency, network, payment_family,
+      token_address, token_decimals, settlement_mode, merchant_wallet,
+      treasury_wallet, router_address, invoice_bytes32, micro_offset,
+      status, tx_hash, payer_wallet, confirmations, callback_url,
+      success_url, metadata_json, allow_open_amount, description,
+      paid_at, expires_at, created_at, created_block
+    ) VALUES (
+      $1, $2, $3, $4, $5, $6,
+      $7, $8, $9, $10, $11, $12,
+      $13, $14, $15, $16,
+      $17, $18, $19, $20,
+      'pending', NULL, NULL, 0, $21,
+      $22, $23, $24, $25,
+      NULL, $26, $27, $28
+    )`,
+    [
+      invoiceId,
+      merchant.id,
+      sanitizePlainText(input.order_id, 128),
+      baseAmount,
+      payAmount,
+      payAmountUnits,
+      feePercent,
+      feeAmount,
+      merchantAmount,
+      currency,
+      networkKey,
+      family,
+      assetConfig.address,
+      assetConfig.decimals,
+      resolvedMode,
+      merchantWallet,
+      normalizedTreasury,
+      normalizedRouter,
+      invoiceBytes32,
+      microOffset,
+      callbackUrl,
+      successUrl,
+      input.metadata ? JSON.stringify(input.metadata).slice(0, 4000) : null,
+      isOpenAmount ? 1 : 0,
+      cleanDescription,
+      expiresAt.toISOString(),
+      now.toISOString(),
+      createdBlock,
+    ]
+  );
+
+  const baseUrl = (
+    process.env.NEXT_PUBLIC_APP_URL || "https://payvify.io"
+  ).replace(/\/$/, "");
+
+  const createdRow = await queryOne<InvoiceRow>(
+    "SELECT * FROM invoices WHERE id = $1",
+    [invoiceId]
+  );
+  if (!createdRow) {
+    throw new Error("Failed to read back created invoice.");
+  }
+
+  const publicSerialized = await serializeInvoicePublic(
+    createdRow,
+    merchant.name
+  );
+
+  return {
+    invoice: createdRow,
+    responsePayload: {
+      invoice_id: createdRow.id,
+      order_id: createdRow.order_id,
+      description: createdRow.description,
+      allow_open_amount: Number(createdRow.allow_open_amount) === 1,
+      status: createdRow.status,
+      payment_url: `${baseUrl}/pay/${createdRow.id}`,
+      expires_at: createdRow.expires_at,
+      created_at: createdRow.created_at,
+      payment_instructions: {
+        settlement_mode: createdRow.settlement_mode,
+        payment_family: publicSerialized.payment_family,
+        network: createdRow.network,
+        network_name: netConfig.name,
+        chain_id: netConfig.chainId,
+        currency: createdRow.currency,
+        token_address: createdRow.token_address,
+        token_decimals: Number(createdRow.token_decimals),
+        base_amount: Number(createdRow.base_amount),
+        pay_amount: createdRow.pay_amount,
+        pay_amount_units: createdRow.pay_amount_units,
+        fee_percent: Number(createdRow.fee_percent),
+        fee_amount: createdRow.fee_amount,
+        merchant_amount: createdRow.merchant_amount,
+        merchant_pay_amount: publicSerialized.merchant_pay_amount,
+        fee_pay_amount: publicSerialized.fee_pay_amount,
+        merchant_amount_units: publicSerialized.merchant_amount_units,
+        fee_amount_units: publicSerialized.fee_amount_units,
+        merchant_wallet: createdRow.merchant_wallet,
+        treasury_wallet: publicSerialized.treasury_wallet,
+        router_address: createdRow.router_address,
+        invoice_bytes32: createdRow.invoice_bytes32,
+      },
+    },
+  };
+}
+
+/**
+ * Locks a client-entered USD amount onto an open-amount invoice (`allow_open_amount === 1`)
+ * and starts the 30-minute deterministic payment window.
+ */
+export async function lockOpenInvoiceAmount(
+  invoiceId: string,
+  clientAmount: number
+): Promise<InvoiceRow> {
+  const runtime = await getRuntimeConfig();
+  if (
+    !Number.isFinite(clientAmount) ||
+    clientAmount < runtime.minInvoiceUsd ||
+    clientAmount > runtime.maxInvoiceUsd
+  ) {
+    throw new Error(
+      `Enter a valid payment amount between $${runtime.minInvoiceUsd.toFixed(2)} and $${runtime.maxInvoiceUsd.toLocaleString("en-US")}.`
+    );
+  }
+
+  const invoice = await queryOne<InvoiceRow>(
+    "SELECT * FROM invoices WHERE id = $1",
+    [invoiceId]
+  );
+
+  if (!invoice) {
+    throw new Error("Invoice not found.");
+  }
+
+  if (invoice.status !== "pending" || Number(invoice.allow_open_amount) !== 1) {
+    throw new Error("Invoice amount is already locked or settled.");
+  }
+
+  const baseAmount = Math.round(clientAmount * 100) / 100;
+  const { feePercent } = await getPlatformChainConfig(invoice.network);
+
+  const locked = await computeLockedAmountsForChain({
+    networkKey: invoice.network,
+    currency: invoice.currency,
+    decimals: Number(invoice.token_decimals),
+    baseAmountUsd: baseAmount,
+    feePercent,
+    resolvedMode: invoice.settlement_mode,
+    merchantWallet: invoice.merchant_wallet,
+  });
+
+  const createdBlock = await getCurrentBlockNumberSafe(invoice.network);
+  const expiresAt = new Date(
+    Date.now() + runtime.invoiceExpiryMinutes * 60 * 1000
+  ).toISOString();
+
+  await execute(
+    `UPDATE invoices
+     SET base_amount = $1,
+         pay_amount = $2,
+         pay_amount_units = $3,
+         fee_percent = $4,
+         fee_amount = $5,
+         merchant_amount = $6,
+         micro_offset = $7,
+         allow_open_amount = 0,
+         expires_at = $8,
+         created_block = COALESCE($9, created_block)
+     WHERE id = $10 AND status = 'pending' AND allow_open_amount = 1`,
+    [
+      baseAmount,
+      locked.payAmount,
+      locked.payAmountUnits,
+      feePercent,
+      locked.feeAmountUsd,
+      locked.merchantAmountUsd,
+      locked.microOffset,
+      expiresAt,
+      createdBlock,
+      invoice.id,
+    ]
+  );
+
+  const updated = await queryOne<InvoiceRow>(
+    "SELECT * FROM invoices WHERE id = $1",
+    [invoice.id]
+  );
+  if (!updated) {
+    throw new Error("Invoice disappeared during lock.");
+  }
+  return updated;
+}
+
+export async function serializeInvoicePublic(
+  invoice: InvoiceRow,
+  merchantName: string
+) {
+  const netConfig = ALL_SUPPORTED_NETWORKS[invoice.network];
+  const family = getChainFamily(invoice.network);
+  const totalUnits = BigInt(invoice.pay_amount_units || "0");
+  const feePercentNum = Number(invoice.fee_percent);
+
+  const treasuryClean = (invoice.treasury_wallet || "").trim();
+  const hasDistinctNonEvmTreasury =
+    family !== "evm" &&
+    Boolean(treasuryClean) &&
+    treasuryClean !== invoice.merchant_wallet &&
+    feePercentNum > 0;
+
+  const runtime = await getRuntimeConfig();
+  const btcFeeModeSetting = runtime.btcFeeMode;
+
+  const splitActive =
+    family === "evm"
+      ? invoice.settlement_mode === "router_split"
+      : family === "solana"
+        ? hasDistinctNonEvmTreasury
+        : hasDistinctNonEvmTreasury &&
+          btcFeeModeSetting === "atomic_multi_output";
+
+  const { merchantUnits, feeUnits } = computeAtomicSplitUnits(
+    totalUnits,
+    splitActive ? feePercentNum : 0
+  );
+
+  const confirmationsRequired =
+    runtime.confirmationsRequired[invoice.network] ??
+    netConfig.confirmationsRequired;
+
+  const btcFeeMode =
+    family === "bitcoin" ? btcFeeModeSetting : undefined;
+
+  const tokenDecimals = Number(invoice.token_decimals);
+
+  return {
+    invoice_id: invoice.id,
+    order_id: invoice.order_id,
+    description: invoice.description ?? null,
+    allow_open_amount: Number(invoice.allow_open_amount) === 1,
+    merchant_name: merchantName,
+    status: invoice.status,
+    base_amount: Number(invoice.base_amount),
+    pay_amount: invoice.pay_amount,
+    pay_amount_units: invoice.pay_amount_units,
+    fee_percent: feePercentNum,
+    fee_amount: invoice.fee_amount,
+    merchant_amount: invoice.merchant_amount,
+    merchant_amount_units: merchantUnits.toString(),
+    fee_amount_units: feeUnits.toString(),
+    merchant_pay_amount: fromTokenSmallestUnits(merchantUnits, tokenDecimals),
+    fee_pay_amount: fromTokenSmallestUnits(feeUnits, tokenDecimals),
+    currency: invoice.currency,
+    network: invoice.network,
+    payment_family: family,
+    network_name: netConfig.name,
+    chain_id: netConfig.chainId,
+    chain_id_hex: netConfig.chainIdHex,
+    chain_label: netConfig.chainLabel,
+    rpc_url: isEvmNetwork(invoice.network) ? netConfig.rpcUrl : "",
+    explorer_url: netConfig.explorerUrl,
+    is_testnet: netConfig.isTestnet,
+    confirmations_required: confirmationsRequired,
+    token_address: invoice.token_address,
+    token_decimals: tokenDecimals,
+    settlement_mode: invoice.settlement_mode,
+    merchant_wallet: invoice.merchant_wallet,
+    treasury_wallet: family === "evm" ? "" : treasuryClean,
+    btc_fee_mode: btcFeeMode,
+    router_address: invoice.router_address,
+    invoice_bytes32: invoice.invoice_bytes32,
+    tx_hash: invoice.tx_hash,
+    tx_explorer_url: invoice.tx_hash
+      ? getExplorerTxUrl(invoice.network, invoice.tx_hash)
+      : null,
+    payer_wallet: invoice.payer_wallet,
+    confirmations: Number(invoice.confirmations),
+    success_url: invoice.success_url,
+    paid_at: invoice.paid_at,
+    expires_at: invoice.expires_at,
+    created_at: invoice.created_at,
+  };
+}

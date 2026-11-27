@@ -1,0 +1,128 @@
+import React from "react";
+import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
+import type { Metadata } from "next";
+import { getAuthenticatedUser } from "@/lib/auth-server";
+import {
+  getPlatformSettings,
+  getEffectiveFeePercent,
+  expireOverdueInvoices,
+  query,
+  type MerchantRow,
+  type InvoiceRow,
+} from "@/lib/db";
+import { getMerchantWebhookLogs } from "@/lib/webhooks";
+import { getMerchantAffiliateDashboardView } from "@/lib/affiliates";
+import { decryptAesGcm } from "@/lib/security";
+import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
+import { JsonLd } from "@/components/JsonLd";
+import { MerchantDashboardClient } from "@/components/MerchantDashboardClient";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Workspace Console — Freelancer, Developer & Affiliates",
+  robots: { index: false, follow: false },
+};
+
+export default async function MerchantDashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const sp = await searchParams;
+  const auth = await getAuthenticatedUser();
+  if (!auth) {
+    redirect("/login");
+  }
+
+  const cookieStore = await cookies();
+  const locale = resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
+  const dict = getDictionary(locale);
+
+  await expireOverdueInvoices();
+  const settings = await getPlatformSettings();
+  const activeFeePercent = getEffectiveFeePercent(settings);
+
+  const rawStores = await query<MerchantRow>(
+    "SELECT * FROM merchants WHERE user_id = $1 ORDER BY created_at ASC",
+    [auth.user.id]
+  );
+
+  const safeStores = rawStores.map(
+    ({
+      api_key_hash: _h,
+      api_key_encrypted: _ae,
+      webhook_secret_encrypted: _we,
+      ...rest
+    }) => rest
+  );
+
+  const storeIds = rawStores.map((s) => s.id);
+  let invoices: InvoiceRow[] = [];
+  if (storeIds.length > 0) {
+    const placeholders = storeIds.map((_, idx) => `$${idx + 1}`).join(",");
+    invoices = await query<InvoiceRow>(
+      `SELECT * FROM invoices
+       WHERE merchant_id IN (${placeholders})
+       ORDER BY created_at DESC
+       LIMIT 200`,
+      storeIds
+    );
+  }
+
+  const webhookLogs = await getMerchantWebhookLogs(storeIds, 50);
+
+  let decryptedEmail: string | null = null;
+  if (auth.user.email_encrypted) {
+    try {
+      decryptedEmail = decryptAesGcm(auth.user.email_encrypted);
+    } catch {
+      decryptedEmail = null;
+    }
+  }
+
+  const appBaseUrl = (
+    process.env.NEXT_PUBLIC_APP_URL || "https://payvify.io"
+  ).replace(/\/$/, "");
+  const affiliateData = await getMerchantAffiliateDashboardView(auth.user.id);
+  const initialTab =
+    sp?.tab === "affiliates"
+      ? "affiliates"
+      : sp?.tab === "developer"
+        ? "developer"
+        : sp?.tab === "freelancer"
+          ? "freelancer"
+          : undefined;
+
+  return (
+    <>
+      <JsonLd />
+      <MerchantDashboardClient
+        dict={dict}
+        user={{
+          id: auth.user.id,
+          username: auth.user.username,
+          role: auth.user.role,
+          is_verified: auth.user.is_verified === 1,
+          two_fa_enabled: auth.user.two_fa_enabled === 1,
+          telegram_chat_id: auth.user.telegram_chat_id,
+          default_payout_wallet: auth.user.default_payout_wallet,
+          decrypted_email: decryptedEmail,
+          dashboard_mode:
+            auth.user.dashboard_mode === "developer" ? "developer" : "freelancer",
+          bio: auth.user.bio ?? null,
+          mode_onboarded: auth.user.mode_onboarded === 1,
+        }}
+        stores={safeStores}
+        invoices={invoices}
+        webhookLogs={webhookLogs}
+        affiliateData={affiliateData}
+        initialTab={initialTab}
+        hasTelegramBotToken={Boolean(process.env.TELEGRAM_BOT_TOKEN?.trim())}
+        activeFeePercent={activeFeePercent}
+        appBaseUrl={appBaseUrl}
+      />
+    </>
+  );
+}

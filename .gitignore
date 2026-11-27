@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Next.js
+.next/
+.next-dev/
+out/
+
+# Local SQLite Database & WAL files
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+
+# QA Verification Scripts
+verify_sprint*.mjs
+
+# Hardhat
+cache/
+artifacts/
+typechain-types/
+
+# Environment Secrets
+.env
+.env.local
+.env*.local
+.env.production.local
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db

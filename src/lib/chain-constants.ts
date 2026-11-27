@@ -1,0 +1,604 @@
+import {
+  parseUnits,
+  formatUnits,
+  keccak256,
+  toHex,
+  getAddress,
+  type Address,
+  type Chain,
+} from "viem";
+import { base, polygon, arbitrum, bsc, baseSepolia } from "viem/chains";
+import {
+  isValidEvmAddressFormat,
+  isValidSolanaAddress,
+  isValidBitcoinAddress,
+  isValidSolanaSignature,
+  isValidBitcoinTxid,
+  normalizeAddressForAml,
+} from "./address-validation";
+
+export {
+  isValidSolanaAddress,
+  isValidBitcoinAddress,
+  isValidSolanaSignature,
+  isValidBitcoinTxid,
+  normalizeAddressForAml,
+};
+
+export type EvmNetworkKey =
+  | "base"
+  | "polygon"
+  | "arbitrum"
+  | "bsc"
+  | "base_sepolia";
+
+export type NetworkKey = EvmNetworkKey | "solana" | "bitcoin";
+
+export type ChainFamily = "evm" | "solana" | "bitcoin";
+
+export type StablecoinSymbol = "USDC" | "USDT";
+export type SupportedCurrency = "USDC" | "USDT" | "SOL" | "BTC";
+
+export const SOLANA_USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+export const SOLANA_USDT_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
+export const SOLANA_NATIVE_MINT = "native_sol";
+export const BITCOIN_NATIVE_ASSET = "native_btc";
+export const BITCOIN_DUST_LIMIT_SATS = 546n;
+
+export const SEED_PLACEHOLDER_EVM_TREASURY =
+  "0x71C7656EC7ab88b098defB751B7401B5f6d8976F";
+
+export interface EvmTokenConfig {
+  symbol: StablecoinSymbol;
+  name: string;
+  address: Address;
+  decimals: number;
+}
+
+export interface MultiChainAssetConfig {
+  symbol: SupportedCurrency;
+  name: string;
+  address: string;
+  decimals: number;
+  isStablecoin: boolean;
+}
+
+export interface EvmNetworkConfig {
+  key: EvmNetworkKey;
+  family: "evm";
+  name: string;
+  shortName: string;
+  chainId: number;
+  chainIdHex: string;
+  isTestnet: boolean;
+  nativeSymbol: string;
+  rpcUrl: string;
+  explorerUrl: string;
+  avgBlockTimeSec: number;
+  avgGasUsd: string;
+  confirmationsRequired: number;
+  viemChain: Chain;
+  tokens: Record<StablecoinSymbol, EvmTokenConfig>;
+  assets: Partial<Record<SupportedCurrency, MultiChainAssetConfig>>;
+}
+
+export interface UnifiedNetworkConfig {
+  key: NetworkKey;
+  family: ChainFamily;
+  name: string;
+  shortName: string;
+  chainId: number;
+  chainIdHex: string;
+  chainLabel: string;
+  isTestnet: boolean;
+  nativeSymbol: string;
+  rpcUrl: string;
+  explorerUrl: string;
+  avgBlockTimeSec: number;
+  avgFinalityLabel: string;
+  avgGasUsd: string;
+  confirmationsRequired: number;
+  supportedCurrencies: SupportedCurrency[];
+  assets: Partial<Record<SupportedCurrency, MultiChainAssetConfig>>;
+}
+
+export const SUPPORTED_EVM_NETWORKS: Record<EvmNetworkKey, EvmNetworkConfig> = {
+  base: {
+    key: "base",
+    family: "evm",
+    name: "Base Mainnet",
+    shortName: "Base",
+    chainId: 8453,
+    chainIdHex: "0x2105",
+    isTestnet: false,
+    nativeSymbol: "ETH",
+    rpcUrl: process.env.RPC_BASE_MAINNET || "https://mainnet.base.org",
+    explorerUrl: "https://basescan.org",
+    avgBlockTimeSec: 2,
+    avgGasUsd: "$0.004",
+    confirmationsRequired: 2,
+    viemChain: base,
+    tokens: {
+      USDC: {
+        symbol: "USDC",
+        name: "USD Coin",
+        address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        decimals: 6,
+      },
+      USDT: {
+        symbol: "USDT",
+        name: "Tether USD",
+        address: "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2",
+        decimals: 6,
+      },
+    },
+    assets: {
+      USDC: {
+        symbol: "USDC",
+        name: "USD Coin",
+        address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        decimals: 6,
+        isStablecoin: true,
+      },
+      USDT: {
+        symbol: "USDT",
+        name: "Tether USD",
+        address: "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2",
+        decimals: 6,
+        isStablecoin: true,
+      },
+    },
+  },
+  polygon: {
+    key: "polygon",
+    family: "evm",
+    name: "Polygon Mainnet",
+    shortName: "Polygon",
+    chainId: 137,
+    chainIdHex: "0x89",
+    isTestnet: false,
+    nativeSymbol: "POL",
+    rpcUrl: process.env.RPC_POLYGON_MAINNET || "https://polygon-rpc.com",
+    explorerUrl: "https://polygonscan.com",
+    avgBlockTimeSec: 2,
+    avgGasUsd: "$0.008",
+    confirmationsRequired: 3,
+    viemChain: polygon,
+    tokens: {
+      USDC: {
+        symbol: "USDC",
+        name: "USD Coin",
+        address: "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359",
+        decimals: 6,
+      },
+      USDT: {
+        symbol: "USDT",
+        name: "Tether USD",
+        address: "0xc2132D05D31c914a87C6611C10748AEb04B58e8F",
+        decimals: 6,
+      },
+    },
+    assets: {
+      USDC: {
+        symbol: "USDC",
+        name: "USD Coin",
+        address: "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359",
+        decimals: 6,
+        isStablecoin: true,
+      },
+      USDT: {
+        symbol: "USDT",
+        name: "Tether USD",
+        address: "0xc2132D05D31c914a87C6611C10748AEb04B58e8F",
+        decimals: 6,
+        isStablecoin: true,
+      },
+    },
+  },
+  arbitrum: {
+    key: "arbitrum",
+    family: "evm",
+    name: "Arbitrum One",
+    shortName: "Arbitrum",
+    chainId: 42161,
+    chainIdHex: "0xa4b1",
+    isTestnet: false,
+    nativeSymbol: "ETH",
+    rpcUrl: process.env.RPC_ARBITRUM_MAINNET || "https://arb1.arbitrum.io/rpc",
+    explorerUrl: "https://arbiscan.io",
+    avgBlockTimeSec: 1,
+    avgGasUsd: "$0.01",
+    confirmationsRequired: 2,
+    viemChain: arbitrum,
+    tokens: {
+      USDC: {
+        symbol: "USDC",
+        name: "USD Coin",
+        address: "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+        decimals: 6,
+      },
+      USDT: {
+        symbol: "USDT",
+        name: "Tether USD",
+        address: "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9",
+        decimals: 6,
+      },
+    },
+    assets: {
+      USDC: {
+        symbol: "USDC",
+        name: "USD Coin",
+        address: "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+        decimals: 6,
+        isStablecoin: true,
+      },
+      USDT: {
+        symbol: "USDT",
+        name: "Tether USD",
+        address: "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9",
+        decimals: 6,
+        isStablecoin: true,
+      },
+    },
+  },
+  bsc: {
+    key: "bsc",
+    family: "evm",
+    name: "BNB Smart Chain (BSC)",
+    shortName: "BNB Chain",
+    chainId: 56,
+    chainIdHex: "0x38",
+    isTestnet: false,
+    nativeSymbol: "BNB",
+    rpcUrl: process.env.RPC_BSC_MAINNET || "https://bsc-dataseed.binance.org",
+    explorerUrl: "https://bscscan.com",
+    avgBlockTimeSec: 3,
+    avgGasUsd: "$0.03",
+    confirmationsRequired: 3,
+    viemChain: bsc,
+    tokens: {
+      USDT: {
+        symbol: "USDT",
+        name: "Binance-Peg BSC-USD (USDT)",
+        address: "0x55d398326f99059fF775485246999027B3197955",
+        decimals: 18,
+      },
+      USDC: {
+        symbol: "USDC",
+        name: "Binance-Peg USD Coin (USDC)",
+        address: "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d",
+        decimals: 18,
+      },
+    },
+    assets: {
+      USDC: {
+        symbol: "USDC",
+        name: "Binance-Peg USD Coin (USDC)",
+        address: "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d",
+        decimals: 18,
+        isStablecoin: true,
+      },
+      USDT: {
+        symbol: "USDT",
+        name: "Binance-Peg BSC-USD (USDT)",
+        address: "0x55d398326f99059fF775485246999027B3197955",
+        decimals: 18,
+        isStablecoin: true,
+      },
+    },
+  },
+  base_sepolia: {
+    key: "base_sepolia",
+    family: "evm",
+    name: "Base Sepolia Testnet",
+    shortName: "Base Sepolia",
+    chainId: 84532,
+    chainIdHex: "0x14a34",
+    isTestnet: true,
+    nativeSymbol: "ETH",
+    rpcUrl: process.env.RPC_BASE_SEPOLIA || "https://sepolia.base.org",
+    explorerUrl: "https://sepolia.basescan.org",
+    avgBlockTimeSec: 2,
+    avgGasUsd: "$0.0001 (Testnet)",
+    confirmationsRequired: 1,
+    viemChain: baseSepolia,
+    tokens: {
+      USDC: {
+        symbol: "USDC",
+        name: "Testnet USD Coin",
+        address: "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+        decimals: 6,
+      },
+      USDT: {
+        symbol: "USDT",
+        name: "Testnet Tether USD",
+        address: "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+        decimals: 6,
+      },
+    },
+    assets: {
+      USDC: {
+        symbol: "USDC",
+        name: "Testnet USD Coin",
+        address: "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+        decimals: 6,
+        isStablecoin: true,
+      },
+      USDT: {
+        symbol: "USDT",
+        name: "Testnet Tether USD",
+        address: "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+        decimals: 6,
+        isStablecoin: true,
+      },
+    },
+  },
+};
+
+/**
+ * Preserve `SUPPORTED_NETWORKS` for EVM callers while providing `ALL_SUPPORTED_NETWORKS`
+ * across all 7 chains (Base, Polygon, Arbitrum, BSC, Solana, Bitcoin, Base Sepolia).
+ */
+export const SUPPORTED_NETWORKS = SUPPORTED_EVM_NETWORKS;
+
+export const ALL_SUPPORTED_NETWORKS: Record<NetworkKey, UnifiedNetworkConfig> = {
+  base: {
+    ...SUPPORTED_EVM_NETWORKS.base,
+    chainLabel: "Chain ID 8453",
+    avgFinalityLabel: "~2.0s",
+    supportedCurrencies: ["USDC", "USDT"],
+  },
+  polygon: {
+    ...SUPPORTED_EVM_NETWORKS.polygon,
+    chainLabel: "Chain ID 137",
+    avgFinalityLabel: "~2.2s",
+    supportedCurrencies: ["USDC", "USDT"],
+  },
+  arbitrum: {
+    ...SUPPORTED_EVM_NETWORKS.arbitrum,
+    chainLabel: "Chain ID 42161",
+    avgFinalityLabel: "~1.5s",
+    supportedCurrencies: ["USDC", "USDT"],
+  },
+  bsc: {
+    ...SUPPORTED_EVM_NETWORKS.bsc,
+    chainLabel: "Chain ID 56",
+    avgFinalityLabel: "~3.0s",
+    supportedCurrencies: ["USDC", "USDT"],
+  },
+  solana: {
+    key: "solana",
+    family: "solana",
+    name: "Solana Mainnet",
+    shortName: "Solana",
+    chainId: 101,
+    chainIdHex: "solana-mainnet",
+    chainLabel: "Mainnet-Beta",
+    isTestnet: false,
+    nativeSymbol: "SOL",
+    rpcUrl:
+      process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com",
+    explorerUrl: "https://solscan.io",
+    avgBlockTimeSec: 0.4,
+    avgFinalityLabel: "~0.4s",
+    avgGasUsd: "~$0.0005",
+    confirmationsRequired: 1,
+    supportedCurrencies: ["USDC", "USDT", "SOL"],
+    assets: {
+      USDC: {
+        symbol: "USDC",
+        name: "USD Coin (SPL)",
+        address: SOLANA_USDC_MINT,
+        decimals: 6,
+        isStablecoin: true,
+      },
+      USDT: {
+        symbol: "USDT",
+        name: "Tether USD (SPL)",
+        address: SOLANA_USDT_MINT,
+        decimals: 6,
+        isStablecoin: true,
+      },
+      SOL: {
+        symbol: "SOL",
+        name: "Solana Native",
+        address: SOLANA_NATIVE_MINT,
+        decimals: 9,
+        isStablecoin: false,
+      },
+    },
+  },
+  bitcoin: {
+    key: "bitcoin",
+    family: "bitcoin",
+    name: "Bitcoin Mainnet",
+    shortName: "Bitcoin",
+    chainId: 0,
+    chainIdHex: "bitcoin-mainnet",
+    chainLabel: "UTXO Mainnet",
+    isTestnet: false,
+    nativeSymbol: "BTC",
+    rpcUrl: process.env.BITCOIN_API_URL || "https://mempool.space/api",
+    explorerUrl: "https://mempool.space",
+    avgBlockTimeSec: 600,
+    avgFinalityLabel: "~10 min (1 block)",
+    avgGasUsd: "~$0.95",
+    confirmationsRequired: 1,
+    supportedCurrencies: ["BTC"],
+    assets: {
+      BTC: {
+        symbol: "BTC",
+        name: "Bitcoin Native (UTXO)",
+        address: BITCOIN_NATIVE_ASSET,
+        decimals: 8,
+        isStablecoin: false,
+      },
+    },
+  },
+  base_sepolia: {
+    ...SUPPORTED_EVM_NETWORKS.base_sepolia,
+    chainLabel: "Chain ID 84532",
+    avgFinalityLabel: "~2.0s",
+    supportedCurrencies: ["USDC", "USDT"],
+  },
+};
+
+export function isEvmNetwork(network: string): network is EvmNetworkKey {
+  return (
+    network === "base" ||
+    network === "polygon" ||
+    network === "arbitrum" ||
+    network === "bsc" ||
+    network === "base_sepolia"
+  );
+}
+
+export function getChainFamily(network: NetworkKey): ChainFamily {
+  if (network === "solana") return "solana";
+  if (network === "bitcoin") return "bitcoin";
+  return "evm";
+}
+
+export function getUnifiedNetworkConfig(
+  network: NetworkKey
+): UnifiedNetworkConfig {
+  return ALL_SUPPORTED_NETWORKS[network];
+}
+
+export function getEnabledNetworks(): EvmNetworkConfig[] {
+  const enableTestnet =
+    (process.env.NEXT_PUBLIC_ENABLE_TESTNET ?? "true").toLowerCase() === "true";
+  return Object.values(SUPPORTED_EVM_NETWORKS).filter(
+    (net) => !net.isTestnet || enableTestnet
+  );
+}
+
+export function isValidEvmAddress(addr: string): boolean {
+  return isValidEvmAddressFormat(addr);
+}
+
+export function normalizeAddress(addr: string): Address {
+  return getAddress(addr.trim().toLowerCase());
+}
+
+export function invoiceIdToBytes32(invoiceId: string): `0x${string}` {
+  return keccak256(toHex(invoiceId));
+}
+
+export function toTokenSmallestUnits(
+  decimalAmount: string,
+  decimals: number
+): bigint {
+  return parseUnits(decimalAmount, decimals);
+}
+
+export function fromTokenSmallestUnits(
+  units: bigint,
+  decimals: number
+): string {
+  return formatUnits(units, decimals);
+}
+
+/**
+ * Computes exact integer merchant & protocol fee base units (lamports, satoshis, or ERC-20/SPL units)
+ * using pure BigInt arithmetic with zero rounding drift (`merchantUnits + feeUnits === totalUnits`).
+ */
+export function computeAtomicSplitUnits(
+  totalUnits: bigint,
+  feePercent: number
+): { merchantUnits: bigint; feeUnits: bigint } {
+  if (totalUnits <= 0n) {
+    return { merchantUnits: 0n, feeUnits: 0n };
+  }
+  const clampedPct = Math.max(0, Math.min(5, Number(feePercent) || 0));
+  const feeBps = BigInt(Math.round(clampedPct * 100));
+  const feeUnits = (totalUnits * feeBps) / 10000n;
+  const merchantUnits = totalUnits - feeUnits;
+  return { merchantUnits, feeUnits };
+}
+
+export const PAYVIFY_ROUTER_ABI = [
+  {
+    type: "function",
+    name: "processPayment",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "invoiceId", type: "bytes32" },
+      { name: "merchant", type: "address" },
+      { name: "token", type: "address" },
+      { name: "totalAmount", type: "uint256" },
+    ],
+    outputs: [],
+  },
+  {
+    type: "function",
+    name: "feeBps",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "event",
+    name: "PaymentRouted",
+    inputs: [
+      { name: "invoiceId", type: "bytes32", indexed: true },
+      { name: "merchant", type: "address", indexed: true },
+      { name: "payer", type: "address", indexed: true },
+      { name: "token", type: "address", indexed: false },
+      { name: "totalAmount", type: "uint256", indexed: false },
+      { name: "merchantAmount", type: "uint256", indexed: false },
+      { name: "feeAmount", type: "uint256", indexed: false },
+    ],
+  },
+] as const;
+
+export const ERC20_ABI = [
+  {
+    type: "function",
+    name: "approve",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "spender", type: "address" },
+      { name: "amount", type: "uint256" },
+    ],
+    outputs: [{ name: "", type: "bool" }],
+  },
+  {
+    type: "function",
+    name: "allowance",
+    stateMutability: "view",
+    inputs: [
+      { name: "owner", type: "address" },
+      { name: "spender", type: "address" },
+    ],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "transfer",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "to", type: "address" },
+      { name: "amount", type: "uint256" },
+    ],
+    outputs: [{ name: "", type: "bool" }],
+  },
+] as const;
+
+export function getExplorerTxUrl(network: NetworkKey, txHash: string): string {
+  const net = ALL_SUPPORTED_NETWORKS[network];
+  if (!net) return `https://basescan.org/tx/${txHash}`;
+  return `${net.explorerUrl}/tx/${txHash}`;
+}
+
+export function getExplorerAddressUrl(
+  network: NetworkKey,
+  address: string
+): string {
+  const net = ALL_SUPPORTED_NETWORKS[network];
+  if (!net) return `https://basescan.org/address/${address}`;
+  if (network === "solana") {
+    return `${net.explorerUrl}/account/${address}`;
+  }
+  return `${net.explorerUrl}/address/${address}`;
+}

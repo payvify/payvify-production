@@ -1,0 +1,163 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import {
+  checkRateLimit,
+  logAdminAudit,
+  logSecurityEvent,
+  queryOne,
+  type UserRow,
+} from "@/lib/db";
+import {
+  createSessionToken,
+  SESSION_COOKIE_NAME,
+  extractClientIp,
+} from "@/lib/security";
+import { verifyUser2FaFactor } from "@/lib/totp";
+import { sendAdminTelegramAlert } from "@/lib/runtime-config";
+
+const Verify2FaSchema = z.object({
+  user_id: z.string().min(4),
+  challenge_id: z.string().min(1).optional(),
+  code: z
+    .string()
+    .min(6, "Enter your 6-digit 2FA code or 12-character recovery code.")
+    .max(32),
+});
+
+export async function POST(request: Request) {
+  const ip = extractClientIp(request.headers);
+  const userAgent = request.headers.get("user-agent");
+  const rl = await checkRateLimit(`auth_2fa:${ip}`, 10, 15 * 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many 2FA verification attempts. Wait 15 minutes." },
+      { status: 429 }
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+  }
+
+  const parsed = Verify2FaSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      {
+        error:
+          "Provide a valid 6-digit verification code or single-use recovery code.",
+      },
+      { status: 400 }
+    );
+  }
+
+  const user = await queryOne<UserRow>(
+    "SELECT * FROM users WHERE id = $1",
+    [parsed.data.user_id]
+  );
+
+  if (!user || user.status !== "active") {
+    return NextResponse.json(
+      { error: "Account unavailable." },
+      { status: 403 }
+    );
+  }
+
+  const challengeId =
+    parsed.data.challenge_id && parsed.data.challenge_id !== "totp_direct"
+      ? parsed.data.challenge_id
+      : undefined;
+
+  const verification = await verifyUser2FaFactor({
+    user,
+    code: parsed.data.code,
+    purpose: "login",
+    challengeId,
+  });
+
+  if (!verification.valid) {
+    await logSecurityEvent({
+      userId: user.id,
+      eventType: "LOGIN_2FA_FAILED",
+      ipAddress: ip,
+      userAgent,
+      severity: "warning",
+      details: verification.error || "Invalid 2FA code submitted.",
+    });
+    if (user.role === "super_admin") {
+      await logAdminAudit({
+        adminUserId: user.id,
+        adminUsername: user.username,
+        action: "ADMIN_2FA_VERIFY_FAILED",
+        target: "auth_verify_2fa",
+        details: { reason: verification.error || "invalid_code" },
+        ipAddress: ip,
+        userAgent,
+      });
+    }
+    return NextResponse.json(
+      { error: verification.error || "Invalid 2FA code." },
+      { status: 401 }
+    );
+  }
+
+  const token = await createSessionToken({
+    sub: user.id,
+    username: user.username,
+    role: user.role,
+    twoFaVerified: true,
+    adminPinVerified: false,
+  });
+
+  await logSecurityEvent({
+    userId: user.id,
+    eventType: "LOGIN_2FA_VERIFIED",
+    ipAddress: ip,
+    userAgent,
+    severity: "info",
+    details: `2FA login verified for "${user.username}" via ${verification.method}.`,
+  });
+
+  if (user.role === "super_admin") {
+    await logAdminAudit({
+      adminUserId: user.id,
+      adminUsername: user.username,
+      action:
+        verification.method === "recovery_code"
+          ? "ADMIN_RECOVERY_CODE_USED"
+          : "ADMIN_LOGIN_2FA_SUCCESS",
+      target: "auth_verify_2fa",
+      details: { method: verification.method },
+      ipAddress: ip,
+      userAgent,
+    });
+    void sendAdminTelegramAlert("adminLogin", [
+      `Super Admin 2FA Verified: ${user.username}`,
+      `Method: ${verification.method}`,
+      `IP: ${ip}`,
+    ]);
+  }
+
+  const isSecureOrigin =
+    request.url.startsWith("https://") ||
+    request.headers.get("x-forwarded-proto") === "https";
+
+  const response = NextResponse.json({
+    authenticated: true,
+    username: user.username,
+    role: user.role,
+    method: verification.method,
+  });
+
+  response.cookies.set(SESSION_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isSecureOrigin,
+    path: "/",
+    maxAge: 60 * 60 * 12,
+  });
+
+  return response;
+}

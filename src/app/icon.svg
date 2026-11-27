@@ -1,0 +1,17 @@
+<svg width="64" height="64" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="pvf-icon-border" x1="2" y1="1" x2="30" y2="31" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16" />
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0.32" />
+    </linearGradient>
+    <linearGradient id="pvf-icon-accent" x1="15" y1="10.5" x2="25" y2="20.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10B981" />
+      <stop offset="100%" stop-color="#06B6D4" />
+    </linearGradient>
+  </defs>
+  <rect x="0.5" y="0.5" width="31" height="31" rx="7" fill="#05070B" />
+  <rect x="1" y="1" width="30" height="30" rx="6.5" stroke="url(#pvf-icon-border)" stroke-width="1" />
+  <path d="M8.5 8.5C8.5 7.94772 8.94772 7.5 9.5 7.5H18.5C20.48 7.5 22.14 8.32 23.16 9.68L20.06 12.78C19.54 11.98 18.66 11.5 17.55 11.5H12.5V23.5C12.5 24.0523 12.0523 24.5 11.5 24.5H9.5C8.94772 24.5 8.5 24.0523 8.5 23.5V8.5Z" fill="#F8FAFC" />
+  <path d="M24.22 11.24C24.67 12.15 24.9 13.19 24.9 14.3C24.9 17.82 22.12 20.5 18.45 20.5H14.25L16.25 16.5H18.25C19.74 16.5 20.9 15.56 20.9 14.25C20.9 13.94 20.84 13.65 20.73 13.39L24.22 11.24Z" fill="url(#pvf-icon-accent)" />
+</svg>
