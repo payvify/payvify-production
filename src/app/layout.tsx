@@ -37,11 +37,13 @@ export const metadata: Metadata = {
     template: "%s | Payvify.io",
   },
   description:
-    "Accept USDC and USDT globally with 100% non-custodial settlement across Base, Polygon, Arbitrum One, and BNB Smart Chain. Atomic 0.5% smart contract routing, Multi-RPC failover, HMAC-SHA256 webhooks, and WooCommerce integration.",
+    "Accept USDC, USDT, SOL, and BTC globally with 100% non-custodial settlement across Base, Solana, Bitcoin, Polygon, Arbitrum One, and BNB Smart Chain. Atomic 0.5% routing, Multi-RPC failover, HMAC-SHA256 webhooks, and WooCommerce integration.",
   keywords: [
     "non-custodial crypto payment gateway",
     "USDC payment processor",
     "USDT merchant gateway",
+    "Solana payment processor",
+    "Bitcoin merchant checkout",
     "Base stablecoin checkout",
     "smart contract payment router",
     "WooCommerce crypto plugin no KYC",
@@ -54,17 +56,17 @@ export const metadata: Metadata = {
     type: "website",
     siteName: "Payvify.io",
     title:
-      "Payvify.io — Non-Custodial USDC & USDT Payment Gateway (0.5% Atomic Routing)",
+      "Payvify.io — Non-Custodial Multi-Chain Crypto Payment Gateway (0.5% Flat Fee)",
     description:
-      "Direct wallet-to-wallet stablecoin checkout on Base, Polygon, Arbitrum, and BNB Chain. Zero custody, zero chargebacks, instant settlement.",
+      "Direct wallet-to-wallet USDC, USDT, SOL, and BTC checkout across Base, Solana, Bitcoin, Polygon, Arbitrum, and BNB Chain. Zero custody, zero chargebacks, instant settlement.",
     url: SITE_BASE_URL,
   },
   twitter: {
     card: "summary_large_image",
     title:
-      "Payvify.io — Non-Custodial USDC & USDT Payment Gateway (0.5% Atomic Routing)",
+      "Payvify.io — Non-Custodial Multi-Chain Crypto Payment Gateway (0.5% Flat Fee)",
     description:
-      "Direct wallet-to-wallet stablecoin checkout on Base, Polygon, Arbitrum, and BNB Chain. Zero custody, zero chargebacks, instant settlement.",
+      "Direct wallet-to-wallet USDC, USDT, SOL, and BTC checkout across Base, Solana, Bitcoin, Polygon, Arbitrum, and BNB Chain. Zero custody, zero chargebacks, instant settlement.",
   },
   robots: {
     index: true,

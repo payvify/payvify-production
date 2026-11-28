@@ -36,7 +36,7 @@ export const legalDe: LegalLocaleBundle = {
         heading: "2. Art des Dienstes — Strikt nicht-verwahrende (Non-Custodial) Softwareschnittstelle",
         paragraphs: [
           "Payvify ist ausschließlich ein Anbieter technischer Non-Custodial-Orchestrierungssoftware, öffentlicher Blockchain-RPC-Indexierung, kryptografischer Webhook-Zustellung und Smart-Contract-Schnittstellen. Payvify ist KEINE Bank, kein Kreditinstitut, kein Zahlungsinstitut, kein Finanztransferdienstleister, kein Kryptoverwahrer (Custodian/VASP), keine Börse, kein Broker und kein Treuhänder (Escrow).",
-          "Zu keinem Zeitpunkt eines Zahlungsvorgangs erzeugt, speichert, besitzt, bündelt, verwahrt oder kontrolliert Payvify private Schlüssel oder Gelder von Händlern oder Käufern, noch verfügt Payvify über die technische Möglichkeit, Guthaben einzufrieren, einzuziehen oder umzuleiten. Sämtliche Stablecoin-Transfers erfolgen direkt Peer-to-Peer auf öffentlichen Ethereum-Virtual-Machine-(EVM)-Blockchains zwischen der selbstverwalteten Wallet des Käufers und der Auszahlungs-Wallet des Händlers (entweder direkt oder atomar innerhalb desselben Blocks über PayvifyRouter.sol).",
+          "Zu keinem Zeitpunkt eines Zahlungsvorgangs erzeugt, speichert, besitzt, bündelt, verwahrt oder kontrolliert Payvify private Schlüssel oder Gelder von Händlern oder Käufern, noch verfügt Payvify über die technische Möglichkeit, Guthaben einzufrieren, einzuziehen oder umzuleiten. Sämtliche Transfers digitaler Vermögenswerte erfolgen direkt Peer-to-Peer auf öffentlichen EVM-Blockchains (Base, Polygon, Arbitrum One, BNB Smart Chain), Solana und Bitcoin zwischen der selbstverwalteten Wallet des Käufers und der Auszahlungs-Wallet des Händlers (entweder direkt oder über atomares On-Chain-Split-Settlement).",
         ],
       },
       {
@@ -156,8 +156,8 @@ export const legalDe: LegalLocaleBundle = {
         ],
         bullets: [
           "Kontozugangsdaten: Gewählter Benutzername, gesalzener bcryptjs-Passwort-Hash (Cost 12), SHA-256-Hash und AES-256-GCM-Chiffretext Ihres persönlichen Zugangsschlüssels sowie eine optionale AES-256-GCM-verschlüsselte Wiederherstellungs-E-Mail.",
-          "Händler- & Freelancer-Konfiguration: Öffentliche EVM-Auszahlungsadressen (0x...), optionale öffentliche Profil-Biografie, Shop-Namen, Webhook-Ziel-URLs sowie AES-256-GCM-verschlüsselte API-Schlüssel und Webhook-Geheimnisse.",
-          "Rechnungs- & Abwicklungstelemetrie: Bestellnummern, Token-Beträge, gewähltes EVM-Netzwerk, öffentliche Zahler-Wallet-Adresse, öffentlicher Transaktions-Hash (tx_hash), Blockbestätigungen und HTTP-Webhook-Protokolle.",
+          "Händler- & Freelancer-Konfiguration: Öffentliche Auszahlungsadressen für EVM (0x...), Solana (Base58) und Bitcoin (bc1... / 1... / 3...), optionale öffentliche Profil-Biografie, Shop-Namen, Webhook-Ziel-URLs sowie AES-256-GCM-verschlüsselte API-Schlüssel und Webhook-Geheimnisse.",
+          "Rechnungs- & Abwicklungstelemetrie: Bestellnummern, Token-Beträge, gewähltes Blockchain-Netzwerk (EVM, Solana oder Bitcoin), öffentliche Zahler-Wallet-Adresse, öffentlicher Transaktions-Hash (tx_hash), Blockbestätigungen und HTTP-Webhook-Protokolle.",
           "Sicherheits- & Missbrauchsschutzprotokolle: Client-IP-Adresse, gekürzter User-Agent, Rate-Limit-Zähler und Authentifizierungsereignisse zur Abwehr von Brute-Force- und Replay-Angriffen.",
         ],
       },
@@ -178,7 +178,7 @@ export const legalDe: LegalLocaleBundle = {
         id: "section-4",
         heading: "4. Transparenzhinweis zu öffentlichen Blockchains",
         paragraphs: [
-          "WICHTIGER HINWEIS: Kryptowährungszahlungen erfolgen direkt auf dezentralen öffentlichen Blockchains (Base, Polygon, Arbitrum One, BNB Smart Chain und Base Sepolia). Wallet-Adressen, überwiesene Token-Beträge, Smart-Contract-Events (PaymentRouted) und Transaktions-Hashes auf öffentlichen Blockchains sind dauerhaft öffentlich einsehbar, auf tausenden unabhängigen Knoten weltweit repliziert und kryptografisch unveränderlich.",
+          "WICHTIGER HINWEIS: Kryptowährungszahlungen erfolgen direkt auf dezentralen öffentlichen Blockchains (Base, Polygon, Arbitrum One, BNB Smart Chain, Solana, Bitcoin und Base Sepolia). Wallet-Adressen, überwiesene Token-Beträge, Smart-Contract-Events (PaymentRouted) und Transaktions-Hashes auf öffentlichen Blockchains sind dauerhaft öffentlich einsehbar, auf tausenden unabhängigen Knoten weltweit repliziert und kryptografisch unveränderlich.",
           "Payvify betreibt oder kontrolliert keine öffentlichen Blockchains und kann On-Chain-Einträge technisch nicht gemäß Art. 17 DSGVO („Recht auf Löschung“) verändern oder löschen. Off-Chain-Daten in der Payvify-Datenbank unterliegen uneingeschränkt unseren nachstehenden Löschregeln.",
         ],
       },
@@ -198,7 +198,7 @@ export const legalDe: LegalLocaleBundle = {
         id: "section-6",
         heading: "6. Datensicherheit und kryptografische Schutzmaßnahmen",
         paragraphs: [
-          "Payvify setzt mehrschichtige Sicherheitsmechanismen ein: authentifizierte AES-256-GCM-Verschlüsselung (zufällige 96-Bit-IVs und 128-Bit-Integritätstags) für sämtliche API-Schlüssel, Webhook-Geheimnisse, optionale E-Mail-Adressen und benutzerdefinierte RPC-URLs; bcrypt-Passwort-Hashing (Cost 12); signierte JWT-Sitzungscookies mit HttpOnly und SameSite=Lax; 2FA-Wallet-Lock; parametrisierte SQLite-WAL-Abfragen; sowie lokale EIP-681-QR-Generierung ohne externe Bildserver.",
+          "Payvify setzt mehrschichtige Sicherheitsmechanismen ein: authentifizierte AES-256-GCM-Verschlüsselung (zufällige 96-Bit-IVs und 128-Bit-Integritätstags) für sämtliche API-Schlüssel, Webhook-Geheimnisse, optionale E-Mail-Adressen und benutzerdefinierte RPC-URLs; bcrypt-Passwort-Hashing (Cost 12); signierte JWT-Sitzungscookies mit HttpOnly und SameSite=Lax; 2FA-Wallet-Lock; parametrisierte PostgreSQL-Abfragen über TLS; sowie lokale QR-Generierung (EIP-681, Solana Pay und BIP-21) ohne externe Bildserver.",
         ],
       },
       {
@@ -213,7 +213,7 @@ export const legalDe: LegalLocaleBundle = {
         id: "section-8",
         heading: "8. Drittinfrastruktur und Auftragsverarbeiter",
         paragraphs: [
-          "Payvify reduziert externe Dienstleister auf ein Minimum. Im lokalen oder selbstgehosteten Betrieb liegt die gesamte Datenbank lokal in SQLite (./data/payvify.db). Zur Blockverifizierung fragt der Server JSON-RPC-Knoten ab (öffentliche Base-, Polygon-, Arbitrum-, BNB-Chain-Knoten oder konfigurierte Endpunkte wie Alchemy/Infura/QuickNode) und übermittelt dabei ausschließlich öffentliche Block- und Transaktionsabfragen – niemals Händler-E-Mails oder Zugangsdaten. Bei optional aktivierter Telegram-2FA werden Einmalcodes über die Telegram Bot API an die vom Nutzer hinterlegte Chat-ID gesendet.",
+          "Payvify reduziert externe Dienstleister auf ein Minimum. Anwendungsdaten werden in einer verwalteten PostgreSQL-Datenbank gespeichert, geschützt durch TLS bei der Übertragung und AES-256-GCM im Ruhezustand. Zur Blockverifizierung fragt der Server JSON-RPC- und Esplora-Knoten für Base, Polygon, Arbitrum, BNB Chain, Solana und Bitcoin ab und übermittelt dabei ausschließlich öffentliche Block- und Transaktionsabfragen – niemals Händler-E-Mails oder Zugangsdaten. Kontaktanfragen über /contact können über die Resend-HTTPS-API zugestellt werden; bei optional aktivierter Telegram-2FA werden Einmalcodes über die Telegram Bot API gesendet.",
         ],
       },
       {
@@ -281,6 +281,14 @@ export const legalDe: LegalLocaleBundle = {
         purpose:
           "Dokumentiert Ihre granulare DSGVO-Einwilligung (necessary, functional, analytics_ads, Richtlinienversion und ISO-Zeitstempel), damit abgelehnte Kategorien blockiert bleiben.",
         duration: "180 Tage (oder bis zu einer neuen Richtlinienversion)",
+      },
+      {
+        name: "PAYVIFY_REF",
+        storageType: "HTTP-Cookie (SameSite=Lax, First-Party)",
+        category: "Unbedingt erforderlich / Partner-Zuordnung",
+        purpose:
+          "Speichert den alphanumerischen Partner-Empfehlungscode (PVF...) ausschließlich nach Aufruf eines expliziten ?ref=-Affiliate-Links zur Zuordnung von Händlerregistrierungen ohne Cross-Site-Tracking.",
+        duration: "30 Tage",
       },
       {
         name: "payvify_ui_prefs",

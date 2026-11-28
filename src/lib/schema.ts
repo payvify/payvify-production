@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const SITE_BASE_URL = (
-  process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
+  process.env.NEXT_PUBLIC_APP_URL || "https://payvify.io"
 ).replace(/\/$/, "");
 
 export const SUPPORTED_HREFLANGS = ["en", "ru", "es", "fr", "de"] as const;
@@ -224,13 +224,15 @@ export function buildSchemaGraph(options: SchemaGraphOptions = {}): {
         contentUrl: `${SITE_BASE_URL}/logo.svg`,
       },
       description:
-        "Non-custodial crypto payment processor and atomic smart contract router enabling instant USDC and USDT merchant settlement across Base, Polygon, Arbitrum One, and BNB Smart Chain.",
+        "Non-custodial multi-chain crypto payment processor and atomic settlement router enabling instant USDC, USDT, SOL, and BTC merchant checkout across Base, Solana, Bitcoin, Polygon, Arbitrum One, and BNB Smart Chain.",
       knowsAbout: [
         "Non-Custodial Crypto Payment Processing",
         "Solidity Smart Contract Payment Routers",
+        "Solana SPL Token and Native SOL Settlement",
+        "Bitcoin SegWit and Taproot UTXO Settlement",
         "USDC and USDT Layer-2 Settlement",
         "HMAC-SHA256 Webhook Cryptography",
-        "WooCommerce Stablecoin Integration",
+        "WooCommerce Multi-Chain Crypto Integration",
       ],
       contactPoint: {
         "@type": "ContactPoint",
@@ -249,7 +251,7 @@ export function buildSchemaGraph(options: SchemaGraphOptions = {}): {
       "@type": "WebSite",
       "@id": websiteId,
       url: SITE_BASE_URL,
-      name: "Payvify.io — Non-Custodial Stablecoin Payment Gateway",
+      name: "Payvify.io — Non-Custodial Multi-Chain Crypto Payment Gateway",
       publisher: { "@id": orgId },
       inLanguage: ["en", "ru", "es", "fr", "de"],
       potentialAction: {
@@ -272,12 +274,13 @@ export function buildSchemaGraph(options: SchemaGraphOptions = {}): {
       operatingSystem: "Web",
       provider: { "@id": orgId },
       featureList: [
-        "Atomic Smart Contract Payment Splitting (PayvifyRouter.sol)",
-        "Deterministic Micro-Decimal Direct P2P Fallback",
-        "Multi-RPC Failover Pool with Circuit Breakers across Base, Polygon, Arbitrum One, BNB Smart Chain, and Base Sepolia",
+        "Atomic Smart Contract Payment Splitting (PayvifyRouter.sol on EVM)",
+        "Native Solana SPL USDC, USDT & SOL Atomic Transfers (~0.4s Finality)",
+        "Native Bitcoin SegWit & Taproot BIP-21 UTXO Settlement",
+        "Multi-RPC & Esplora Failover Pool across Base, Solana, Bitcoin, Polygon, Arbitrum One, and BNB Smart Chain",
         "HMAC-SHA256 Signed Merchant Webhooks",
-        "Single-File WordPress WooCommerce Gateway Plugin",
-        "AES-256-GCM Encrypted Key Vault & 2FA Wallet Locks",
+        "Single-File WordPress WooCommerce Multi-Chain Gateway Plugin",
+        "AES-256-GCM Encrypted Key Vault & Dual 2FA Security",
       ],
       offers: {
         "@type": "Offer",

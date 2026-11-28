@@ -36,7 +36,7 @@ export const legalFr: LegalLocaleBundle = {
         heading: "2. Nature du Service — Interface Logicielle Strictement Non-Custodiale",
         paragraphs: [
           "Payvify agit exclusivement en tant qu'éditeur de logiciel d'orchestration technique non-custodial, indexeur de nœuds RPC de blockchains publiques, répartiteur de webhooks cryptographiques et interface de contrats intelligents. Payvify N'EST PAS une banque, un établissement de crédit, un établissement de paiement, un transmetteur de fonds, un prestataire dépositaire sur actifs numériques (PSAN conservateur), une plateforme d'échange, un courtier ni un agent séquestre (escrow).",
-          "À aucun moment du cycle de vie d'une transaction Payvify ne génère, ne stocke, ne détient, ne mutualise, ne conserve, ne contrôle ni n'a la capacité technique de geler, saisir ou rediriger les fonds des marchands ou des acheteurs. Tous les transferts de stablecoins s'exécutent directement de pair à pair (peer-to-peer) sur des blockchains publiques compatibles Ethereum Virtual Machine (EVM) entre le portefeuille auto-hébergé de l'acheteur et l'adresse de réception désignée par le marchand (directement ou de façon atomique au sein d'un même bloc via PayvifyRouter.sol).",
+          "À aucun moment du cycle de vie d'une transaction Payvify ne génère, ne stocke, ne détient, ne mutualise, ne conserve, ne contrôle ni n'a la capacité technique de geler, saisir ou rediriger les fonds des marchands ou des acheteurs. Tous les transferts d'actifs numériques s'exécutent directement de pair à pair (peer-to-peer) sur des blockchains publiques EVM (Base, Polygon, Arbitrum One, BNB Smart Chain), Solana et Bitcoin entre le portefeuille auto-hébergé de l'acheteur et l'adresse de réception désignée par le marchand (directement ou via répartition atomique sur chaîne).",
         ],
       },
       {
@@ -156,8 +156,8 @@ export const legalFr: LegalLocaleBundle = {
         ],
         bullets: [
           "Identifiants de Compte : Nom d'utilisateur choisi, hachage salé bcryptjs (coût 12) du mot de passe, hachage SHA-256 et texte chiffré AES-256-GCM de votre Clé d'Accès Personnelle, ainsi que l'adresse e-mail de récupération facultative chiffrée en AES-256-GCM.",
-          "Configuration Marchand et Freelance : Adresses publiques EVM de réception (0x...), biographie publique facultative, noms de boutiques, URL de rappel webhook, et Clés API / Secrets Webhook chiffrés en AES-256-GCM.",
-          "Télémétrie de Facturation et Règlement : Identifiants de commande, montants en jetons, réseau EVM choisi, adresse publique du portefeuille payeur, hachage public de transaction (tx_hash), nombre de confirmations de blocs et journaux HTTP de livraison webhook.",
+          "Configuration Marchand et Freelance : Adresses publiques de réception EVM (0x...), Solana (Base58) et Bitcoin (bc1... / 1... / 3...), biographie publique facultative, noms de boutiques, URL de rappel webhook, et Clés API / Secrets Webhook chiffrés en AES-256-GCM.",
+          "Télémétrie de Facturation et Règlement : Identifiants de commande, montants en jetons, réseau blockchain choisi (EVM, Solana ou Bitcoin), adresse publique du portefeuille payeur, hachage public de transaction (tx_hash), nombre de confirmations de blocs et journaux HTTP de livraison webhook.",
           "Journaux de Sécurité et Anti-Abus : Adresse IP cliente, chaîne User-Agent tronquée, compteurs de limitation de débit et événements d'authentification requis pour bloquer les attaques par force brute et par rejeu.",
         ],
       },
@@ -178,7 +178,7 @@ export const legalFr: LegalLocaleBundle = {
         id: "section-4",
         heading: "4. Avis de Transparence sur les Blockchains Publiques",
         paragraphs: [
-          "AVIS IMPORTANT : Les paiements en cryptomonnaies s'exécutent directement sur des blockchains publiques décentralisées (Base, Polygon, Arbitrum One, BNB Smart Chain et Base Sepolia). Les adresses de portefeuille, montants transférés, événements de contrats intelligents (PaymentRouted) et hachages de transaction inscrits sur une blockchain publique sont définitivement publics, répliqués sur des milliers de nœuds indépendants et cryptographiquement immuables.",
+          "AVIS IMPORTANT : Les paiements en cryptomonnaies s'exécutent directement sur des blockchains publiques décentralisées (Base, Polygon, Arbitrum One, BNB Smart Chain, Solana, Bitcoin et Base Sepolia). Les adresses de portefeuille, montants transférés, événements de contrats intelligents (PaymentRouted) et hachages de transaction inscrits sur une blockchain publique sont définitivement publics, répliqués sur des milliers de nœuds indépendants et cryptographiquement immuables.",
           "Payvify n'exploite ni ne contrôle les blockchains publiques et ne peut modifier, masquer ou effacer les écritures inscrites sur la chaîne au titre de l'Article 17 du RGPD (« Droit à l'effacement »). Les données hors chaîne stockées dans la base Payvify restent soumises à nos règles de conservation et de suppression ci-dessous.",
         ],
       },
@@ -198,7 +198,7 @@ export const legalFr: LegalLocaleBundle = {
         id: "section-6",
         heading: "6. Sécurité des Données et Garanties Cryptographiques",
         paragraphs: [
-          "Payvify met en œuvre une défense en profondeur : chiffrement authentifié AES-256-GCM (vecteurs d'initialisation aléatoires de 96 bits et balises d'intégrité de 128 bits) pour toutes les clés API, secrets webhook, e-mails facultatifs et URL RPC privées ; hachage bcrypt coût 12 ; cookies de session JWT signés avec attributs HttpOnly et SameSite=Lax ; verrouillage 2FA Wallet-Lock ; requêtes préparées SQLite WAL ; et génération locale de QR codes EIP-681 sans appel à des serveurs d'images tiers.",
+          "Payvify met en œuvre une défense en profondeur : chiffrement authentifié AES-256-GCM (vecteurs d'initialisation aléatoires de 96 bits et balises d'intégrité de 128 bits) pour toutes les clés API, secrets webhook, e-mails facultatifs et URL RPC privées ; hachage bcrypt coût 12 ; cookies de session JWT signés avec attributs HttpOnly et SameSite=Lax ; verrouillage 2FA Wallet-Lock ; requêtes paramétrées PostgreSQL sous TLS ; et génération locale de QR codes (EIP-681, Solana Pay et BIP-21) sans appel à des serveurs d'images tiers.",
         ],
       },
       {
@@ -213,7 +213,7 @@ export const legalFr: LegalLocaleBundle = {
         id: "section-8",
         heading: "8. Infrastructures Tierces et Sous-Traitants Ultérieurs",
         paragraphs: [
-          "Payvify limite au strict minimum le recours à des sous-traitants externes. En déploiement local ou auto-hébergé, toutes les données résident localement dans SQLite (./data/payvify.db). Pour vérifier la finalité des blocs, le serveur interroge des fournisseurs JSON-RPC (nœuds publics Base, Polygon, Arbitrum, BNB Chain ou endpoints configurés tels qu'Alchemy/Infura/QuickNode) en transmettant uniquement des requêtes publiques de blocs et reçus, sans jamais envoyer d'identifiants ou d'e-mails marchands. Si l'utilisateur active volontairement les notifications Telegram 2FA, les codes OTP sont transmis via l'API Telegram Bot vers l'identifiant de discussion fourni.",
+          "Payvify limite au strict minimum le recours à des sous-traitants externes. Les données applicatives sont hébergées sur une base PostgreSQL sécurisée par TLS en transit et AES-256-GCM au repos. Pour vérifier la finalité des blocs, le serveur interroge des fournisseurs JSON-RPC et Esplora sur Base, Polygon, Arbitrum, BNB Chain, Solana et Bitcoin en transmettant uniquement des requêtes publiques de blocs et transactions, sans jamais envoyer d'identifiants ou d'e-mails marchands. Les messages soumis via /contact peuvent être acheminés via l'API HTTPS Resend, et si l'utilisateur active les notifications Telegram 2FA, les codes OTP sont transmis via l'API Telegram Bot.",
         ],
       },
       {
@@ -281,6 +281,14 @@ export const legalFr: LegalLocaleBundle = {
         purpose:
           "Enregistre votre choix structuré de consentement RGPD (necessary, functional, analytics_ads, version de politique et horodatage ISO) afin de maintenir le blocage des catégories refusées.",
         duration: "180 jours (ou jusqu'à changement de version de politique)",
+      },
+      {
+        name: "PAYVIFY_REF",
+        storageType: "Cookie HTTP (SameSite=Lax, Interne)",
+        category: "Strictement nécessaires / Attribution partenaire",
+        purpose:
+          "Mémorise le code de parrainage partenaire (PVF...) uniquement lorsque vous arrivez via un lien affilié explicite ?ref= afin d'attribuer l'inscription marchande sans suivi inter-sites.",
+        duration: "30 jours",
       },
       {
         name: "payvify_ui_prefs",

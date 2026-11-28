@@ -70,7 +70,13 @@ export function LoginFormClient({ dict }: { dict: TranslationDictionary }) {
         return;
       }
 
-      router.push(data.role === "super_admin" ? "/admin" : "/dashboard");
+      router.push(
+        typeof data.redirect_to === "string" && data.redirect_to.startsWith("/")
+          ? data.redirect_to
+          : data.role === "super_admin"
+            ? "/admin"
+            : "/dashboard"
+      );
       router.refresh();
     } catch {
       setError("Network error while signing in.");
@@ -101,7 +107,13 @@ export function LoginFormClient({ dict }: { dict: TranslationDictionary }) {
         return;
       }
 
-      router.push(data.role === "super_admin" ? "/admin" : "/dashboard");
+      router.push(
+        typeof data.redirect_to === "string" && data.redirect_to.startsWith("/")
+          ? data.redirect_to
+          : data.role === "super_admin"
+            ? "/admin"
+            : "/dashboard"
+      );
       router.refresh();
     } catch {
       setError("Network error during 2FA verification.");

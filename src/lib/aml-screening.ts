@@ -55,16 +55,112 @@ export async function setAmlEnforcementMode(
   invalidateRuntimeConfigCache();
 }
 
+const EXTERNAL_AML_TIMEOUT_MS = 3000;
+const DEFAULT_EXTERNAL_AML_BASE_URL =
+  "https://public.chainalysis.com/api/v1/address";
+
+async function checkExternalSanctionsOracle(params: {
+  normalizedAddress: string;
+  chainScope: string;
+  apiKey: string;
+}): Promise<AmlScreenedAddressRow | null> {
+  const cleanKey = params.apiKey.trim();
+  if (!cleanKey) return null;
+
+  const baseEndpoint = (
+    process.env.EXTERNAL_AML_API_URL || DEFAULT_EXTERNAL_AML_BASE_URL
+  )
+    .trim()
+    .replace(/\/$/, "");
+
+  try {
+    const res = await fetch(
+      `${baseEndpoint}/${encodeURIComponent(params.normalizedAddress)}`,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          "X-API-Key": cleanKey,
+        },
+        signal: AbortSignal.timeout(EXTERNAL_AML_TIMEOUT_MS),
+      }
+    );
+
+    if (!res.ok) {
+      return null;
+    }
+
+    const payload = (await res.json()) as {
+      identifications?: Array<{
+        category?: string;
+        name?: string;
+        description?: string;
+      }>;
+      sanctioned?: boolean;
+      blocked?: boolean;
+      match?: boolean;
+      category?: string;
+      reason?: string;
+    };
+
+    const identifications = Array.isArray(payload.identifications)
+      ? payload.identifications
+      : [];
+    const genericHit =
+      payload.sanctioned === true ||
+      payload.blocked === true ||
+      payload.match === true;
+
+    if (identifications.length === 0 && !genericHit) {
+      return null;
+    }
+
+    const first = identifications[0];
+    const rawCat = String(
+      first?.category || payload.category || "sanctions"
+    ).toLowerCase();
+    const riskCategory: AmlRiskCategory =
+      rawCat.includes("exploit") || rawCat.includes("hack")
+        ? "exploit"
+        : rawCat.includes("scam") || rawCat.includes("fraud")
+          ? "scam"
+          : "sanctions";
+
+    const reasonText =
+      [first?.name, first?.description, payload.reason]
+        .filter((v): v is string => Boolean(v && v.trim()))
+        .join(" — ")
+        .slice(0, 280) ||
+      "Flagged by external sanctions screening oracle";
+
+    return {
+      id: "ext_aml_match",
+      address: params.normalizedAddress,
+      chain_scope: params.chainScope || "all",
+      risk_category: riskCategory,
+      source: "external_aml_oracle",
+      reason: reasonText,
+      is_active: 1,
+      created_at: new Date().toISOString(),
+    };
+  } catch {
+    // Fail open to local PostgreSQL screening results on external timeout or network error
+    return null;
+  }
+}
+
 /**
  * Checks an EVM (`0x...`), Solana (Base58), or Bitcoin (`bc1...` / `1...` / `3...`) wallet address
- * against active PostgreSQL AML/sanctions/exploit entries.
+ * against active PostgreSQL AML/sanctions/exploit entries, followed by an optional 3000 ms
+ * external sanctions oracle check when `externalAmlApiKey` is configured in the Admin Vault.
  * Preserves exact case for Base58 addresses while lowercasing hex EVM and Bech32 Bitcoin addresses.
  */
 export async function checkAddressAmlRisk(
   address: string,
   optionsOrScope?: string | AmlCheckOptions
 ): Promise<AmlCheckResult> {
-  const enforcementMode = await getAmlEnforcementMode();
+  const cfg = await getRuntimeConfig();
+  const enforcementMode = cfg.amlEnforcementMode;
   const options: AmlCheckOptions =
     typeof optionsOrScope === "string"
       ? { chainScope: optionsOrScope }
@@ -87,7 +183,7 @@ export async function checkAddressAmlRisk(
     };
   }
 
-  const row = await queryOne<AmlScreenedAddressRow>(
+  let matchedRow = await queryOne<AmlScreenedAddressRow>(
     `SELECT * FROM aml_screened_addresses
      WHERE address = $1
        AND is_active = 1
@@ -96,7 +192,15 @@ export async function checkAddressAmlRisk(
     [normalized, scope]
   );
 
-  if (!row) {
+  if (!matchedRow && cfg.externalAmlApiKey) {
+    matchedRow = await checkExternalSanctionsOracle({
+      normalizedAddress: normalized,
+      chainScope: scope,
+      apiKey: cfg.externalAmlApiKey,
+    });
+  }
+
+  if (!matchedRow) {
     return {
       matched: false,
       blocked: false,
@@ -120,7 +224,7 @@ export async function checkAddressAmlRisk(
         options.logContext,
         options.invoiceId ?? null,
         blocked ? "blocked" : "flagged",
-        row.risk_category,
+        matchedRow.risk_category,
         new Date().toISOString(),
       ]
     );
@@ -131,7 +235,7 @@ export async function checkAddressAmlRisk(
     blocked,
     flagged,
     enforcementMode,
-    match: row,
+    match: matchedRow,
   };
 }
 

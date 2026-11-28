@@ -367,7 +367,7 @@ export function DeveloperWorkspace({
           network: invNetwork,
           order_id: invOrderId,
           callback_url: invCallbackUrl,
-          success_url: "http://localhost:3000/dashboard",
+          success_url: `${typeof window !== "undefined" ? window.location.origin : "https://payvify.io"}/dashboard`,
         }),
       });
       const data = await res.json();
@@ -472,7 +472,7 @@ export function DeveloperWorkspace({
             {dict.dashboard.devSuiteTitle}
           </h2>
           <p className="text-xs text-slate-400">
-            Connected to the unified SQLite invoice ledger and 0.5% non-custodial router.
+            Connected to the unified PostgreSQL invoice ledger and 0.5% non-custodial multi-chain router.
           </p>
         </div>
 

@@ -64,7 +64,15 @@ export default async function AdminOverviewPage({
   const locale = resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
   const dict = getDictionary(locale);
 
-  const requestedTab = sp?.tab === "settings" ? "operations" : sp?.tab;
+  const TAB_ALIASES: Record<string, AdminTabId> = {
+    settings: "operations",
+    merchants: "overview",
+    guides: "blog",
+    messages: "inbox",
+  };
+  const requestedTab = sp?.tab
+    ? TAB_ALIASES[sp.tab] ?? sp.tab
+    : undefined;
   const initialTab: AdminTabId =
     requestedTab && VALID_TABS.has(requestedTab as AdminTabId)
       ? (requestedTab as AdminTabId)

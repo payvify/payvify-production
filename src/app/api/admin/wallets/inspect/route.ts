@@ -20,6 +20,8 @@ import {
 } from "@/lib/rpc-manager";
 import { extractClientIp } from "@/lib/security";
 
+export const maxDuration = 60;
+
 export interface ChainWalletInspectionResult {
   chain_key:
     | "base"

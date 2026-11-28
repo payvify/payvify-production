@@ -40,7 +40,7 @@ const DOCS_FAQS = [
   },
 ];
 
-const CURL_EXAMPLE = `curl -X POST http://localhost:3000/api/v1/invoices \\
+const CURL_EXAMPLE = `curl -X POST https://payvify.io/api/v1/invoices \\
   -H "Content-Type: application/json" \\
   -H "X-Payvify-Key: pvf_live_your_store_api_key" \\
   -d '{

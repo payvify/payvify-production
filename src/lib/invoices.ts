@@ -9,6 +9,8 @@ import {
 } from "./db";
 import {
   ALL_SUPPORTED_NETWORKS,
+  BITCOIN_DUST_LIMIT_SATS,
+  SEED_PLACEHOLDER_EVM_TREASURY,
   computeAtomicSplitUnits,
   fromTokenSmallestUnits,
   getChainFamily,
@@ -20,6 +22,7 @@ import {
   isValidEvmAddress,
   isValidSolanaAddress,
   normalizeAddress,
+  normalizeAddressForAml,
   toTokenSmallestUnits,
   type EvmNetworkKey,
   type NetworkKey,
@@ -129,36 +132,98 @@ function getMerchantWalletForNetwork(
   }
 }
 
+export function isConfiguredNonPlaceholderEvmTreasury(
+  address: string | null | undefined
+): boolean {
+  const clean = (address || "").trim();
+  return (
+    isValidEvmAddress(clean) &&
+    clean.toLowerCase() !== SEED_PLACEHOLDER_EVM_TREASURY.toLowerCase()
+  );
+}
+
 export async function getPlatformChainConfig(network: NetworkKey) {
   const runtime = await getRuntimeConfig();
   const feePercent = runtime.effectiveFeePercent;
 
   if (network === "solana") {
+    const solTreasury = (runtime.treasuries.solana || "").trim();
     return {
       feePercent,
-      treasuryWallet: runtime.treasuries.solana,
+      treasuryWallet: isValidSolanaAddress(solTreasury) ? solTreasury : "",
       routerAddress: "",
     };
   }
 
   if (network === "bitcoin") {
+    const btcTreasury = (runtime.treasuries.bitcoin || "").trim();
     return {
       feePercent,
-      treasuryWallet: runtime.treasuries.bitcoin,
+      treasuryWallet: isValidBitcoinAddress(btcTreasury) ? btcTreasury : "",
       routerAddress: "",
     };
   }
 
   const evmKey = network as EvmNetworkKey;
+  const rawTreasury = runtime.treasuries[evmKey];
   return {
     feePercent,
-    treasuryWallet: runtime.treasuries[evmKey],
+    treasuryWallet: isConfiguredNonPlaceholderEvmTreasury(rawTreasury)
+      ? normalizeAddress(rawTreasury)
+      : "",
     routerAddress: runtime.routers[evmKey].trim(),
   };
 }
 
 function formatCleanDecimal(val: number): string {
   return val.toFixed(6).replace(/0+$/, "").replace(/\.$/, "") || "0";
+}
+
+function evaluateActiveTreasurySplit(params: {
+  networkKey: NetworkKey;
+  resolvedMode: "router_split" | "direct_p2p";
+  feePercent: number;
+  payAmountUnits: string;
+  merchantWallet: string;
+  treasuryWallet: string;
+  routerAddress: string | null;
+  btcFeeMode: "direct_merchant_verified" | "atomic_multi_output";
+}): boolean {
+  if (params.resolvedMode !== "router_split" || params.feePercent <= 0) {
+    return false;
+  }
+
+  const family = getChainFamily(params.networkKey);
+  if (family === "evm") {
+    return (
+      Boolean(params.routerAddress && isValidEvmAddress(params.routerAddress)) &&
+      isConfiguredNonPlaceholderEvmTreasury(params.treasuryWallet) &&
+      normalizeAddress(params.treasuryWallet) !==
+        normalizeAddress(params.merchantWallet)
+    );
+  }
+
+  if (family === "solana") {
+    const cleanTreas = (params.treasuryWallet || "").trim();
+    return (
+      isValidSolanaAddress(cleanTreas) &&
+      cleanTreas !== params.merchantWallet.trim()
+    );
+  }
+
+  const cleanBtcTreas = (params.treasuryWallet || "").trim();
+  if (
+    params.btcFeeMode !== "atomic_multi_output" ||
+    !isValidBitcoinAddress(cleanBtcTreas) ||
+    normalizeAddressForAml(cleanBtcTreas, "bitcoin") ===
+      normalizeAddressForAml(params.merchantWallet, "bitcoin")
+  ) {
+    return false;
+  }
+
+  const totalUnits = BigInt(params.payAmountUnits || "0");
+  const { feeUnits } = computeAtomicSplitUnits(totalUnits, params.feePercent);
+  return feeUnits >= BITCOIN_DUST_LIMIT_SATS;
 }
 
 async function computeLockedAmountsForChain(params: {
@@ -169,62 +234,81 @@ async function computeLockedAmountsForChain(params: {
   feePercent: number;
   resolvedMode: "router_split" | "direct_p2p";
   merchantWallet: string;
+  treasuryWallet: string;
+  routerAddress: string | null;
+  btcFeeMode: "direct_merchant_verified" | "atomic_multi_output";
 }): Promise<{
+  effectiveMode: "router_split" | "direct_p2p";
+  effectiveFeePercent: number;
   microOffset: number;
   payAmount: string;
   payAmountUnits: string;
   feeAmountUsd: string;
   merchantAmountUsd: string;
 }> {
-  const feeVal = (params.baseAmountUsd * params.feePercent) / 100;
-  const merchVal = params.baseAmountUsd - feeVal;
-  const feeAmountUsd = formatCleanDecimal(feeVal);
-  const merchantAmountUsd = formatCleanDecimal(merchVal);
+  let microOffset = 0;
+  let payAmount = "0.00";
+  let payAmountUnits = "0";
 
   if (params.currency === "SOL" || params.currency === "BTC") {
     const converted = await convertUsdToNativeAssetUnits({
       usdAmount: params.baseAmountUsd,
       currency: params.currency,
     });
-    return {
-      microOffset: 0,
-      payAmount: converted.payAmountFormatted,
-      payAmountUnits: converted.payAmountUnits.toString(),
-      feeAmountUsd,
-      merchantAmountUsd,
-    };
-  }
-
-  if (params.networkKey === "solana" || params.resolvedMode === "router_split") {
-    const payAmount = params.baseAmountUsd.toFixed(2);
-    return {
-      microOffset: 0,
+    payAmount = converted.payAmountFormatted;
+    payAmountUnits = converted.payAmountUnits.toString();
+  } else if (
+    params.networkKey === "solana" ||
+    params.resolvedMode === "router_split"
+  ) {
+    payAmount = params.baseAmountUsd.toFixed(2);
+    payAmountUnits = toTokenSmallestUnits(
       payAmount,
-      payAmountUnits: toTokenSmallestUnits(
-        payAmount,
-        params.decimals
-      ).toString(),
-      feeAmountUsd,
-      merchantAmountUsd,
-    };
-  }
-
-  const allocated = await allocateDirectP2pMicroAmount({
-    merchantWallet: params.merchantWallet,
-    network: params.networkKey,
-    currency: params.currency,
-    baseAmount: params.baseAmountUsd,
-  });
-
-  return {
-    microOffset: allocated.microOffset,
-    payAmount: allocated.payAmount,
-    payAmountUnits: toTokenSmallestUnits(
+      params.decimals
+    ).toString();
+  } else {
+    const allocated = await allocateDirectP2pMicroAmount({
+      merchantWallet: params.merchantWallet,
+      network: params.networkKey,
+      currency: params.currency,
+      baseAmount: params.baseAmountUsd,
+    });
+    microOffset = allocated.microOffset;
+    payAmount = allocated.payAmount;
+    payAmountUnits = toTokenSmallestUnits(
       allocated.payAmount,
       params.decimals
-    ).toString(),
-    feeAmountUsd,
-    merchantAmountUsd,
+    ).toString();
+  }
+
+  const splitActive = evaluateActiveTreasurySplit({
+    networkKey: params.networkKey,
+    resolvedMode: params.resolvedMode,
+    feePercent: params.feePercent,
+    payAmountUnits,
+    merchantWallet: params.merchantWallet,
+    treasuryWallet: params.treasuryWallet,
+    routerAddress: params.routerAddress,
+    btcFeeMode: params.btcFeeMode,
+  });
+
+  const effectiveMode: "router_split" | "direct_p2p" = splitActive
+    ? "router_split"
+    : "direct_p2p";
+  const effectiveFeePercent = splitActive ? params.feePercent : 0;
+  const feeVal = splitActive
+    ? (params.baseAmountUsd * effectiveFeePercent) / 100
+    : 0;
+  const merchVal = params.baseAmountUsd - feeVal;
+
+  return {
+    effectiveMode,
+    effectiveFeePercent,
+    microOffset,
+    payAmount,
+    payAmountUnits,
+    feeAmountUsd: splitActive ? formatCleanDecimal(feeVal) : "0.00",
+    merchantAmountUsd: formatCleanDecimal(merchVal),
   };
 }
 
@@ -316,28 +400,39 @@ export async function createInvoiceForMerchant(
 
   if (family === "evm") {
     const hasValidRouter = isValidEvmAddress(routerAddress);
+    const hasValidTreasury =
+      isConfiguredNonPlaceholderEvmTreasury(treasuryWallet) &&
+      normalizeAddress(treasuryWallet) !== merchantWallet;
+    const canSplitOnEvm = hasValidRouter && hasValidTreasury && feePercent > 0;
     const requestedMode =
       input.settlement_mode || merchant.default_settlement_mode || "auto";
-    if (requestedMode === "router_split") {
-      resolvedMode = hasValidRouter ? "router_split" : "direct_p2p";
-    } else if (requestedMode === "direct_p2p") {
+
+    if (requestedMode === "direct_p2p") {
       resolvedMode = "direct_p2p";
     } else {
-      resolvedMode = hasValidRouter ? "router_split" : "direct_p2p";
+      resolvedMode = canSplitOnEvm ? "router_split" : "direct_p2p";
     }
-    normalizedTreasury = isValidEvmAddress(treasuryWallet)
-      ? normalizeAddress(treasuryWallet)
-      : merchantWallet;
-    normalizedRouter = hasValidRouter ? normalizeAddress(routerAddress) : null;
+
+    normalizedTreasury =
+      resolvedMode === "router_split" ? normalizeAddress(treasuryWallet) : "";
+    normalizedRouter =
+      resolvedMode === "router_split" ? normalizeAddress(routerAddress) : null;
   } else if (family === "solana") {
-    resolvedMode = treasuryWallet ? "router_split" : "direct_p2p";
-    normalizedTreasury = treasuryWallet;
+    const hasSolTreasury =
+      isValidSolanaAddress(treasuryWallet) &&
+      treasuryWallet.trim() !== merchantWallet &&
+      feePercent > 0;
+    resolvedMode = hasSolTreasury ? "router_split" : "direct_p2p";
+    normalizedTreasury = hasSolTreasury ? treasuryWallet.trim() : "";
   } else {
-    resolvedMode =
-      runtime.btcFeeMode === "atomic_multi_output" && treasuryWallet
-        ? "router_split"
-        : "direct_p2p";
-    normalizedTreasury = treasuryWallet;
+    const hasBtcTreasury =
+      runtime.btcFeeMode === "atomic_multi_output" &&
+      isValidBitcoinAddress(treasuryWallet) &&
+      normalizeAddressForAml(treasuryWallet, "bitcoin") !==
+        normalizeAddressForAml(merchantWallet, "bitcoin") &&
+      feePercent > 0;
+    resolvedMode = hasBtcTreasury ? "router_split" : "direct_p2p";
+    normalizedTreasury = hasBtcTreasury ? treasuryWallet.trim() : "";
   }
 
   const invoiceId = generateId("inv");
@@ -348,8 +443,9 @@ export async function createInvoiceForMerchant(
   let microOffset = 0;
   let payAmount = "0.00";
   let payAmountUnits = "0";
-  let feeAmount = "0";
-  let merchantAmount = "0";
+  let effectiveFeePercent = resolvedMode === "router_split" ? feePercent : 0;
+  let feeAmount = "0.00";
+  let merchantAmount = "0.00";
 
   if (!isOpenAmount) {
     baseAmount = Math.round(input.amount * 100) / 100;
@@ -361,12 +457,23 @@ export async function createInvoiceForMerchant(
       feePercent,
       resolvedMode,
       merchantWallet,
+      treasuryWallet: normalizedTreasury,
+      routerAddress: normalizedRouter,
+      btcFeeMode: runtime.btcFeeMode,
     });
+    resolvedMode = locked.effectiveMode;
+    if (resolvedMode === "direct_p2p") {
+      normalizedTreasury = "";
+      normalizedRouter = null;
+    }
+    effectiveFeePercent = locked.effectiveFeePercent;
     microOffset = locked.microOffset;
     payAmount = locked.payAmount;
     payAmountUnits = locked.payAmountUnits;
     feeAmount = locked.feeAmountUsd;
     merchantAmount = locked.merchantAmountUsd;
+  } else {
+    effectiveFeePercent = 0;
   }
 
   const createdBlock = await getCurrentBlockNumberSafe(networkKey);
@@ -411,7 +518,7 @@ export async function createInvoiceForMerchant(
       baseAmount,
       payAmount,
       payAmountUnits,
-      feePercent,
+      effectiveFeePercent,
       feeAmount,
       merchantAmount,
       currency,
@@ -525,7 +632,8 @@ export async function lockOpenInvoiceAmount(
   }
 
   const baseAmount = Math.round(clientAmount * 100) / 100;
-  const { feePercent } = await getPlatformChainConfig(invoice.network);
+  const { feePercent, treasuryWallet, routerAddress } =
+    await getPlatformChainConfig(invoice.network);
 
   const locked = await computeLockedAmountsForChain({
     networkKey: invoice.network,
@@ -535,6 +643,9 @@ export async function lockOpenInvoiceAmount(
     feePercent,
     resolvedMode: invoice.settlement_mode,
     merchantWallet: invoice.merchant_wallet,
+    treasuryWallet: invoice.treasury_wallet || treasuryWallet,
+    routerAddress: invoice.router_address || routerAddress || null,
+    btcFeeMode: runtime.btcFeeMode,
   });
 
   const createdBlock = await getCurrentBlockNumberSafe(invoice.network);
@@ -551,18 +662,24 @@ export async function lockOpenInvoiceAmount(
          fee_amount = $5,
          merchant_amount = $6,
          micro_offset = $7,
+         settlement_mode = $8,
+         treasury_wallet = $9,
+         router_address = $10,
          allow_open_amount = 0,
-         expires_at = $8,
-         created_block = COALESCE($9, created_block)
-     WHERE id = $10 AND status = 'pending' AND allow_open_amount = 1`,
+         expires_at = $11,
+         created_block = COALESCE($12, created_block)
+     WHERE id = $13 AND status = 'pending' AND allow_open_amount = 1`,
     [
       baseAmount,
       locked.payAmount,
       locked.payAmountUnits,
-      feePercent,
+      locked.effectiveFeePercent,
       locked.feeAmountUsd,
       locked.merchantAmountUsd,
       locked.microOffset,
+      locked.effectiveMode,
+      locked.effectiveMode === "router_split" ? invoice.treasury_wallet : "",
+      locked.effectiveMode === "router_split" ? invoice.router_address : null,
       expiresAt,
       createdBlock,
       invoice.id,
@@ -598,13 +715,24 @@ export async function serializeInvoicePublic(
   const runtime = await getRuntimeConfig();
   const btcFeeModeSetting = runtime.btcFeeMode;
 
+  const hasConfiguredEvmSplit =
+    family === "evm" &&
+    invoice.settlement_mode === "router_split" &&
+    Boolean(invoice.router_address && isValidEvmAddress(invoice.router_address)) &&
+    isConfiguredNonPlaceholderEvmTreasury(treasuryClean) &&
+    normalizeAddress(treasuryClean) !== normalizeAddress(invoice.merchant_wallet) &&
+    feePercentNum > 0;
+
   const splitActive =
     family === "evm"
-      ? invoice.settlement_mode === "router_split"
+      ? hasConfiguredEvmSplit
       : family === "solana"
-        ? hasDistinctNonEvmTreasury
+        ? hasDistinctNonEvmTreasury && invoice.settlement_mode === "router_split"
         : hasDistinctNonEvmTreasury &&
-          btcFeeModeSetting === "atomic_multi_output";
+          invoice.settlement_mode === "router_split" &&
+          btcFeeModeSetting === "atomic_multi_output" &&
+          computeAtomicSplitUnits(totalUnits, feePercentNum).feeUnits >=
+            BITCOIN_DUST_LIMIT_SATS;
 
   const { merchantUnits, feeUnits } = computeAtomicSplitUnits(
     totalUnits,

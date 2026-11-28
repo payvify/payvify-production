@@ -15,7 +15,8 @@
     "deploy:polygon": "hardhat run scripts/deploy-router.ts --network polygon",
     "deploy:arbitrum": "hardhat run scripts/deploy-router.ts --network arbitrum",
     "deploy:bsc": "hardhat run scripts/deploy-router.ts --network bsc",
-    "admin:promote": "node scripts/promote-admin.mjs"
+    "admin:promote": "node scripts/promote-admin.mjs",
+    "aml:seed-ofac": "npx tsx scripts/seed-ofac-aml.ts"
   },
   "dependencies": {
     "@solana/web3.js": "^3.2.1",

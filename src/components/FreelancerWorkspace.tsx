@@ -848,7 +848,7 @@ export function FreelancerWorkspace({
           )}
         </div>
 
-        {/* RIGHT: Public Freelancer Profile (http://localhost:3000/@username) */}
+        {/* RIGHT: Public Freelancer Profile (https://payvify.io/@username) */}
         <div className="lg:col-span-5 p-6 sm:p-7 rounded-2xl bg-carbon-900 border border-slate-800 space-y-5">
           <div className="flex items-start justify-between gap-3">
             <div>

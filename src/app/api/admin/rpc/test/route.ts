@@ -9,6 +9,8 @@ import {
 import { verifySuperAdminRequest } from "@/lib/admin-guard";
 import { extractClientIp } from "@/lib/security";
 
+export const maxDuration = 60;
+
 const TestRpcSchema = z.object({
   id: z.string().min(4).optional(),
   chain_key: z

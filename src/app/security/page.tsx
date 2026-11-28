@@ -39,22 +39,22 @@ const SECURITY_FAQS = [
   {
     question: "Does Payvify ever store merchant or payer wallet private keys?",
     answer:
-      "Never. Payvify stores only public 0x destination addresses for routing settlements. Private keys remain strictly inside the merchant's hardware or multisig wallet and the customer's Web3 wallet.",
+      "Never. Payvify stores only public destination addresses (EVM 0x, Solana Base58, and Bitcoin Bech32/Base58) for routing settlements. Private keys remain strictly inside the merchant's hardware or multisig wallet and the customer's self-custodial wallet.",
   },
   {
-    question: "How are Merchant API Keys, RPC URLs, and Webhook Secrets stored in SQLite?",
+    question: "How are Merchant API Keys, RPC URLs, and Webhook Secrets stored in PostgreSQL?",
     answer:
-      "API keys are indexed via deterministic SHA-256 hashes for constant-time authentication, while revealable secrets (pvf_live_..., whsec_...), private RPC endpoint URLs, and optional recovery emails are encrypted at rest using AES-256-GCM with unique 12-byte random IVs and 128-bit authentication tags.",
+      "API keys are indexed via deterministic SHA-256 hashes for constant-time authentication, while revealable secrets (pvf_live_..., whsec_...), private RPC endpoint URLs, external Vault keys, and optional recovery emails are encrypted at rest in PostgreSQL using AES-256-GCM with unique 12-byte random IVs and 128-bit authentication tags.",
   },
   {
     question: "How does Payvify prevent transaction hash replay attacks across invoices?",
     answer:
-      "Replay protection operates at two independent layers: on-chain, PayvifyRouter.sol records processedInvoices[invoiceId] = true before external token calls so an invoice digest can never execute twice; off-chain, /api/verify-payment enforces case-insensitive uniqueness on tx_hash across all invoices (TX_REPLAY_REJECTED), verifies chain ID alignment (WRONG_NETWORK), and blocks duplicate settlements (INVOICE_ALREADY_PAID).",
+      "Replay protection operates at two independent layers: on-chain, PayvifyRouter.sol records processedInvoices[invoiceId] = true before external token calls so an invoice digest can never execute twice; off-chain, /api/verify-payment enforces uniqueness on tx_hash across all invoices (TX_REPLAY_REJECTED), verifies chain alignment (WRONG_NETWORK), and blocks duplicate settlements (INVOICE_ALREADY_PAID).",
   },
   {
     question: "What happens if an attacker compromises a merchant's session cookie?",
     answer:
-      "Even with an active session, payout wallet addresses, fee configurations, and treasury wallets are protected by 2FA Wallet-Lock step-up verification requiring a fresh 6-digit single-use OTP challenge before any address mutation commits to SQLite.",
+      "Even with an active session, payout wallet addresses, fee configurations, and treasury wallets are protected by 2FA Wallet-Lock step-up verification requiring a fresh single-use verification code before any address mutation commits to PostgreSQL.",
   },
 ];
 
@@ -184,11 +184,11 @@ export default function SecurityPage() {
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm text-slate-300">
             {[
-              "Strict Content-Security-Policy (CSP) and X-Frame-Options: SAMEORIGIN headers",
+              "Strict Content-Security-Policy (CSP), HSTS, and X-Frame-Options: SAMEORIGIN headers",
               "HttpOnly + SameSite=Lax HS256 signed session cookies via jose",
-              "Parameterized SQLite WAL prepared statements (zero SQL injection surface)",
+              "Parameterized PostgreSQL prepared queries over TLS (zero SQL injection surface)",
               "Strict Zod runtime validation across all API, Admin, and Auth payloads",
-              "SQLite-backed IP rate limiting across login, registration, OTP, and verification routes",
+              "PostgreSQL-backed IP rate limiting across login, registration, OTP, and verification routes",
               "Native Sanitizer API + DOMPurify & GDPR consent-gated sandboxed ad slots",
             ].map((item, i) => (
               <div key={i} className="flex items-start gap-2.5">

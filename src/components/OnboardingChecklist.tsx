@@ -45,7 +45,7 @@ export function OnboardingChecklist({
   const router = useRouter();
   const { consent } = useCookieConsent();
 
-  // Compute live 4-step readiness directly from real SQLite state
+  // Compute live 4-step readiness directly from real PostgreSQL state
   const step1Done = Boolean(user.id && user.username);
   const step2Done =
     Boolean(

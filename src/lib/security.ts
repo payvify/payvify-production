@@ -2,11 +2,26 @@ import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { SignJWT, jwtVerify } from "jose";
 
-const DEFAULT_FALLBACK_HEX =
-  "218acb44868ccd8e433b2174e13c9d9afbedad3e138a6c5e590425d3135a836b";
+function isProductionRuntime(): boolean {
+  return (
+    process.env.NODE_ENV === "production" &&
+    process.env.NEXT_PHASE !== "phase-production-build"
+  );
+}
 
 function getMasterKeyBuffer(): Buffer {
-  const raw = process.env.MASTER_ENCRYPTION_KEY || DEFAULT_FALLBACK_HEX;
+  const raw = (process.env.MASTER_ENCRYPTION_KEY || "").trim();
+  if (!raw) {
+    if (isProductionRuntime()) {
+      throw new Error(
+        "FATAL: MASTER_ENCRYPTION_KEY environment variable is missing or empty in production runtime."
+      );
+    }
+    return crypto
+      .createHash("sha256")
+      .update("payvify-nonprod-dev-build-master-key")
+      .digest();
+  }
   if (/^[0-9a-fA-F]{64}$/.test(raw)) {
     return Buffer.from(raw, "hex");
   }
@@ -14,14 +29,33 @@ function getMasterKeyBuffer(): Buffer {
 }
 
 function getJwtSecretBytes(): Uint8Array {
-  const raw =
-    process.env.JWT_SECRET ||
-    "1311acb41dde503adba5ed5ba44585920f5d3c585f520c4b8dd1aac0309a5591";
+  const raw = (process.env.JWT_SECRET || "").trim();
+  if (!raw) {
+    if (isProductionRuntime()) {
+      throw new Error(
+        "FATAL: JWT_SECRET environment variable is missing or empty in production runtime."
+      );
+    }
+    return new TextEncoder().encode(
+      "payvify-nonprod-dev-build-jwt-signing-secret"
+    );
+  }
   return new TextEncoder().encode(raw);
 }
 
 export function getAdminMasterPin(): string {
-  return process.env.ADMIN_MASTER_PIN || "849204";
+  const raw = (process.env.ADMIN_MASTER_PIN || "").trim();
+  if (!raw) {
+    if (isProductionRuntime()) {
+      throw new Error(
+        "FATAL: ADMIN_MASTER_PIN environment variable is missing or empty in production runtime."
+      );
+    }
+    throw new Error(
+      "ADMIN_MASTER_PIN environment variable is not configured in .env.local."
+    );
+  }
+  return raw;
 }
 
 /**

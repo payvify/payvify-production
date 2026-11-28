@@ -21,7 +21,7 @@ export const legalEn: LegalLocaleBundle = {
       "Comprehensive Terms and Conditions governing Payvify.io non-custodial payment routing software, PayvifyRouter smart contracts, REST APIs, and merchant obligations.",
     effectiveDateValue: "November 24, 2026",
     intro:
-      "These Terms and Conditions (\"Terms\") constitute a legally binding agreement between you (whether as an individual creator, freelancer, developer, corporate merchant, or checkout visitor) and Payvify Non-Custodial Payment Systems (\"Payvify\", \"we\", \"us\", or \"our\") governing access to and use of the payvify.io software platform, REST APIs, WooCommerce integration plugins, hosted invoice interfaces, and open-source EVM smart contract interfaces.",
+      "These Terms and Conditions (\"Terms\") constitute a legally binding agreement between you (whether as an individual creator, freelancer, developer, corporate merchant, or checkout visitor) and Payvify Non-Custodial Payment Systems (\"Payvify\", \"we\", \"us\", or \"our\") governing access to and use of the payvify.io software platform, REST APIs, WooCommerce integration plugins, hosted invoice interfaces, and open-source multi-chain settlement interfaces across EVM, Solana, and Bitcoin.",
     sections: [
       {
         id: "section-1",
@@ -35,8 +35,8 @@ export const legalEn: LegalLocaleBundle = {
         id: "section-2",
         heading: "2. Nature of the Service — Strictly Non-Custodial Software Interface",
         paragraphs: [
-          "Payvify is strictly a non-custodial technical orchestration software provider, public blockchain RPC indexer, cryptographic webhook dispatcher, and smart contract interface. Payvify is NOT a bank, credit institution, payment institution, money transmitter, virtual asset service provider (VASP) custodian, exchange, broker, or escrow agent.",
-          "At zero point in any transaction lifecycle does Payvify generate, store, possess, pool, custody, control, or have the technical ability to freeze, seize, or redirect merchant or buyer funds. All cryptocurrency transfers execute directly peer-to-peer on public Ethereum Virtual Machine (EVM) blockchains between the buyer's self-custodial wallet and the merchant's designated payout wallet address (either directly or atomically within a single block via PayvifyRouter.sol).",
+          "Payvify is strictly a non-custodial technical orchestration software provider, public blockchain RPC/Esplora indexer, cryptographic webhook dispatcher, and smart contract interface. Payvify is NOT a bank, credit institution, payment institution, money transmitter, virtual asset service provider (VASP) custodian, exchange, broker, or escrow agent.",
+          "At zero point in any transaction lifecycle does Payvify generate, store, possess, pool, custody, control, or have the technical ability to freeze, seize, or redirect merchant or buyer funds. All cryptocurrency transfers execute directly peer-to-peer on public blockchains (Base, Polygon, Arbitrum One, BNB Smart Chain, Solana, and Bitcoin) between the buyer's self-custodial wallet and the merchant's designated payout wallet address (either directly or via atomic on-chain split settlement).",
         ],
       },
       {
@@ -156,8 +156,8 @@ export const legalEn: LegalLocaleBundle = {
         ],
         bullets: [
           "Account Credentials: Chosen username, bcryptjs (cost-12) salted password hash, SHA-256 hash and AES-256-GCM ciphertext of your Personal Access Key, and optional AES-256-GCM encrypted recovery email address.",
-          "Merchant & Freelancer Configuration: Public 0x EVM payout wallet addresses, optional public profile bio, store names, webhook callback URLs, and AES-256-GCM encrypted Store API Keys and Webhook Secrets.",
-          "Invoice & Settlement Telemetry: Order IDs, token amounts, selected EVM network, public payer wallet address, public blockchain transaction hash (tx_hash), block confirmation count, and webhook HTTP delivery logs.",
+          "Merchant & Freelancer Configuration: Public EVM (0x...), Solana (Base58), and Bitcoin (bc1... / 1... / 3...) payout wallet addresses, optional public profile bio, store names, webhook callback URLs, and AES-256-GCM encrypted Store API Keys and Webhook Secrets.",
+          "Invoice & Settlement Telemetry: Order IDs, token amounts, selected blockchain network (EVM, Solana, or Bitcoin), public payer wallet address, public blockchain transaction hash or signature (tx_hash), confirmation count, and webhook HTTP delivery logs.",
           "Security & Anti-Abuse Logs: Client IP address, user-agent string (truncated), rate-limit counters, and authentication security events required to block brute-force and replay attacks.",
         ],
       },
@@ -178,7 +178,7 @@ export const legalEn: LegalLocaleBundle = {
         id: "section-4",
         heading: "4. Public Blockchain Transparency Notice",
         paragraphs: [
-          "IMPORTANT NOTICE: Cryptocurrency payments execute directly on decentralized public blockchains (Base, Polygon, Arbitrum One, BNB Smart Chain, and Base Sepolia). Wallet addresses, token transfer amounts, smart contract events (PaymentRouted), and transaction hashes broadcast to public blockchains are permanently public, replicated across thousands of independent global nodes, and cryptographically immutable.",
+          "IMPORTANT NOTICE: Cryptocurrency payments execute directly on decentralized public blockchains (Base, Polygon, Arbitrum One, BNB Smart Chain, Solana, Bitcoin, and Base Sepolia). Wallet addresses, token transfer amounts, smart contract events (PaymentRouted), and transaction hashes or signatures broadcast to public blockchains are permanently public, replicated across thousands of independent global nodes, and cryptographically immutable.",
           "Payvify does not operate or control public blockchains and cannot modify, redact, or erase on-chain ledger data under GDPR Article 17 (\"Right to Erasure\"). Off-chain records stored in Payvify's database remain subject to our deletion and retention controls below.",
         ],
       },
@@ -198,7 +198,7 @@ export const legalEn: LegalLocaleBundle = {
         id: "section-6",
         heading: "6. Data Security and Cryptographic Safeguards",
         paragraphs: [
-          "Payvify implements defense-in-depth technical and organizational safeguards: AES-256-GCM authenticated encryption (96-bit random IVs and 128-bit integrity tags) for all stored API keys, webhook secrets, optional emails, and custom RPC URLs; cost-12 bcrypt password hashing; HttpOnly and SameSite=Lax signed JWT session cookies; 2FA Wallet-Lock step-up verification; parameterized SQLite WAL queries; and local EIP-681 QR generation that never leaks buyer IP addresses to external image servers.",
+          "Payvify implements defense-in-depth technical and organizational safeguards: AES-256-GCM authenticated encryption (96-bit random IVs and 128-bit integrity tags) for all stored API keys, webhook secrets, optional emails, and custom RPC URLs; cost-12 bcrypt password hashing; HttpOnly and SameSite=Lax signed JWT session cookies; 2FA Wallet-Lock step-up verification; parameterized PostgreSQL queries over TLS; and local EIP-681, Solana Pay, and BIP-21 QR generation that never leaks buyer IP addresses to external image servers.",
         ],
       },
       {
@@ -213,7 +213,7 @@ export const legalEn: LegalLocaleBundle = {
         id: "section-8",
         heading: "8. Third-Party Infrastructure and Sub-Processors",
         paragraphs: [
-          "Payvify minimizes external sub-processors. In local or self-hosted deployments, all database storage resides locally in SQLite (./data/payvify.db). To verify blockchain finality, the server queries JSON-RPC providers (such as Base, Polygon, Arbitrum, BNB Chain public nodes or configured Alchemy/Infura/QuickNode endpoints) sending only public block/receipt queries—never merchant emails or account credentials. If optional Telegram 2FA notifications are configured by a user, OTP codes are transmitted via the Telegram Bot API to the user's specified chat ID.",
+          "Payvify minimizes external sub-processors. Encrypted application records are stored in managed PostgreSQL infrastructure protected by TLS in transit and AES-256-GCM field-level encryption at rest. To verify blockchain finality, the server queries JSON-RPC and Esplora providers across Base, Polygon, Arbitrum, BNB Chain, Solana, and Bitcoin, sending only public block/transaction queries—never merchant emails or account credentials. Support inquiries submitted via /contact may be delivered via Resend HTTPS API, and optional Telegram 2FA or operational alerts are transmitted via the Telegram Bot API to the user's configured chat ID.",
         ],
       },
       {
@@ -281,6 +281,14 @@ export const legalEn: LegalLocaleBundle = {
         purpose:
           "Records your granular GDPR consent state (necessary, functional, analytics_ads, policy version, and ISO timestamp) so rejected categories remain blocked.",
         duration: "180 days (or until Policy Version increments)",
+      },
+      {
+        name: "PAYVIFY_REF",
+        storageType: "HTTP Cookie (SameSite=Lax, First-Party)",
+        category: "Strictly Necessary / Partner Attribution",
+        purpose:
+          "Stores the alphanumeric partner referral code (PVF...) only when you arrive via an explicit ?ref= affiliate link so merchant signup attribution works without cross-site tracking.",
+        duration: "30 days",
       },
       {
         name: "payvify_ui_prefs",

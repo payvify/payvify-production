@@ -23,6 +23,11 @@ import {
   isValidSolanaSignature,
   normalizeAddressForAml,
 } from "./address-validation";
+import {
+  BITCOIN_DUST_LIMIT_SATS,
+  SEED_PLACEHOLDER_EVM_TREASURY,
+  computeAtomicSplitUnits,
+} from "./chain-constants";
 import { checkAddressAmlRisk } from "./aml-screening";
 
 export const AFFILIATE_REF_COOKIE = "PAYVIFY_REF";
@@ -358,8 +363,63 @@ export async function resolveReferrerForRegistration(params: {
   };
 }
 
+function hasVerifiedOnChainTreasurySplit(invoice: InvoiceRow): boolean {
+  if (invoice.settlement_mode !== "router_split") {
+    return false;
+  }
+
+  const feePct = Number(invoice.fee_percent);
+  const feeUsd = Number(invoice.fee_amount);
+  if (
+    !Number.isFinite(feePct) ||
+    feePct <= 0 ||
+    !Number.isFinite(feeUsd) ||
+    feeUsd <= 0 ||
+    !invoice.tx_hash ||
+    !invoice.tx_hash.trim()
+  ) {
+    return false;
+  }
+
+  const treas = (invoice.treasury_wallet || "").trim();
+  const merch = (invoice.merchant_wallet || "").trim();
+  if (!treas || !merch) {
+    return false;
+  }
+
+  if (invoice.network === "solana") {
+    return isValidSolanaAddress(treas) && treas !== merch;
+  }
+
+  if (invoice.network === "bitcoin") {
+    if (
+      !isValidAddressForScope(treas, "bitcoin") ||
+      normalizeAddressForAml(treas, "bitcoin") ===
+        normalizeAddressForAml(merch, "bitcoin")
+    ) {
+      return false;
+    }
+    try {
+      const totalUnits = BigInt(invoice.pay_amount_units || "0");
+      const { feeUnits } = computeAtomicSplitUnits(totalUnits, feePct);
+      return feeUnits >= BITCOIN_DUST_LIMIT_SATS;
+    } catch {
+      return false;
+    }
+  }
+
+  const router = (invoice.router_address || "").trim();
+  return (
+    isValidEvmAddressFormat(router) &&
+    isValidEvmAddressFormat(treas) &&
+    treas.toLowerCase() !== SEED_PLACEHOLDER_EVM_TREASURY.toLowerCase() &&
+    treas.toLowerCase() !== merch.toLowerCase()
+  );
+}
+
 /**
- * Idempotently accrues affiliate revenue share when an invoice settles on EVM, Solana, or Bitcoin.
+ * Idempotently accrues affiliate revenue share when an invoice settles on EVM, Solana, or Bitcoin
+ * WITH an active, verified non-zero on-chain treasury split.
  * Strictly guarded by UNIQUE(invoice_id) with ON CONFLICT (invoice_id) DO NOTHING.
  */
 export async function recordAffiliateCommissionForInvoice(
@@ -387,6 +447,10 @@ export async function recordAffiliateCommissionForInvoice(
 
     if (invoice.network === "base_sepolia") {
       return { recorded: false, reason: "TESTNET_INVOICE" };
+    }
+
+    if (!hasVerifiedOnChainTreasurySplit(invoice)) {
+      return { recorded: false, reason: "NO_ONCHAIN_TREASURY_SPLIT" };
     }
 
     const merchant = await queryOne<Pick<MerchantRow, "id" | "user_id">>(
@@ -433,17 +497,20 @@ export async function recordAffiliateCommissionForInvoice(
 
     const invoiceUsdAmount = Number(invoice.base_amount);
     const feePct = Number(invoice.fee_percent);
+    const recordedFeeUsd = Number(invoice.fee_amount);
     if (
       !Number.isFinite(invoiceUsdAmount) ||
       invoiceUsdAmount <= 0 ||
       !Number.isFinite(feePct) ||
-      feePct <= 0
+      feePct <= 0 ||
+      !Number.isFinite(recordedFeeUsd) ||
+      recordedFeeUsd <= 0
     ) {
       return { recorded: false, reason: "ZERO_PROTOCOL_FEE" };
     }
 
     const protocolFeeUsd =
-      Math.round(invoiceUsdAmount * (feePct / 100) * 1_000_000) / 1_000_000;
+      Math.round(recordedFeeUsd * 1_000_000) / 1_000_000;
 
     const effectiveRate =
       referrer.affiliate_rate_override !== null &&

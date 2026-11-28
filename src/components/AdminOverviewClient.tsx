@@ -319,7 +319,7 @@ export function AdminOverviewClient({
               <span>Disaster Recovery Snapshot</span>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Export a complete JSON snapshot of <code className="font-mono text-emerald-300">payvify.db</code> including invoices, stores, masked RPC pools, ad slots, blog articles, and admin audit logs.
+              Export a complete sanitized JSON snapshot of <code className="font-mono text-emerald-300">PostgreSQL</code> including invoices, stores, masked RPC pools, ad slots, blog articles, and admin audit logs.
             </p>
             <div className="p-3 rounded-xl bg-carbon-950 border border-slate-800 text-[11px] text-slate-400 leading-relaxed">
               <strong className="text-slate-200">Zero-Secret Guarantee:</strong> Password hashes, <code className="font-mono">pvf_user_</code> / <code className="font-mono">pvf_live_</code> ciphertexts, webhook HMAC secrets, and raw RPC API keys are stripped prior to serialization.

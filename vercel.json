@@ -1,0 +1,23 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "src/app/api/verify-payment/route.ts": {
+      "maxDuration": 60
+    },
+    "src/app/api/admin/rpc/test/route.ts": {
+      "maxDuration": 60
+    },
+    "src/app/api/admin/wallets/inspect/route.ts": {
+      "maxDuration": 60
+    },
+    "src/app/api/cron/maintenance/route.ts": {
+      "maxDuration": 60
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/maintenance",
+      "schedule": "0 3 * * *"
+    }
+  ]
+}

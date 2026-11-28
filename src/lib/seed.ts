@@ -477,7 +477,7 @@ export async function seedDatabaseIfNeeded(options?: {
         slot_key: "checkout_top",
         label: "Checkout Page Top Placement",
         dimensions: "468x60 / Compact Banner",
-        is_enabled: 1,
+        is_enabled: 0,
         requires_consent: 0,
         html_code: buildDefaultAdHtml({
           badge: "Merchant Network",
@@ -493,7 +493,7 @@ export async function seedDatabaseIfNeeded(options?: {
         slot_key: "checkout_verifying",
         label: "Checkout On-Chain Verifying State Slot",
         dimensions: "320x100 / Status Card",
-        is_enabled: 1,
+        is_enabled: 0,
         requires_consent: 0,
         html_code: buildDefaultAdHtml({
           badge: "Hardware Security",
@@ -508,7 +508,7 @@ export async function seedDatabaseIfNeeded(options?: {
         slot_key: "checkout_bottom",
         label: "Checkout Footer Placement",
         dimensions: "468x60 / Responsive Card",
-        is_enabled: 1,
+        is_enabled: 0,
         requires_consent: 0,
         html_code: buildDefaultAdHtml({
           badge: "WooCommerce Ready",

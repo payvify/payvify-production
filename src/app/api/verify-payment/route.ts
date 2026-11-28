@@ -34,6 +34,8 @@ import {
   checkAddressAmlRisk,
 } from "@/lib/aml-screening";
 
+export const maxDuration = 60;
+
 const VerifyPaymentSchema = z
   .object({
     invoice_id: z.string().min(4, "Valid invoice_id is required."),

@@ -2,8 +2,8 @@ export const WOOCOMMERCE_PLUGIN_PHP = `<?php
 /**
  * Plugin Name: Payvify Non-Custodial Crypto Payment Gateway for WooCommerce
  * Plugin URI: https://payvify.io/docs/woocommerce
- * Description: Accept non-custodial USDC and USDT payments on Base, Polygon, Arbitrum One, and BNB Smart Chain with 0.5% atomic smart contract settlement and HMAC-SHA256 verified webhooks.
- * Version: 1.0.0
+ * Description: Accept non-custodial USDC, USDT, SOL, and BTC payments across Base, Solana, Bitcoin, Polygon, Arbitrum One, and BNB Smart Chain with 0.5% atomic settlement and HMAC-SHA256 verified webhooks.
+ * Version: 1.1.0
  * Author: Payvify Engineering
  * Author URI: https://payvify.io
  * License: MIT
@@ -34,18 +34,18 @@ function payvify_init_wc_gateway() {
         public function __construct() {
             $this->id                 = 'payvify_crypto';
             $this->has_fields         = true;
-            $this->method_title       = 'Payvify Crypto Gateway (USDC / USDT)';
-            $this->method_description = 'Non-custodial stablecoin checkout via Payvify.io. Funds settle directly to your wallet via atomic smart contract routing.';
+            $this->method_title       = 'Payvify Crypto Gateway (USDC / USDT / SOL / BTC)';
+            $this->method_description = 'Non-custodial multi-chain checkout via Payvify.io across Base, Solana, Bitcoin, Polygon, Arbitrum, and BNB Smart Chain. Funds settle directly to your own wallet.';
 
             $this->supports = array( 'products' );
 
             $this->init_form_fields();
             $this->init_settings();
 
-            $this->title            = $this->get_option( 'title', 'Pay with USDC / USDT (Instant L2 Crypto)' );
-            $this->description      = $this->get_option( 'description', 'Pay securely with USDC or USDT on Base, Polygon, Arbitrum, or BNB Chain. Zero signup required.' );
+            $this->title            = $this->get_option( 'title', 'Pay with Crypto (USDC, USDT, SOL, BTC)' );
+            $this->description      = $this->get_option( 'description', 'Pay securely with USDC, USDT, SOL, or BTC across Base, Solana, Bitcoin, Polygon, Arbitrum, or BNB Chain. Zero signup required.' );
             $this->enabled          = $this->get_option( 'enabled', 'yes' );
-            $this->api_base_url     = rtrim( $this->get_option( 'api_base_url', 'http://localhost:3000' ), '/' );
+            $this->api_base_url     = rtrim( $this->get_option( 'api_base_url', 'https://payvify.io' ), '/' );
             $this->api_key          = trim( $this->get_option( 'api_key', '' ) );
             $this->webhook_secret   = trim( $this->get_option( 'webhook_secret', '' ) );
             $this->default_network  = $this->get_option( 'default_network', 'base' );
@@ -62,26 +62,26 @@ function payvify_init_wc_gateway() {
                 'enabled'          => array(
                     'title'   => 'Enable / Disable',
                     'type'    => 'checkbox',
-                    'label'   => 'Enable Payvify Non-Custodial Stablecoin Gateway',
+                    'label'   => 'Enable Payvify Non-Custodial Multi-Chain Gateway',
                     'default' => 'yes',
                 ),
                 'title'            => array(
                     'title'       => 'Checkout Title',
                     'type'        => 'text',
                     'description' => 'Payment method title shown to customers at checkout.',
-                    'default'     => 'USDC / USDT Stablecoin (Instant Layer-2)',
+                    'default'     => 'Crypto & Stablecoins (USDC, USDT, SOL, BTC)',
                     'desc_tip'    => true,
                 ),
                 'description'      => array(
                     'title'       => 'Checkout Description',
                     'type'        => 'textarea',
-                    'default'     => 'Instant non-custodial checkout on Base, Polygon, Arbitrum, or BNB Smart Chain.',
+                    'default'     => 'Instant non-custodial checkout across Base, Solana, Bitcoin, Polygon, Arbitrum, or BNB Smart Chain.',
                 ),
                 'api_base_url'     => array(
                     'title'       => 'Payvify Gateway URL',
                     'type'        => 'text',
-                    'description' => 'Use http://localhost:3000 for local deployment or https://payvify.io for production.',
-                    'default'     => 'http://localhost:3000',
+                    'description' => 'Production Payvify API origin (https://payvify.io) or your self-hosted HTTPS gateway origin.',
+                    'default'     => 'https://payvify.io',
                 ),
                 'api_key'          => array(
                     'title'       => 'Merchant Store API Key',
@@ -100,20 +100,23 @@ function payvify_init_wc_gateway() {
                     'type'    => 'select',
                     'default' => 'base',
                     'options' => array(
-                        'base'         => 'Base Mainnet',
-                        'polygon'      => 'Polygon Mainnet',
-                        'arbitrum'     => 'Arbitrum One',
-                        'bsc'          => 'BNB Smart Chain (BSC)',
-                        'base_sepolia' => 'Base Sepolia Testnet',
+                        'base'     => 'Base Mainnet (USDC / USDT)',
+                        'solana'   => 'Solana Mainnet (USDC / USDT / SOL)',
+                        'bitcoin'  => 'Bitcoin Mainnet (BTC)',
+                        'polygon'  => 'Polygon Mainnet (USDC / USDT)',
+                        'arbitrum' => 'Arbitrum One (USDC / USDT)',
+                        'bsc'      => 'BNB Smart Chain (USDC / USDT)',
                     ),
                 ),
                 'default_currency' => array(
-                    'title'   => 'Default Stablecoin',
+                    'title'   => 'Default Payment Asset',
                     'type'    => 'select',
                     'default' => 'USDC',
                     'options' => array(
                         'USDC' => 'USDC (USD Coin)',
                         'USDT' => 'USDT (Tether USD)',
+                        'SOL'  => 'SOL (Native Solana)',
+                        'BTC'  => 'BTC (Native Bitcoin)',
                     ),
                 ),
             );
@@ -129,20 +132,43 @@ function payvify_init_wc_gateway() {
                     <label for="payvify_network">Network</label>
                     <select name="payvify_network" id="payvify_network" class="select">
                         <option value="base" <?php selected( $this->default_network, 'base' ); ?>>Base Mainnet (~$0.004 gas)</option>
+                        <option value="solana" <?php selected( $this->default_network, 'solana' ); ?>>Solana Mainnet (~0.4s finality)</option>
+                        <option value="bitcoin" <?php selected( $this->default_network, 'bitcoin' ); ?>>Bitcoin Mainnet (Native BTC)</option>
                         <option value="arbitrum" <?php selected( $this->default_network, 'arbitrum' ); ?>>Arbitrum One (~$0.01 gas)</option>
                         <option value="polygon" <?php selected( $this->default_network, 'polygon' ); ?>>Polygon Mainnet (~$0.008 gas)</option>
                         <option value="bsc" <?php selected( $this->default_network, 'bsc' ); ?>>BNB Smart Chain (BSC)</option>
-                        <option value="base_sepolia" <?php selected( $this->default_network, 'base_sepolia' ); ?>>Base Sepolia (Testnet)</option>
                     </select>
                 </p>
                 <p class="form-row form-row-last">
-                    <label for="payvify_currency">Stablecoin</label>
+                    <label for="payvify_currency">Asset</label>
                     <select name="payvify_currency" id="payvify_currency" class="select">
                         <option value="USDC" <?php selected( $this->default_currency, 'USDC' ); ?>>USDC</option>
                         <option value="USDT" <?php selected( $this->default_currency, 'USDT' ); ?>>USDT</option>
+                        <option value="SOL" <?php selected( $this->default_currency, 'SOL' ); ?>>SOL (Solana only)</option>
+                        <option value="BTC" <?php selected( $this->default_currency, 'BTC' ); ?>>BTC (Bitcoin only)</option>
                     </select>
                 </p>
                 <div class="clear"></div>
+                <script>
+                (function() {
+                    var netEl = document.getElementById('payvify_network');
+                    var curEl = document.getElementById('payvify_currency');
+                    if (!netEl || !curEl) return;
+                    function syncAssets() {
+                        var net = netEl.value;
+                        var allowed = net === 'bitcoin' ? ['BTC'] : (net === 'solana' ? ['USDC', 'USDT', 'SOL'] : ['USDC', 'USDT']);
+                        for (var i = 0; i < curEl.options.length; i++) {
+                            var opt = curEl.options[i];
+                            opt.disabled = allowed.indexOf(opt.value) === -1;
+                        }
+                        if (allowed.indexOf(curEl.value) === -1) {
+                            curEl.value = allowed[0];
+                        }
+                    }
+                    netEl.addEventListener('change', syncAssets);
+                    syncAssets();
+                })();
+                </script>
             </fieldset>
             <?php
         }
@@ -157,14 +183,26 @@ function payvify_init_wc_gateway() {
             $selected_network  = isset( $_POST['payvify_network'] ) ? sanitize_text_field( wp_unslash( $_POST['payvify_network'] ) ) : $this->default_network;
             $selected_currency = isset( $_POST['payvify_currency'] ) ? sanitize_text_field( wp_unslash( $_POST['payvify_currency'] ) ) : $this->default_currency;
 
-            $allowed_networks   = array( 'base', 'polygon', 'arbitrum', 'bsc', 'base_sepolia' );
-            $allowed_currencies = array( 'USDC', 'USDT' );
+            $allowed_networks   = array( 'base', 'solana', 'bitcoin', 'polygon', 'arbitrum', 'bsc' );
+            $allowed_currencies = array( 'USDC', 'USDT', 'SOL', 'BTC' );
 
             if ( ! in_array( $selected_network, $allowed_networks, true ) ) {
-                $selected_network = $this->default_network;
+                $selected_network = 'base';
             }
             if ( ! in_array( $selected_currency, $allowed_currencies, true ) ) {
-                $selected_currency = $this->default_currency;
+                $selected_currency = 'USDC';
+            }
+
+            if ( 'bitcoin' === $selected_network ) {
+                $selected_currency = 'BTC';
+            } elseif ( 'solana' === $selected_network ) {
+                if ( ! in_array( $selected_currency, array( 'USDC', 'USDT', 'SOL' ), true ) ) {
+                    $selected_currency = 'USDC';
+                }
+            } else {
+                if ( ! in_array( $selected_currency, array( 'USDC', 'USDT' ), true ) ) {
+                    $selected_currency = 'USDC';
+                }
             }
 
             $payload = array(

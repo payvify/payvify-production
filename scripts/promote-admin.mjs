@@ -47,7 +47,7 @@ async function main() {
 
   const now = new Date().toISOString();
   await pool.query(
-    "UPDATE users SET role = 'super_admin', is_verified = 1, two_fa_enabled = 1, updated_at = $1 WHERE id = $2",
+    "UPDATE users SET role = 'super_admin', is_verified = 1, updated_at = $1 WHERE id = $2",
     [now, user.id]
   );
 
@@ -57,7 +57,7 @@ async function main() {
     [
       `sec_${Date.now()}`,
       user.id,
-      `Promoted user "${user.username}" to super_admin with 2FA enabled via CLI.`,
+      `Promoted user "${user.username}" to super_admin via CLI (2FA enrollment deferred to /admin?tab=security).`,
       now,
     ]
   );
@@ -66,7 +66,7 @@ async function main() {
   console.log("PAYVIFY SUPER ADMIN PROMOTION COMPLETE (POSTGRESQL)");
   console.log(`Username      : ${user.username}`);
   console.log(`New Role      : super_admin`);
-  console.log(`2FA Protection: ENABLED`);
+  console.log(`2FA Status    : Enroll TOTP or Telegram inside /admin?tab=security after PIN unlock`);
   console.log("Note: Log out and sign back in at /login so your session JWT reflects super_admin.");
   console.log("==========================================================");
 }

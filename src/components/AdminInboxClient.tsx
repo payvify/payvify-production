@@ -144,10 +144,10 @@ export function AdminInboxClient({
       applyServerUpdate(data);
       const deliveryNote =
         data.email_delivery_status === "sent"
-          ? "Dispatched via Resend HTTPS API and saved to SQLite."
+          ? "Dispatched via Resend HTTPS API and saved to PostgreSQL."
           : data.email_delivery_status === "skipped_no_api_key"
-            ? "Saved in local offline mode (RESEND_API_KEY not configured yet)."
-            : "Saved to SQLite (Resend delivery reported an error).";
+            ? "Saved to PostgreSQL (RESEND_API_KEY not configured yet)."
+            : "Saved to PostgreSQL (Resend delivery reported an error).";
 
       setFeedback({
         type: "ok",
@@ -195,7 +195,7 @@ export function AdminInboxClient({
               Support, Integration &amp; Compliance Inbox ({filtered.length})
             </h2>
             <p className="text-xs text-slate-400">
-              All <code className="font-mono">/contact</code> inquiries save locally to SQLite first, with optional zero-cost Resend HTTPS email dispatch.
+              All <code className="font-mono">/contact</code> inquiries persist directly to PostgreSQL first, with optional Resend HTTPS email dispatch.
             </p>
           </div>
         </div>

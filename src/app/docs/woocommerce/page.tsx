@@ -115,7 +115,7 @@ export default function WooCommerceDocsPage() {
             {
               step: "Step 3",
               title: "Paste Store Keys",
-              desc: "Enter your Gateway URL (http://localhost:3000 or https://payvify.io), pvf_live_... key, and whsec_... secret.",
+              desc: "Enter your Gateway URL (https://payvify.io), pvf_live_... key, and whsec_... secret.",
             },
             {
               step: "Step 4",

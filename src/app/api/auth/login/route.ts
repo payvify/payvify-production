@@ -17,7 +17,10 @@ import {
 } from "@/lib/security";
 import { issueOtpChallenge } from "@/lib/auth-server";
 import { getAdmin2FaRecord } from "@/lib/totp";
-import { sendAdminTelegramAlert } from "@/lib/runtime-config";
+import {
+  getRuntimeConfig,
+  sendAdminTelegramAlert,
+} from "@/lib/runtime-config";
 
 const LoginSchema = z.object({
   username: z.string().min(1, "Username is required").max(60),
@@ -125,14 +128,54 @@ export async function POST(request: Request) {
   }
 
   const admin2Fa = await getAdmin2FaRecord(user.id);
+  const runtimeCfg = await getRuntimeConfig();
+
+  const hasActiveTotpChannel =
+    Boolean(admin2Fa) &&
+    Number(admin2Fa!.totp_enabled) === 1 &&
+    Boolean(admin2Fa!.totp_secret_encrypted);
+
+  const resolvedTelegramToken = (
+    runtimeCfg.telegramBotToken ||
+    process.env.TELEGRAM_BOT_TOKEN ||
+    ""
+  ).trim();
+  const resolvedTelegramChatId = (
+    admin2Fa?.telegram_chat_id ||
+    user.telegram_chat_id ||
+    (user.role === "super_admin" ? runtimeCfg.telegramAdminChatId : "") ||
+    ""
+  ).trim();
+  const hasDeliverableTelegramChannel =
+    Boolean(resolvedTelegramToken) && Boolean(resolvedTelegramChatId);
+
   const hasEnrolledAdmin2Fa =
     Boolean(admin2Fa) &&
     admin2Fa!.active_mode !== "none" &&
-    (Number(admin2Fa!.totp_enabled) === 1 ||
-      Number(admin2Fa!.telegram_enabled) === 1);
+    (hasActiveTotpChannel ||
+      (Number(admin2Fa!.telegram_enabled) === 1 &&
+        hasDeliverableTelegramChannel));
 
-  if (hasEnrolledAdmin2Fa || Number(user.two_fa_enabled) === 1) {
-    const mode = hasEnrolledAdmin2Fa ? admin2Fa!.active_mode : "telegram";
+  const adminForcedUnconfigured2Fa =
+    user.role === "super_admin" &&
+    Number(user.two_fa_enabled) === 1 &&
+    !hasActiveTotpChannel &&
+    !hasDeliverableTelegramChannel;
+
+  if (
+    !adminForcedUnconfigured2Fa &&
+    (hasEnrolledAdmin2Fa || Number(user.two_fa_enabled) === 1)
+  ) {
+    const mode =
+      hasEnrolledAdmin2Fa && admin2Fa!.active_mode === "totp"
+        ? "totp"
+        : hasEnrolledAdmin2Fa && admin2Fa!.active_mode === "both"
+          ? hasDeliverableTelegramChannel
+            ? "both"
+            : "totp"
+          : hasActiveTotpChannel && !hasDeliverableTelegramChannel
+            ? "totp"
+            : "telegram";
 
     if (mode === "totp") {
       await logSecurityEvent({
@@ -179,8 +222,14 @@ export async function POST(request: Request) {
     });
   }
 
-  // When 2FA is not yet enabled on the account, primary login establishes the session;
+  // When 2FA is not yet enrolled (or a super_admin has two_fa_enabled=1 without any configured
+  // TOTP/Telegram delivery channel), establish a PIN-gated session so serverless lockout is impossible;
   // super_admin still must pass ADMIN_MASTER_PIN at /admin before accessing admin tools.
+  const enrollmentRequired =
+    user.role === "super_admin" &&
+    !hasActiveTotpChannel &&
+    !hasDeliverableTelegramChannel;
+
   const token = await createSessionToken({
     sub: user.id,
     username: user.username,
@@ -191,11 +240,15 @@ export async function POST(request: Request) {
 
   await logSecurityEvent({
     userId: user.id,
-    eventType: "LOGIN_SUCCESS",
+    eventType: adminForcedUnconfigured2Fa
+      ? "LOGIN_ADMIN_2FA_ENROLLMENT_REQUIRED"
+      : "LOGIN_SUCCESS",
     ipAddress: ip,
     userAgent,
-    severity: "info",
-    details: `Authenticated session established for "${user.username}".`,
+    severity: adminForcedUnconfigured2Fa ? "warning" : "info",
+    details: adminForcedUnconfigured2Fa
+      ? `Super Admin "${user.username}" signed in with PIN-gated 2FA enrollment required (no TOTP/Telegram channel configured yet).`
+      : `Authenticated session established for "${user.username}".`,
   });
 
   if (user.role === "super_admin") {
@@ -204,7 +257,11 @@ export async function POST(request: Request) {
       adminUsername: user.username,
       action: "ADMIN_LOGIN_SUCCESS",
       target: "auth_login",
-      details: { two_fa_enrolled: false, pin_gate_pending: true },
+      details: {
+        two_fa_enrolled: false,
+        two_fa_enrollment_required: enrollmentRequired,
+        pin_gate_pending: true,
+      },
       ipAddress: ip,
       userAgent,
     });
@@ -223,6 +280,8 @@ export async function POST(request: Request) {
     authenticated: true,
     username: user.username,
     role: user.role,
+    two_fa_enrollment_required: enrollmentRequired,
+    redirect_to: enrollmentRequired ? "/admin?tab=security" : undefined,
   });
 
   response.cookies.set(SESSION_COOKIE_NAME, token, {

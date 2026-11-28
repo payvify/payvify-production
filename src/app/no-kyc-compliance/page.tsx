@@ -39,13 +39,13 @@ const NO_KYC_FAQS = [
     question:
       "Why does Payvify not require KYC or KYB document uploads at merchant signup?",
     answer:
-      "Custodial payment processors collect KYC/KYB documentation because they take legal and technical possession of merchant funds inside omnibus bank accounts or pooled hot wallets—acting as financial intermediaries or money transmitters. Payvify is strictly non-custodial software and an immutable smart-contract interface: buyers pay directly into your own EVM wallet address, and Payvify never holds, pools, freezes, or controls customer or merchant private keys.",
+      "Custodial payment processors collect KYC/KYB documentation because they take legal and technical possession of merchant funds inside omnibus bank accounts or pooled hot wallets—acting as financial intermediaries or money transmitters. Payvify is strictly non-custodial software and an immutable smart-contract/protocol interface: buyers pay directly into your own EVM (0x), Solana (Base58), or Bitcoin (bc1q/bc1p) wallet address, and Payvify never holds, pools, freezes, or controls customer or merchant private keys.",
   },
   {
     question:
       "Does No-KYC mean Payvify ignores sanctions or illicit finance risks?",
     answer:
-      "No. Non-custodial architecture eliminates custodial counterparty risk, not compliance hygiene. Payvify enforces built-in automated EVM address screening against publicly published sanctions (such as OFAC SDN designations) and known protocol exploit addresses at both merchant wallet configuration and transaction verification, alongside strict Terms of Service prohibiting unlawful commerce and sanctioned jurisdictions.",
+      "No. Non-custodial architecture eliminates custodial counterparty risk, not compliance hygiene. Payvify enforces built-in automated multi-chain address screening across EVM, Solana, and Bitcoin against publicly published sanctions (such as OFAC SDN designations) and known protocol exploit addresses at both merchant wallet configuration and transaction verification, alongside strict Terms of Service prohibiting unlawful commerce and sanctioned jurisdictions.",
   },
   {
     question:
@@ -63,7 +63,7 @@ const NO_KYC_FAQS = [
     question:
       "What happens if a sanctioned or exploit-linked wallet attempts to interact with Payvify?",
     answer:
-      "When Payvify's automated AML screening engine operates in Strict Enforcement Mode (the default), sanctioned or exploit-flagged 0x addresses are blocked from being registered as merchant payout destinations (HTTP 403 AML_ADDRESS_BLOCKED) and blocked from completing API invoice verification, with every event recorded in the compliance audit log.",
+      "When Payvify's automated AML screening engine operates in Strict Enforcement Mode (the default), sanctioned or exploit-flagged EVM, Solana, and Bitcoin addresses are blocked from being registered as merchant payout destinations (HTTP 403 AML_ADDRESS_BLOCKED) and blocked from completing API invoice verification, with every event recorded in the compliance audit log.",
   },
   {
     question:
@@ -86,7 +86,7 @@ const COMPARISON_ROWS: Array<{
   {
     criterion: "Merchant Onboarding Time",
     custodial: "7 to 21 days manual KYB underwriting & document review",
-    payvify: "Under 60 seconds — connect 0x payout address & start",
+    payvify: "Under 60 seconds — connect EVM, Solana, or Bitcoin payout wallet",
   },
   {
     criterion: "Account Freeze & Reserve Risk",
@@ -96,12 +96,12 @@ const COMPARISON_ROWS: Array<{
   {
     criterion: "Smart Contract Balance Exposure",
     custodial: "Honeypot balance risk on centralized exchange/gateway",
-    payvify: "$0.00 stored balance between EVM blocks",
+    payvify: "$0.00 stored balance between blocks across all chains",
   },
   {
     criterion: "Sanctions & Exploit Hygiene",
     custodial: "Opaque internal blacklists & retroactive account locks",
-    payvify: "Transparent real-time EVM address AML screening",
+    payvify: "Transparent real-time EVM, Solana & Bitcoin AML screening",
   },
   {
     criterion: "Processing Fee Structure",
@@ -231,7 +231,7 @@ export default function NoKycCompliancePage() {
                 1. Automated Sanctions &amp; Exploit Screening
               </h3>
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                Payvify&apos;s built-in <code className="font-mono text-emerald-300">aml-screening</code> engine automatically screens EVM addresses against publicly designated sanctions lists (such as OFAC SDN reference contracts) and known bridge/protocol exploit addresses during both merchant payout wallet setup and incoming transaction verification.
+                Payvify&apos;s built-in <code className="font-mono text-emerald-300">aml-screening</code> engine automatically screens EVM, Solana, and Bitcoin addresses against publicly designated sanctions lists (such as OFAC SDN designations) and known bridge/protocol exploit addresses during both merchant payout wallet setup and incoming transaction verification.
               </p>
             </div>
 
@@ -241,7 +241,7 @@ export default function NoKycCompliancePage() {
                 2. 100% Public On-Chain Traceability (Zero Mixing)
               </h3>
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                Payvify supports exclusively transparent public EVM networks (Base, Polygon, Arbitrum One, BNB Smart Chain) and canonical stablecoin contracts. Every payment produces an immutable block explorer receipt linking payer wallet, invoice digest, and merchant treasury—with zero coin-mixing or obfuscation pools.
+                Payvify supports exclusively transparent public blockchains (Base, Solana, Bitcoin, Polygon, Arbitrum One, and BNB Smart Chain) and canonical assets (USDC, USDT, SOL, BTC). Every payment produces an immutable block explorer receipt linking payer wallet, invoice digest, and merchant treasury—with zero coin-mixing or obfuscation pools.
               </p>
             </div>
 
