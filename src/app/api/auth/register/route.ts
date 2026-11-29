@@ -21,6 +21,7 @@ import { isValidEvmAddress, normalizeAddress } from "@/lib/chains";
 import { checkAddressAmlRisk } from "@/lib/aml-screening";
 import { sendAdminTelegramAlert } from "@/lib/runtime-config";
 import { deferTask } from "@/lib/defer";
+import { sendWelcomeEmailAfterRegistration } from "@/lib/welcome-email";
 import {
   AFFILIATE_REF_COOKIE,
   generateCandidateReferralCode,
@@ -250,6 +251,21 @@ export async function POST(request: Request) {
     `Store: ${storeName}`,
     `User ID: ${userId}`,
   ]));
+
+  // After the response: registration never waits for, or fails because of, the email.
+  if (emailTrimmed) {
+    deferTask("welcome-email", () =>
+      sendWelcomeEmailAfterRegistration({
+        to: emailTrimmed,
+        username: cleanUsername,
+        userId,
+        storeId,
+        registeredAt: now,
+        ipAddress: ip,
+        userAgent: request.headers.get("user-agent"),
+      })
+    );
+  }
 
   return NextResponse.json(
     {

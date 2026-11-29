@@ -233,3 +233,65 @@ export async function sendTestAdminEmail(
     };
   }
 }
+
+/**
+ * Sends one email to one person through Resend, from the configured sender,
+ * with replies going to the support inbox. Never throws.
+ */
+export async function sendTransactionalEmail(input: {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  /** Resend tag value: letters, digits, "_" and "-" only. */
+  category: string;
+  /**
+   * Resend remembers the key for 24 hours: a repeat with the same key and body
+   * answers with the first email instead of sending a second one.
+   */
+  idempotencyKey?: string;
+}): Promise<EmailDeliveryResult> {
+  const { apiKey, fromEmail, toEmail } = await getMailConfig();
+  if (!apiKey) {
+    return { status: "skipped_no_api_key" };
+  }
+
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        ...(input.idempotencyKey
+          ? { "Idempotency-Key": input.idempotencyKey.slice(0, 256) }
+          : {}),
+      },
+      body: JSON.stringify({
+        from: fromEmail,
+        to: [input.to],
+        reply_to: toEmail,
+        subject: input.subject,
+        text: input.text,
+        html: input.html,
+        tags: [{ name: "category", value: input.category.replace(/[^A-Za-z0-9_-]/g, "_") }],
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      return {
+        status: "failed",
+        error: `Resend HTTP ${res.status}: ${errText.slice(0, 260)}`,
+      };
+    }
+
+    const data = (await res.json().catch(() => ({}))) as { id?: string };
+    return { status: "sent", providerId: data.id };
+  } catch (err) {
+    return {
+      status: "failed",
+      error: err instanceof Error ? err.message : "Resend network connection failed.",
+    };
+  }
+}

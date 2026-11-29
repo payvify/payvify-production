@@ -83,6 +83,8 @@ export interface ResolvedRuntimeConfig {
   resendApiKey: string;
   contactFromEmail: string;
   contactToEmail: string;
+  /** Welcome email to merchants who register with an address. On unless switched off. */
+  welcomeEmailEnabled: boolean;
   telegramBotToken: string;
   telegramAdminChatId: string;
   alerts: {
@@ -256,7 +258,7 @@ function buildResolvedConfig(
   const contactFromEmail = resolvePlainPriority(
     sysMap,
     "contact_from_email",
-    ["CONTACT_FROM_EMAIL"],
+    ["CONTACT_FROM_EMAIL", "RESEND_FROM_EMAIL"],
     "Payvify Support <noreply@payvify.io>"
   );
   const contactToEmail = resolvePlainPriority(
@@ -458,6 +460,7 @@ function buildResolvedConfig(
     resendApiKey,
     contactFromEmail,
     contactToEmail,
+    welcomeEmailEnabled: sysMap.welcome_email_enabled !== "false",
     telegramBotToken,
     telegramAdminChatId,
     alerts: {
@@ -576,6 +579,7 @@ export interface SafeAdminIntegrationsView {
   email: {
     contact_from_email: string;
     contact_to_email: string;
+    welcome_email_enabled: boolean;
   };
   telegram: {
     telegram_admin_chat_id: string;
@@ -648,6 +652,7 @@ export async function getSafeAdminIntegrationsView(): Promise<SafeAdminIntegrati
     email: {
       contact_from_email: runtime.contactFromEmail,
       contact_to_email: runtime.contactToEmail,
+      welcome_email_enabled: runtime.welcomeEmailEnabled,
     },
     telegram: {
       telegram_admin_chat_id: runtime.telegramAdminChatId,

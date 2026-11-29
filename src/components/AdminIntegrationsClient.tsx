@@ -44,6 +44,9 @@ export function AdminIntegrationsClient({
   const [fromEmail, setFromEmail] = useState(view.email.contact_from_email);
   const [toEmail, setToEmail] = useState(view.email.contact_to_email);
   const [testEmailRecipient, setTestEmailRecipient] = useState("");
+  const [welcomeEmailEnabled, setWelcomeEmailEnabled] = useState(
+    view.email.welcome_email_enabled
+  );
 
   const [tgChatId, setTgChatId] = useState(
     view.telegram.telegram_admin_chat_id
@@ -113,6 +116,7 @@ export function AdminIntegrationsClient({
           clear_keys: Array.from(clearQueue),
           contact_from_email: fromEmail,
           contact_to_email: toEmail,
+          welcome_email_enabled: welcomeEmailEnabled,
           telegram_admin_chat_id: tgChatId,
           alert_admin_login: alertAdminLogin,
           alert_new_merchant: alertNewMerchant,
@@ -164,13 +168,18 @@ export function AdminIntegrationsClient({
   };
 
   const runLiveTest = async (
-    action: "test_email" | "test_telegram" | "test_price_feed" | "test_etherscan"
+    action:
+      | "test_email"
+      | "test_welcome_email"
+      | "test_telegram"
+      | "test_price_feed"
+      | "test_etherscan"
   ) => {
     setTestingAction(action);
     setBanner(null);
     try {
       const payload: Record<string, unknown> = { action };
-      if (action === "test_email" && testEmailRecipient.trim()) {
+      if ((action === "test_email" || action === "test_welcome_email") && testEmailRecipient.trim()) {
         payload.recipient = testEmailRecipient.trim();
       }
       if (action === "test_telegram" && tgChatId.trim()) {
@@ -261,7 +270,7 @@ export function AdminIntegrationsClient({
                 Email Delivery Service (Resend HTTPS API)
               </h2>
               <p className="text-xs text-slate-400">
-                Powers <code className="font-mono">/contact</code> support desk notifications and 1-click Super Admin ticket replies.
+                Powers <code className="font-mono">/contact</code> support desk notifications, 1-click Super Admin ticket replies and the welcome email for new merchants.
               </p>
             </div>
           </div>
@@ -287,8 +296,39 @@ export function AdminIntegrationsClient({
               )}
               <span>Send Test Email</span>
             </button>
+            <button
+              type="button"
+              disabled={testingAction === "test_welcome_email"}
+              onClick={() => runLiveTest("test_welcome_email")}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-semibold text-emerald-200 disabled:opacity-50"
+            >
+              {testingAction === "test_welcome_email" ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Mail className="w-3.5 h-3.5" />
+              )}
+              <span>Preview Welcome Email</span>
+            </button>
           </div>
         </div>
+
+        <label className="p-3.5 rounded-xl bg-carbon-950 border border-slate-800 flex items-start gap-2.5 cursor-pointer text-xs text-slate-200">
+          <input
+            type="checkbox"
+            checked={welcomeEmailEnabled}
+            onChange={(e) => setWelcomeEmailEnabled(e.target.checked)}
+            className="w-4 h-4 mt-0.5 accent-emerald-500"
+          />
+          <span>
+            <span className="font-semibold text-white">Welcome email for new merchants</span>
+            <span className="block mt-0.5 text-[11px] text-slate-400">
+              Sent after registration to merchants who give an email address: account details, the three setup
+              steps and the security notice. It never contains a password or a key. At most one per address per
+              day and 30 per hour. Preview Welcome Email sends a sample to the address above, or to the support
+              inbox when it is empty. Save the settings to apply a change to this switch.
+            </span>
+          </span>
+        </label>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div className="p-4 rounded-xl bg-carbon-950 border border-slate-800 space-y-2">

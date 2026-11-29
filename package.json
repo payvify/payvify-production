@@ -21,6 +21,7 @@
     "e2e:scan": "tsx scripts/e2e/real-provider-scan.ts",
     "e2e:eurc": "tsx scripts/e2e/eurc.ts",
     "e2e:telegram": "tsx scripts/e2e/telegram.ts",
+    "e2e:welcome": "tsx scripts/e2e/welcome.ts",
     "deploy:base-sepolia": "hardhat run scripts/deploy-router.ts --network base_sepolia",
     "deploy:base": "hardhat run scripts/deploy-router.ts --network base",
     "deploy:polygon": "hardhat run scripts/deploy-router.ts --network polygon",

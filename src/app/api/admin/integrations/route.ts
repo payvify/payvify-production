@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
+  checkRateLimit,
   logAdminAudit,
   logSecurityEvent,
   setSystemSetting,
@@ -14,7 +15,8 @@ import {
   maskSecretValue,
   type VaultSecretKey,
 } from "@/lib/runtime-config";
-import { sendTestAdminEmail } from "@/lib/mailer";
+import { sendTestAdminEmail, sendTransactionalEmail } from "@/lib/mailer";
+import { buildWelcomeEmailFor } from "@/lib/welcome-email";
 import { testPriceFeedConnection } from "@/lib/price-feed";
 import { encryptAesGcm, extractClientIp } from "@/lib/security";
 import { verifyAdminStepUp } from "@/lib/totp";
@@ -42,6 +44,7 @@ const PutIntegrationsSchema = z.object({
   clear_keys: z.array(z.enum(VAULT_SECRET_KEYS)).optional(),
   contact_from_email: z.string().min(3).max(160).optional(),
   contact_to_email: z.string().email("Invalid destination email").max(160).optional(),
+  welcome_email_enabled: z.boolean().optional(),
   telegram_admin_chat_id: z.string().max(64).optional(),
   alert_admin_login: z.boolean().optional(),
   alert_new_merchant: z.boolean().optional(),
@@ -59,6 +62,10 @@ const PutIntegrationsSchema = z.object({
 const TestIntegrationSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("test_email"),
+    recipient: z.string().email().optional(),
+  }),
+  z.object({
+    action: z.literal("test_welcome_email"),
     recipient: z.string().email().optional(),
   }),
   z.object({
@@ -191,6 +198,7 @@ export async function PUT(request: Request) {
     ["alert_payment_confirmed", "alert_payment_confirmed"],
     ["alert_low_gas", "alert_low_gas"],
     ["alert_security", "alert_security"],
+    ["welcome_email_enabled", "welcome_email_enabled"],
   ] as const) {
     const value = parsed.data[field];
     if (value !== undefined) {
@@ -312,6 +320,55 @@ export async function POST(request: Request) {
       message: ok
         ? `Test email delivered via Resend (ID: ${res.providerId || "ok"}).`
         : res.error || "Resend email delivery failed.",
+    });
+  }
+
+  if (parsed.data.action === "test_welcome_email") {
+    const limit = await checkRateLimit(
+      `admin_welcome_preview:${guard.auth.user.id}`,
+      5,
+      10 * 60_000
+    );
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { ok: false, message: "Too many previews. Try again in a few minutes." },
+        { status: 429 }
+      );
+    }
+    const runtime = await getRuntimeConfig();
+    const recipient = (parsed.data.recipient || "").trim() || runtime.contactToEmail;
+    const content = await buildWelcomeEmailFor({
+      username: guard.auth.user.username,
+      userId: guard.auth.user.id,
+      storeId: "mrc_example",
+      email: recipient,
+      registeredAt: new Date().toISOString(),
+      preview: true,
+    });
+    const res = await sendTransactionalEmail({
+      to: recipient,
+      ...content,
+      category: "welcome_preview",
+    });
+    const ok = res.status === "sent";
+    await logAdminAudit({
+      adminUserId: guard.auth.user.id,
+      adminUsername: guard.auth.user.username,
+      action: "TEST_WELCOME_EMAIL",
+      target: "resend_api",
+      details: { ok, status: res.status, provider_id: res.providerId ?? null },
+      ipAddress: ip,
+      userAgent,
+    });
+    return NextResponse.json({
+      ok,
+      status: res.status,
+      provider_id: res.providerId ?? null,
+      message: ok
+        ? `Welcome email preview sent to ${recipient} (Resend ID: ${res.providerId || "ok"}).`
+        : res.status === "skipped_no_api_key"
+          ? "RESEND_API_KEY is not configured in the Encrypted Vault or environment."
+          : res.error || "Resend email delivery failed.",
     });
   }
 

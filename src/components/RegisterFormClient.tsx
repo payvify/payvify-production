@@ -315,8 +315,12 @@ export function RegisterFormClient({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="ops@yourdomain.io"
+              aria-describedby="register-email-hint"
               className="w-full px-3.5 py-2.5 rounded-xl bg-carbon-950 border border-slate-800 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
             />
+            <p id="register-email-hint" className="mt-1.5 text-[11px] text-slate-500">
+              If you add it, we send you a welcome email with your account details and setup steps.
+            </p>
           </div>
         </div>
 

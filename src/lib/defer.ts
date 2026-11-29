@@ -20,6 +20,13 @@ export function deferTask(name: string, task: () => Promise<unknown>): void {
   try {
     after(run);
   } catch {
-    void run();
+    const pending = run();
+    // Set only by test scripts, so they can wait for this work before they finish.
+    const tracker = (globalThis as { __payvifyDeferredTasks?: Set<Promise<void>> })
+      .__payvifyDeferredTasks;
+    if (tracker) {
+      tracker.add(pending);
+      void pending.finally(() => tracker.delete(pending));
+    }
   }
 }
