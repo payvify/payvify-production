@@ -1,10 +1,4 @@
-import {
-  createPublicClient,
-  http,
-  parseAbiItem,
-  isAddress,
-  type Address,
-} from "viem";
+import { createPublicClient, http, isAddress, type Address } from "viem";
 import {
   SUPPORTED_EVM_NETWORKS,
   isEvmNetwork,
@@ -13,16 +7,15 @@ import {
 } from "./chain-constants";
 import { getRuntimeConfig } from "./runtime-config";
 import { withRpcFailover } from "./rpc-manager";
+import {
+  ERC20_TRANSFER_EVENT,
+  PAYMENT_ROUTED_EVENT,
+  findDirectTransferLog,
+  findRouterPaymentLog,
+  isMinedAtOrAfterInvoiceCreation,
+} from "./evm-payment-logs";
 
 export * from "./chain-constants";
-
-const PAYMENT_ROUTED_EVENT = parseAbiItem(
-  "event PaymentRouted(bytes32 indexed invoiceId, address indexed merchant, address indexed payer, address token, uint256 totalAmount, uint256 merchantAmount, uint256 feeAmount)"
-);
-
-const ERC20_TRANSFER_EVENT = parseAbiItem(
-  "event Transfer(address indexed from, address indexed to, uint256 value)"
-);
 
 export function getViemClient(networkKey: EvmNetworkKey) {
   const net = SUPPORTED_EVM_NETWORKS[networkKey];
@@ -86,7 +79,14 @@ export async function verifyInvoiceOnChain(params: {
             hash: params.submittedTxHash as `0x${string}`,
           });
 
-          if (receipt && receipt.status === "success") {
+          if (
+            receipt &&
+            receipt.status === "success" &&
+            isMinedAtOrAfterInvoiceCreation(
+              receipt.blockNumber,
+              params.createdBlock
+            )
+          ) {
             const confirmations = Number(
               latestBlock >= receipt.blockNumber
                 ? latestBlock - receipt.blockNumber + 1n
@@ -98,14 +98,16 @@ export async function verifyInvoiceOnChain(params: {
               params.routerAddress &&
               isAddress(params.routerAddress)
             ) {
-              const routerLower = params.routerAddress.toLowerCase();
-              const invoiceTopic = params.invoiceBytes32.toLowerCase();
-              const hasRoutedLog = receipt.logs.some(
-                (log) =>
-                  log.address.toLowerCase() === routerLower &&
-                  log.topics[1]?.toLowerCase() === invoiceTopic
-              );
-              if (hasRoutedLog) {
+              // The router lets anyone emit an event for any invoice id, so the
+              // event must also name this merchant, this token and the full amount.
+              const routed = findRouterPaymentLog(receipt.logs, {
+                routerAddress: params.routerAddress,
+                invoiceBytes32: params.invoiceBytes32,
+                merchantWallet: params.merchantWallet,
+                tokenAddress: params.tokenAddress,
+                minTotalUnits: expectedBigInt,
+              });
+              if (routed) {
                 return {
                   matched: true,
                   status:
@@ -113,32 +115,29 @@ export async function verifyInvoiceOnChain(params: {
                       ? "paid"
                       : "confirming",
                   txHash: receipt.transactionHash,
-                  payerWallet: receipt.from,
+                  payerWallet: routed.payer,
                   confirmations,
                 };
               }
             } else {
-              const tokenLower = params.tokenAddress.toLowerCase();
-              const merchantPadded = `0x000000000000000000000000${params.merchantWallet.slice(2).toLowerCase()}`;
-              for (const log of receipt.logs) {
-                if (
-                  log.address.toLowerCase() === tokenLower &&
-                  log.topics[2]?.toLowerCase() === merchantPadded
-                ) {
-                  const transferredValue = BigInt(log.data);
-                  if (transferredValue === expectedBigInt) {
-                    return {
-                      matched: true,
-                      status:
-                        confirmations >= minConfirmations
-                          ? "paid"
-                          : "confirming",
-                      txHash: receipt.transactionHash,
-                      payerWallet: receipt.from,
-                      confirmations,
-                    };
-                  }
-                }
+              // Only a real ERC-20 Transfer counts; an Approval naming the merchant
+              // has the same topic layout and moves no funds.
+              const transfer = findDirectTransferLog(receipt.logs, {
+                tokenAddress: params.tokenAddress,
+                merchantWallet: params.merchantWallet,
+                exactUnits: expectedBigInt,
+              });
+              if (transfer) {
+                return {
+                  matched: true,
+                  status:
+                    confirmations >= minConfirmations
+                      ? "paid"
+                      : "confirming",
+                  txHash: receipt.transactionHash,
+                  payerWallet: transfer.from,
+                  confirmations,
+                };
               }
             }
           }
@@ -176,15 +175,19 @@ export async function verifyInvoiceOnChain(params: {
           event: PAYMENT_ROUTED_EVENT,
           args: {
             invoiceId: params.invoiceBytes32 as `0x${string}`,
+            merchant: params.merchantWallet as Address,
           },
           fromBlock,
           toBlock: latestBlock,
         });
 
+        const merchantLower = params.merchantWallet.toLowerCase();
         for (const log of logs) {
           const totalAmt = log.args.totalAmount ?? 0n;
           const tokenAddr = (log.args.token ?? "").toLowerCase();
+          const merchantAddr = (log.args.merchant ?? "").toLowerCase();
           if (
+            merchantAddr === merchantLower &&
             totalAmt >= expectedBigInt &&
             tokenAddr === params.tokenAddress.toLowerCase() &&
             log.transactionHash
