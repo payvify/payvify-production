@@ -1,6 +1,10 @@
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
 import { generateId } from "./security";
 import { CONTENT_SEED_MARKER_KEY, seedDatabaseIfNeeded } from "./seed";
+import {
+  CONTENT_CORRECTIONS_MARKER_KEY,
+  correctContentRow,
+} from "./content-corrections";
 
 export interface PlatformSettingsRow {
   id: number;
@@ -1074,6 +1078,75 @@ async function applyMarkedSchemaMigrations(): Promise<void> {
   }
 }
 
+/**
+ * Applies the text corrections in content-corrections.ts to stored articles and
+ * guides. The original of every changed column is kept in
+ * `content_corrections_backup`, so a correction can be reversed by copying it
+ * back. Safe to run again: corrected text no longer matches any rule, and an
+ * existing backup row is never overwritten.
+ *
+ * Returns false when it could not complete, so the marker is not recorded and a
+ * later cold start tries again.
+ */
+async function applyStoredContentCorrections(): Promise<boolean> {
+  try {
+    await rawExecute(
+      `CREATE TABLE IF NOT EXISTS content_corrections_backup (
+         table_name TEXT NOT NULL,
+         row_id TEXT NOT NULL,
+         column_name TEXT NOT NULL,
+         original TEXT NOT NULL,
+         corrected_at TEXT NOT NULL,
+         PRIMARY KEY (table_name, row_id, column_name)
+       )`
+    );
+    // No policies: the table is reachable only through this server's connection.
+    await rawExecute(
+      "ALTER TABLE content_corrections_backup ENABLE ROW LEVEL SECURITY"
+    );
+
+    let changedColumns = 0;
+    for (const table of ["blog_posts", "guides"] as const) {
+      const rows = await rawQuery<Record<string, unknown>>(
+        `SELECT * FROM ${table}`
+      );
+      for (const row of rows) {
+        const rowId = String(row.id ?? "");
+        if (!rowId) continue;
+        for (const change of correctContentRow(row)) {
+          // The column name comes from the row's own keys; it is still checked
+          // before being placed in SQL.
+          if (!/^[a-z_][a-z0-9_]*$/.test(change.column)) continue;
+          await rawExecute(
+            `INSERT INTO content_corrections_backup
+               (table_name, row_id, column_name, original, corrected_at)
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (table_name, row_id, column_name) DO NOTHING`,
+            [table, rowId, change.column, change.original, new Date().toISOString()]
+          );
+          await rawExecute(
+            `UPDATE ${table} SET ${change.column} = $1 WHERE id = $2 AND ${change.column} = $3`,
+            [change.corrected, rowId, change.original]
+          );
+          changedColumns++;
+        }
+      }
+    }
+    if (changedColumns > 0) {
+      console.log(
+        `[Payvify DB] Content corrections applied to ${changedColumns} column(s).`
+      );
+    }
+    return true;
+  } catch (err) {
+    console.error(
+      "[Payvify DB] Content corrections failed:",
+      err instanceof Error ? err.message : err
+    );
+    return false;
+  }
+}
+
 async function runBootstrap(forceFullSeed: boolean): Promise<void> {
   if (!forceFullSeed) {
     try {
@@ -1091,13 +1164,19 @@ async function runBootstrap(forceFullSeed: boolean): Promise<void> {
           (SELECT COUNT(*)::int FROM system_settings WHERE key = 'sprint9_schema_v1') AS s9,
           (SELECT COUNT(*)::int FROM system_settings WHERE key = ANY($1::text[])) AS txu,
           (SELECT COUNT(*)::int FROM system_settings WHERE key = $2) AS seeded`,
-        [MARKED_SCHEMA_MIGRATIONS.map((m) => m.key), CONTENT_SEED_MARKER_KEY]
+        [
+          [
+            ...MARKED_SCHEMA_MIGRATIONS.map((m) => m.key),
+            CONTENT_CORRECTIONS_MARKER_KEY,
+          ],
+          CONTENT_SEED_MARKER_KEY,
+        ]
       );
       if (
         probe &&
         Number(probe.s) >= 1 &&
         Number(probe.s9) >= 1 &&
-        Number(probe.txu) >= MARKED_SCHEMA_MIGRATIONS.length &&
+        Number(probe.txu) >= MARKED_SCHEMA_MIGRATIONS.length + 1 &&
         Number(probe.seeded) >= 1
       ) {
         globalThis.__payvifyDbReady = true;
@@ -1120,6 +1199,15 @@ async function runBootstrap(forceFullSeed: boolean): Promise<void> {
      ON CONFLICT (key) DO NOTHING`,
     [CONTENT_SEED_MARKER_KEY, new Date().toISOString()]
   );
+  // After seeding, so a fresh install's seeded text is corrected as well.
+  if (await applyStoredContentCorrections()) {
+    await rawExecute(
+      `INSERT INTO system_settings (key, value, updated_at)
+       VALUES ($1, 'applied', $2)
+       ON CONFLICT (key) DO NOTHING`,
+      [CONTENT_CORRECTIONS_MARKER_KEY, new Date().toISOString()]
+    );
+  }
   globalThis.__payvifyDbReady = true;
 }
 

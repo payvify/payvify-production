@@ -54,6 +54,14 @@ const nextConfig = {
   distDir: isDev ? ".next-dev" : ".next",
   poweredByHeader: false,
   reactStrictMode: true,
+  async redirects() {
+    // EURC and ETH are not accepted; their pages were removed. Old links land
+    // on the stablecoin page instead of a 404. Temporary, in case support is added.
+    return [
+      { source: "/accept/eurc", destination: "/accept/usdc", permanent: false },
+      { source: "/accept/eth", destination: "/accept/usdc", permanent: false },
+    ];
+  },
   async rewrites() {
     return [
       {
