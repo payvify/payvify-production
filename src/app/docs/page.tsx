@@ -232,11 +232,12 @@ export default function ApiDocsPage() {
                     &quot;USDC&quot; | &quot;USDT&quot; | &quot;EURC&quot; |
                     &quot;SOL&quot; | &quot;BTC&quot;
                   </td>
-                  <td>Yes</td>
+                  <td>No</td>
                   <td>
                     Asset the customer pays in. USDC and USDT on every EVM
                     network and Solana; EURC on Base and Solana; SOL on
-                    Solana; BTC on Bitcoin.
+                    Solana; BTC on Bitcoin. Leave it out to let the customer
+                    choose (see Universal checkout below).
                   </td>
                 </tr>
                 <tr>
@@ -244,8 +245,12 @@ export default function ApiDocsPage() {
                     network
                   </th>
                   <td className="font-mono text-xs">string</td>
-                  <td>Yes</td>
-                  <td>One of: base, polygon, arbitrum, bsc, base_sepolia.</td>
+                  <td>No</td>
+                  <td>
+                    One of: base, polygon, arbitrum, bsc, solana, bitcoin.
+                    Leave it out to let the customer choose (see Universal
+                    checkout below).
+                  </td>
                 </tr>
                 <tr>
                   <th scope="row" className="font-mono text-xs text-emerald-300">
@@ -289,6 +294,26 @@ export default function ApiDocsPage() {
                 </tr>
               </tbody>
             </table>
+          </div>
+
+          <div className="p-4 rounded-xl bg-carbon-900 border border-slate-800 space-y-2 text-sm text-slate-300 leading-relaxed">
+            <h3 className="text-base font-bold text-white">Universal checkout</h3>
+            <p>
+              Leave out <code className="font-mono text-emerald-300">network</code>,
+              <code className="font-mono text-emerald-300"> currency</code>, or both, and the customer
+              chooses on the payment page among the networks your store has a payout address for. Give
+              <code className="font-mono text-emerald-300"> currency</code> alone (for example USDC) to let them
+              choose only the network.
+            </p>
+            <p>
+              Such an invoice is returned with{" "}
+              <code className="font-mono text-emerald-300">checkout_mode: &quot;customer_selects_rail&quot;</code>{" "}
+              and <code className="font-mono text-emerald-300">payment_instructions: null</code>. Until the
+              customer chooses, the invoice status endpoint returns{" "}
+              <code className="font-mono text-emerald-300">network: null</code>. Once they choose, it is priced
+              like any other invoice and the webhook you receive is the same. The customer can change the
+              choice until a payment is detected.
+            </p>
           </div>
         </section>
 

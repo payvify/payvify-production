@@ -1,6 +1,7 @@
 import { ALL_SUPPORTED_NETWORKS, getExplorerTxUrl, type NetworkKey } from "./chain-constants";
 import { isCloudflareIp } from "./client-ip";
 import { query, queryOne, type InvoiceRow, type UserRow } from "./db";
+import { describeCustomerChoice } from "./invoice-rail";
 import { getRuntimeConfig, sendAdminTelegramAlert } from "./runtime-config";
 import {
   buildTelegramText,
@@ -22,8 +23,27 @@ function appBaseUrl(): string {
   return (process.env.NEXT_PUBLIC_APP_URL || "https://payvify.io").replace(/\/$/, "");
 }
 
-function networkName(network: string): string {
+function networkName(network: string | null | undefined): string {
+  if (!network) return "the network the customer chooses";
   return ALL_SUPPORTED_NETWORKS[network as NetworkKey]?.name || network;
+}
+
+function txLink(invoice: Pick<InvoiceRow, "network" | "tx_hash">): string | null {
+  return invoice.tx_hash && invoice.network
+    ? getExplorerTxUrl(invoice.network, invoice.tx_hash)
+    : null;
+}
+
+type CustomerChoiceFields = Pick<
+  InvoiceRow,
+  "rail_network_filter" | "rail_currency_filter" | "amount_currency" | "requested_amount"
+>;
+
+function customerChoice(invoice: CustomerChoiceFields): string {
+  return describeCustomerChoice({
+    network: invoice.rail_network_filter,
+    currency: invoice.rail_currency_filter,
+  });
 }
 
 function usd(value: number | string | null | undefined): string {
@@ -40,7 +60,16 @@ function orderLine(invoice: Pick<InvoiceRow, "id" | "order_id">): string {
   return invoice.order_id ? `Invoice: ${invoice.id} (order ${invoice.order_id})` : `Invoice: ${invoice.id}`;
 }
 
-function amountLine(invoice: Pick<InvoiceRow, "pay_amount" | "currency" | "network" | "base_amount">): string {
+function amountLine(
+  invoice: Pick<InvoiceRow, "pay_amount" | "currency" | "network" | "base_amount"> & CustomerChoiceFields
+): string {
+  if (!invoice.network || !invoice.currency) {
+    const requested =
+      invoice.amount_currency === "EUR" && invoice.requested_amount != null
+        ? `EUR ${Number(invoice.requested_amount).toFixed(2)} (about ${usd(invoice.base_amount)})`
+        : usd(invoice.base_amount);
+    return `Amount: ${requested} (${customerChoice(invoice)})`;
+  }
   return `Amount: ${invoice.pay_amount} ${invoice.currency} on ${networkName(invoice.network)} (${usd(invoice.base_amount)})`;
 }
 
@@ -76,8 +105,9 @@ export function formatPaymentConfirmedLines(params: {
   } else {
     lines.push("Net to your wallet: the full amount", "Platform fee: none");
   }
-  if (invoice.tx_hash) {
-    lines.push(`Transaction: ${getExplorerTxUrl(invoice.network, invoice.tx_hash)}`);
+  const link = txLink(invoice);
+  if (link) {
+    lines.push(`Transaction: ${link}`);
   }
   lines.push(`Time: ${utcStamp(invoice.paid_at)}`);
   return lines;
@@ -90,7 +120,9 @@ export function formatInvoiceCreatedLines(invoice: InvoiceRow, storeName: string
     `Store: ${storeName}`,
     orderLine(invoice),
     open
-      ? `Amount: entered by the customer, in ${invoice.currency} on ${networkName(invoice.network)}`
+      ? invoice.network && invoice.currency
+        ? `Amount: entered by the customer, in ${invoice.currency} on ${networkName(invoice.network)}`
+        : `Amount: entered by the customer (${customerChoice(invoice)})`
       : amountLine(invoice),
     `Payment page: ${appBaseUrl()}/pay/${invoice.id}`,
     `Expires: ${utcStamp(invoice.expires_at)}`,
@@ -104,7 +136,7 @@ export function formatPaymentDetectedLines(invoice: InvoiceRow, storeName: strin
     orderLine(invoice),
     amountLine(invoice),
     "Status: waiting for block confirmations. You will get another message when it is confirmed.",
-    invoice.tx_hash ? `Transaction: ${getExplorerTxUrl(invoice.network, invoice.tx_hash)}` : null,
+    txLink(invoice) ? `Transaction: ${txLink(invoice)}` : null,
   ].filter((line): line is string => Boolean(line));
 }
 
@@ -289,7 +321,7 @@ export async function notifyPaymentConfirmed(invoiceId: string): Promise<void> {
             ? `${usd(feeOwedUsd)} added to the store's fee balance`
             : "none"
       }`,
-      invoice.tx_hash ? `Tx: ${getExplorerTxUrl(invoice.network, invoice.tx_hash)}` : "",
+      txLink(invoice) ? `Tx: ${txLink(invoice)}` : "",
     ].filter(Boolean);
     await sendAdminTelegramAlert("paymentConfirmed", adminLines);
     if (Number(invoice.base_amount) >= runtime.alerts.largeInvoiceThresholdUsd) {

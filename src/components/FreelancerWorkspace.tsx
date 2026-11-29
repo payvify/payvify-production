@@ -4,7 +4,23 @@ import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { toCsvCell } from "@/lib/csv";
-import { DEFAULT_INVOICE_NETWORK, isTestnetEnabled } from "@/lib/testnet";
+import { isTestnetEnabled } from "@/lib/testnet";
+
+/** The coins offered when the customer chooses the network, and how they are labelled. */
+const ANY_NETWORK_COINS = ["any", "USDC", "USDT", "EURC"] as const;
+const COIN_LABELS: Record<string, string> = {
+  USDC: "USDC (USD Coin)",
+  USDT: "USDT (Tether USD)",
+  EURC: "EURC (Euro Coin)",
+  SOL: "SOL (Native Solana)",
+  BTC: "BTC (Native Bitcoin)",
+};
+function coinOptionLabel(sym: string, anyNetwork: boolean): string {
+  if (sym === "any") return "Any coin (customer chooses)";
+  const label = COIN_LABELS[sym] || sym;
+  if (!anyNetwork) return label;
+  return sym === "EURC" ? `${label}, on Base or Solana` : `${label}, any network`;
+}
 import {
   Zap,
   QrCode,
@@ -64,8 +80,9 @@ export function FreelancerWorkspace({
   // 10-Second Link Generator State
   const [pricingType, setPricingType] = useState<"fixed" | "open">("fixed");
   const [amount, setAmount] = useState<string>("150.00");
-  const [currency, setCurrency] = useState<SupportedCurrency>("USDC");
-  const [network, setNetwork] = useState<NetworkKey>(DEFAULT_INVOICE_NETWORK);
+  // "any": the customer chooses on the payment page (universal checkout).
+  const [currency, setCurrency] = useState<SupportedCurrency | "any">("any");
+  const [network, setNetwork] = useState<NetworkKey | "any">("any");
   const [memo, setMemo] = useState<string>("");
   const [creating, setCreating] = useState(false);
 
@@ -162,8 +179,8 @@ export function FreelancerWorkspace({
           amount_currency: currency === "EURC" ? "EUR" : "USD",
           allow_open_amount: isOpen,
           description: memo.trim() || undefined,
-          currency,
-          network,
+          currency: currency === "any" ? undefined : currency,
+          network: network === "any" ? undefined : network,
           order_id: orderRef,
           success_url: publicProfileUrl,
         }),
@@ -178,13 +195,20 @@ export function FreelancerWorkspace({
         return;
       }
 
+      // A link that leaves the choice to the customer has no payment instructions yet.
+      const fixed = data.payment_instructions;
+      const statedInEur = data.amount_currency === "EUR";
       setCreatedInvoice({
         invoice_id: data.invoice_id,
         payment_url: data.payment_url,
         allow_open_amount: Boolean(data.allow_open_amount),
-        pay_amount: data.payment_instructions.pay_amount,
-        currency: data.payment_instructions.currency,
-        network_name: data.payment_instructions.network_name,
+        pay_amount: fixed
+          ? fixed.pay_amount
+          : Number(statedInEur ? data.requested_amount : data.base_amount).toFixed(2),
+        currency: fixed ? fixed.currency : statedInEur ? "EUR" : "USD",
+        network_name: fixed
+          ? fixed.network_name
+          : "Network and coin chosen by the customer",
         description: data.description || null,
       });
       setMemo("");
@@ -307,17 +331,20 @@ export function FreelancerWorkspace({
     ];
 
     const rows = invoices.map((inv) => {
-      const explorerLink = inv.tx_hash
-        ? getExplorerTxUrl(inv.network, inv.tx_hash)
-        : "";
+      const explorerLink =
+        inv.tx_hash && inv.network
+          ? getExplorerTxUrl(inv.network, inv.tx_hash)
+          : "";
       return [
         inv.id,
         inv.created_at,
         inv.paid_at || "",
         inv.order_id,
         inv.description || "",
-        ALL_SUPPORTED_NETWORKS[inv.network]?.name || inv.network,
-        inv.currency,
+        inv.network
+          ? ALL_SUPPORTED_NETWORKS[inv.network]?.name || inv.network
+          : "Not chosen yet",
+        inv.currency ?? "",
         inv.base_amount.toFixed(2),
         inv.fee_percent.toFixed(2),
         inv.fee_amount,
@@ -633,24 +660,19 @@ export function FreelancerWorkspace({
                   id="fl-currency"
                   value={currency}
                   onChange={(e) =>
-                    setCurrency(e.target.value as SupportedCurrency)
+                    setCurrency(e.target.value as SupportedCurrency | "any")
                   }
                   className="w-full px-3.5 py-2.5 rounded-xl bg-carbon-950 border border-slate-800 text-sm text-white"
                 >
-                  {(
-                    ALL_SUPPORTED_NETWORKS[network]?.supportedCurrencies || [
-                      "USDC",
-                      "USDT",
-                    ]
+                  {(network === "any"
+                    ? [...ANY_NETWORK_COINS]
+                    : ALL_SUPPORTED_NETWORKS[network]?.supportedCurrencies || [
+                        "USDC",
+                        "USDT",
+                      ]
                   ).map((sym) => (
                     <option key={sym} value={sym}>
-                      {sym === "USDC"
-                        ? "USDC (USD Coin)"
-                        : sym === "USDT"
-                          ? "USDT (Tether USD)"
-                          : sym === "SOL"
-                            ? "SOL (Native Solana)"
-                            : "BTC (Native Bitcoin)"}
+                      {coinOptionLabel(sym, network === "any")}
                     </option>
                   ))}
                 </select>
@@ -667,18 +689,21 @@ export function FreelancerWorkspace({
                   id="fl-network"
                   value={network}
                   onChange={(e) => {
-                    const nextNet = e.target.value as NetworkKey;
+                    const nextNet = e.target.value as NetworkKey | "any";
                     setNetwork(nextNet);
-                    const allowed =
-                      ALL_SUPPORTED_NETWORKS[nextNet]?.supportedCurrencies || [
-                        "USDC",
-                      ];
+                    const allowed: ReadonlyArray<SupportedCurrency | "any"> =
+                      nextNet === "any"
+                        ? ANY_NETWORK_COINS
+                        : ALL_SUPPORTED_NETWORKS[nextNet]?.supportedCurrencies || ["USDC"];
                     if (!allowed.includes(currency)) {
                       setCurrency(allowed[0]);
                     }
                   }}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-carbon-950 border border-slate-800 text-sm text-white"
                 >
+                  <option value="any">
+                    Customer chooses (universal checkout)
+                  </option>
                   <option value="base">Base Mainnet (~$0.004 gas, 2s)</option>
                   <option value="solana">
                     Solana Mainnet (~$0.0005 fee, ~0.4s — USDC / USDT / SOL)
@@ -978,9 +1003,13 @@ export function FreelancerWorkspace({
                 </tr>
               ) : (
                 invoices.map((inv) => {
-                  const explorerUrl = inv.tx_hash
-                    ? getExplorerTxUrl(inv.network, inv.tx_hash)
-                    : null;
+                  const explorerUrl =
+                    inv.tx_hash && inv.network
+                      ? getExplorerTxUrl(inv.network, inv.tx_hash)
+                      : null;
+                  // Left to the customer, who has not chosen yet: amounts are in USD.
+                  const awaitingChoice = !inv.network;
+                  const coin = inv.currency ?? "USD";
 
                   return (
                     <tr key={inv.id}>
@@ -1001,16 +1030,17 @@ export function FreelancerWorkspace({
                         data-label="Network"
                         className="font-mono text-xs uppercase text-slate-300"
                       >
-                        {ALL_SUPPORTED_NETWORKS[inv.network]?.shortName ||
-                          inv.network}
+                        {inv.network
+                          ? ALL_SUPPORTED_NETWORKS[inv.network]?.shortName || inv.network
+                          : "Customer choice"}
                       </td>
                       <td
                         data-label={dict.dashboard.colGross}
                         className="font-mono text-xs text-white"
                       >
                         {inv.allow_open_amount === 1
-                          ? `Open (${inv.currency})`
-                          : `${inv.base_amount.toFixed(2)} ${inv.currency}`}
+                          ? `Open (${coin})`
+                          : `${inv.base_amount.toFixed(2)} ${coin}`}
                       </td>
                       <td
                         data-label={dict.dashboard.colPlatformFee}
@@ -1018,7 +1048,9 @@ export function FreelancerWorkspace({
                       >
                         {inv.allow_open_amount === 1
                           ? `${inv.fee_percent.toFixed(2)}%`
-                          : `-${inv.fee_amount} ${inv.currency}`}
+                          : awaitingChoice
+                            ? "-"
+                            : `-${inv.fee_amount} ${coin}`}
                       </td>
                       <td
                         data-label={dict.dashboard.colNetReceived}
@@ -1026,7 +1058,9 @@ export function FreelancerWorkspace({
                       >
                         {inv.allow_open_amount === 1
                           ? "Pending Client Input"
-                          : `${inv.merchant_amount} ${inv.currency}`}
+                          : awaitingChoice
+                            ? "Customer choosing"
+                            : `${inv.merchant_amount} ${coin}`}
                       </td>
                       <td data-label="Status">
                         <span

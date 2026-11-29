@@ -21,7 +21,8 @@ import {
   verifyBitcoinPayment,
   type BitcoinFeeMode,
 } from "@/lib/bitcoin-verifier";
-import { serializeInvoicePublic } from "@/lib/invoices";
+import { serializeInvoiceForApi } from "@/lib/invoices";
+import { isRailLocked } from "@/lib/invoice-rail";
 import {
   getInvoiceVerificationWindow,
   isTxHashSettledOnAnotherInvoice,
@@ -155,6 +156,16 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "Invoice not found.", code: "INVOICE_NOT_FOUND" },
       { status: 404 }
+    );
+  }
+
+  if (!isRailLocked(invoice)) {
+    return NextResponse.json(
+      {
+        error: "The customer has not chosen a network and coin for this invoice yet.",
+        code: "RAIL_NOT_SELECTED",
+      },
+      { status: 400 }
     );
   }
 
@@ -501,7 +512,7 @@ export async function POST(request: Request) {
     status: invoice.status,
     mempool_status: mempoolStatus,
     confirmations: resolvedConfirmations,
-    invoice: await serializeInvoicePublic(
+    invoice: await serializeInvoiceForApi(
       invoice,
       merchant?.name || "Merchant"
     ),

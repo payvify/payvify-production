@@ -11,6 +11,7 @@ import {
   type DisplayFiatCode,
   type UsdRates,
 } from "@/lib/fiat-rates";
+import { tokenStandardFor } from "@/lib/invoice-rail";
 
 /**
  * Checkout safety pieces: the plain-language payment line with the buyer's
@@ -29,12 +30,7 @@ const NATIVE_GAS: Record<string, string> = {
 };
 
 /** How the asset is identified on its network, as wallets and exchanges label it. */
-export function tokenStandardFor(network: string, currency: string): string {
-  if (network === "bitcoin") return "Native BTC";
-  if (network === "solana") return currency === "SOL" ? "Native SOL" : "SPL token";
-  if (network === "bsc") return "BEP-20";
-  return "ERC-20";
-}
+export { tokenStandardFor };
 
 const DISPLAY_FIAT_STORAGE_KEY = "payvify_display_fiat";
 
@@ -52,20 +48,8 @@ function loadRates(): Promise<UsdRates | null> {
   return ratesPromise;
 }
 
-export function PaymentSummaryLine({
-  payAmount,
-  currency,
-  baseAmountUsd,
-  status,
-  defaultFiat,
-}: {
-  payAmount: string;
-  currency: string;
-  baseAmountUsd: number;
-  status: string;
-  /** Preselected display currency when the buyer has not chosen one (EUR for EURC). */
-  defaultFiat?: DisplayFiatCode;
-}) {
+/** The buyer's display currency: remembered across invoices, with live rates. */
+function useDisplayFiat(defaultFiat?: DisplayFiatCode) {
   const [rates, setRates] = useState<UsdRates | null>(null);
   const [fiat, setFiat] = useState<DisplayFiatCode>("USD");
 
@@ -86,6 +70,62 @@ export function PaymentSummaryLine({
     };
   }, [defaultFiat]);
 
+  const choose = (next: string) => {
+    if (!isDisplayFiatCode(next)) return;
+    setFiat(next);
+    try {
+      window.localStorage.setItem(DISPLAY_FIAT_STORAGE_KEY, next);
+    } catch {
+      // the choice simply is not remembered
+    }
+  };
+
+  return { rates, fiat, choose };
+}
+
+function FiatSelect({
+  rates,
+  fiat,
+  onChange,
+}: {
+  rates: UsdRates;
+  fiat: DisplayFiatCode;
+  onChange: (next: string) => void;
+}) {
+  return (
+    <label className="inline-flex items-center gap-2 text-[11px] text-slate-400">
+      Show equivalent in
+      <select
+        value={fiat}
+        onChange={(e) => onChange(e.target.value)}
+        className="px-2 py-1 rounded-lg bg-carbon-900 border border-slate-700 text-[11px] text-white"
+      >
+        {DISPLAY_FIAT_CODES.filter((code) => code === "USD" || typeof rates[code] === "number").map((code) => (
+          <option key={code} value={code}>
+            {code} - {DISPLAY_FIATS[code].name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+export function PaymentSummaryLine({
+  payAmount,
+  currency,
+  baseAmountUsd,
+  status,
+  defaultFiat,
+}: {
+  payAmount: string;
+  currency: string;
+  baseAmountUsd: number;
+  status: string;
+  /** Preselected display currency when the buyer has not chosen one (EUR for EURC). */
+  defaultFiat?: DisplayFiatCode;
+}) {
+  const { rates, fiat, choose } = useDisplayFiat(defaultFiat);
+
   const usdText = formatFiatAmount(baseAmountUsd, "USD");
   const converted = fiat === "USD" ? null : convertUsd(baseAmountUsd, fiat, rates);
   const equivalent =
@@ -102,34 +142,53 @@ export function PaymentSummaryLine({
         </span>{" "}
         <span className="text-slate-300">(equivalent of {equivalent})</span>
       </p>
-      {rates && (
-        <label className="inline-flex items-center gap-2 text-[11px] text-slate-400">
-          Show equivalent in
-          <select
-            value={fiat}
-            onChange={(e) => {
-              const next = e.target.value;
-              if (!isDisplayFiatCode(next)) return;
-              setFiat(next);
-              try {
-                window.localStorage.setItem(DISPLAY_FIAT_STORAGE_KEY, next);
-              } catch {
-                // the choice simply is not remembered
-              }
-            }}
-            className="px-2 py-1 rounded-lg bg-carbon-900 border border-slate-700 text-[11px] text-white"
-          >
-            {DISPLAY_FIAT_CODES.filter((code) => code === "USD" || typeof rates[code] === "number").map((code) => (
-              <option key={code} value={code}>
-                {code} - {DISPLAY_FIATS[code].name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+      {rates && <FiatSelect rates={rates} fiat={fiat} onChange={choose} />}
       {converted !== null && (
         <p className="text-[10px] text-slate-500">
           Converted at a live market rate for information only. The amount to send is the {currency} amount above.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The amount due before the coin is chosen: in the currency the merchant used,
+ * with the dollar value and the buyer's own currency alongside.
+ */
+export function AmountDueLine({
+  amountUsd,
+  amountEur,
+}: {
+  amountUsd: number;
+  /** Set when the merchant stated the amount in euros. */
+  amountEur: number | null;
+}) {
+  const { rates, fiat, choose } = useDisplayFiat(amountEur !== null ? "EUR" : undefined);
+  const main =
+    amountEur !== null
+      ? `${formatFiatAmount(amountEur, "EUR")} EUR`
+      : `${formatFiatAmount(amountUsd, "USD")} USD`;
+  const extras: string[] = [];
+  if (amountEur !== null) extras.push(`${formatFiatAmount(amountUsd, "USD")} USD`);
+  const converted =
+    fiat === "USD" || (amountEur !== null && fiat === "EUR")
+      ? null
+      : convertUsd(amountUsd, fiat, rates);
+  if (converted !== null) extras.push(`${formatFiatAmount(converted, fiat)} ${fiat}`);
+
+  return (
+    <div className="space-y-1.5">
+      <p className="text-sm text-slate-200 leading-snug">
+        <span className="font-semibold text-white">Amount due: {main}</span>
+        {extras.length > 0 && (
+          <span className="text-slate-300"> (equivalent of {extras.join(" / ")})</span>
+        )}
+      </p>
+      {rates && <FiatSelect rates={rates} fiat={fiat} onChange={choose} />}
+      {converted !== null && (
+        <p className="text-[10px] text-slate-500">
+          Converted at a live market rate for information only.
         </p>
       )}
     </div>

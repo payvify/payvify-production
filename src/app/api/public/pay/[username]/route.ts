@@ -9,7 +9,7 @@ import {
 import {
   CheckoutPausedError,
   createInvoiceForMerchant,
-  serializeInvoicePublic,
+  serializeInvoiceForApi,
 } from "@/lib/invoices";
 import { extractClientIp, sanitizePlainText } from "@/lib/security";
 
@@ -115,7 +115,7 @@ export async function POST(
     return NextResponse.json(
       {
         payment_url: responsePayload.payment_url,
-        invoice: await serializeInvoicePublic(invoice, `@${user.username}`),
+        invoice: await serializeInvoiceForApi(invoice, `@${user.username}`),
       },
       { status: 201 }
     );

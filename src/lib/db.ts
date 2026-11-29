@@ -140,7 +140,12 @@ export interface InvoiceRow {
   fee_percent: number;
   fee_amount: string;
   merchant_amount: string;
-  currency: "USDC" | "USDT" | "EURC" | "SOL" | "BTC";
+  /**
+   * NULL, together with `network`, while the customer has not chosen how to
+   * pay an invoice created without them (`customer_rail = 1`). Every process
+   * that looks for payments works on a network, so it never sees such a row.
+   */
+  currency: "USDC" | "USDT" | "EURC" | "SOL" | "BTC" | null;
   network:
     | "base"
     | "polygon"
@@ -148,7 +153,8 @@ export interface InvoiceRow {
     | "bsc"
     | "base_sepolia"
     | "solana"
-    | "bitcoin";
+    | "bitcoin"
+    | null;
   payment_family?: "evm" | "solana" | "bitcoin";
   token_address: string;
   token_decimals: number;
@@ -178,6 +184,16 @@ export interface InvoiceRow {
    * only a hash the payer submitted and nothing has been verified yet.
    */
   tx_verified_at?: string | null;
+  /** 1 when the customer chooses the network and coin at checkout. */
+  customer_rail?: number;
+  /** Set when the merchant limited the customer's choice to one network. */
+  rail_network_filter?: string | null;
+  /** Set when the merchant limited the customer's choice to one coin. */
+  rail_currency_filter?: string | null;
+  /** The currency the merchant stated the amount in: USD, or EUR. */
+  amount_currency?: string | null;
+  /** The amount as the merchant stated it, in `amount_currency`. */
+  requested_amount?: number | null;
 }
 
 export interface AdSlotRow {
@@ -1122,6 +1138,21 @@ const FEE_LEDGER_DDL = `
  * A failing statement is logged and retried on a later cold start instead of
  * taking the application down.
  */
+/**
+ * Invoices the customer completes at checkout: created without a network and
+ * coin, which stay NULL until the customer picks them (see invoice-rail.ts).
+ * Existing rows keep their values; dropping NOT NULL changes nothing in them.
+ */
+const UNIVERSAL_CHECKOUT_DDL = `
+  ALTER TABLE invoices ALTER COLUMN network DROP NOT NULL;
+  ALTER TABLE invoices ALTER COLUMN currency DROP NOT NULL;
+  ALTER TABLE invoices ADD COLUMN IF NOT EXISTS customer_rail INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE invoices ADD COLUMN IF NOT EXISTS rail_network_filter TEXT;
+  ALTER TABLE invoices ADD COLUMN IF NOT EXISTS rail_currency_filter TEXT;
+  ALTER TABLE invoices ADD COLUMN IF NOT EXISTS amount_currency TEXT NOT NULL DEFAULT 'USD';
+  ALTER TABLE invoices ADD COLUMN IF NOT EXISTS requested_amount DOUBLE PRECISION;
+`;
+
 const MARKED_SCHEMA_MIGRATIONS: ReadonlyArray<{ key: string; sql: string }> = [
   { key: "schema_paid_tx_unique_v1", sql: PAID_TX_UNIQUE_INDEX_DDL },
   {
@@ -1130,6 +1161,7 @@ const MARKED_SCHEMA_MIGRATIONS: ReadonlyArray<{ key: string; sql: string }> = [
   },
   { key: "schema_fee_ledger_v1", sql: FEE_LEDGER_DDL },
   { key: "schema_telegram_hub_v1", sql: TELEGRAM_HUB_DDL },
+  { key: "schema_universal_checkout_v1", sql: UNIVERSAL_CHECKOUT_DDL },
 ];
 
 async function applyMarkedSchemaMigrations(): Promise<void> {

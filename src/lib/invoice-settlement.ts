@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import type { LockedInvoiceRow } from "./invoice-rail";
 import { execute, queryOne, type InvoiceRow } from "./db";
 import { getRuntimeConfig } from "./runtime-config";
 import { deferTask } from "./defer";
@@ -96,7 +97,7 @@ export type SettlementOutcome =
  * exactly once.
  */
 export async function settleInvoiceAsPaid(params: {
-  invoice: InvoiceRow;
+  invoice: LockedInvoiceRow;
   txHash: string;
   payerWallet?: string | null;
   confirmations: number;
@@ -161,7 +162,7 @@ export async function settleInvoiceAsPaid(params: {
              fee_amount = CASE WHEN $7::boolean THEN '0.00' ELSE fee_amount END,
              merchant_amount = CASE WHEN $7::boolean THEN $8 ELSE merchant_amount END,
              treasury_wallet = CASE WHEN $7::boolean THEN '' ELSE treasury_wallet END
-         WHERE id = $6 AND status != 'paid'
+         WHERE id = $6 AND status != 'paid' AND network = $11
          RETURNING id, merchant_id, base_amount, network, settlement_mode, kind
        ),
        ledger AS (
@@ -199,6 +200,7 @@ export async function settleInvoiceAsPaid(params: {
         fullMerchantAmount,
         `fl_${randomBytes(12).toString("hex")}`,
         owedFeePercent,
+        invoice.network,
       ]
     );
     rowCount = Number(res?.updated ?? 0);
@@ -260,10 +262,14 @@ export type InvoiceVerificationWindow =
   | "closed";
 
 export function getInvoiceVerificationWindow(
-  invoice: Pick<InvoiceRow, "status" | "expires_at" | "allow_open_amount">,
+  invoice: Pick<InvoiceRow, "status" | "expires_at" | "allow_open_amount"> & {
+    network?: InvoiceRow["network"];
+  },
   nowMs = Date.now()
 ): InvoiceVerificationWindow {
   if (Number(invoice.allow_open_amount) === 1) return "closed";
+  // No network chosen yet: there is no payment to look for.
+  if (invoice.network === null) return "closed";
   if (invoice.status === "pending" || invoice.status === "confirming") {
     return "open";
   }
@@ -284,7 +290,7 @@ export function getInvoiceVerificationWindow(
  * reached the required confirmation depth.
  */
 export async function markInvoiceConfirming(params: {
-  invoice: InvoiceRow;
+  invoice: LockedInvoiceRow;
   txHash: string;
   payerWallet?: string | null;
   confirmations: number;
@@ -312,7 +318,7 @@ export async function markInvoiceConfirming(params: {
          confirmations = $3,
          metadata_json = $4,
          tx_verified_at = COALESCE(tx_verified_at, $6)
-     WHERE id = $5 AND status != 'paid'
+     WHERE id = $5 AND status != 'paid' AND network = $7
      RETURNING tx_verified_at`,
     [
       txHash,
@@ -321,6 +327,7 @@ export async function markInvoiceConfirming(params: {
       params.metadataJson,
       invoice.id,
       verifiedAt,
+      invoice.network,
     ]
   );
 

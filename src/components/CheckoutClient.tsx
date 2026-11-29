@@ -45,6 +45,8 @@ export interface CheckoutInvoiceData {
   order_id: string;
   description: string | null;
   allow_open_amount: boolean;
+  /** True when the customer chose the network and coin (and may still change them). */
+  customer_rail?: boolean;
   merchant_name: string;
   status: "pending" | "confirming" | "paid" | "expired";
   base_amount: number;
@@ -170,6 +172,7 @@ export function CheckoutClient({
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [remainingSeconds, setRemainingSeconds] = useState<number>(1800);
   const [walletBusy, setWalletBusy] = useState<boolean>(false);
+  const [railChanging, setRailChanging] = useState<boolean>(false);
   const [walletStep, setWalletStep] = useState<string>("");
   const [errorMsg, setErrorMsg] = useState<string>("");
   const [manualTxInput, setManualTxInput] = useState<string>("");
@@ -298,6 +301,34 @@ export function CheckoutClient({
     const interval = setInterval(pollInvoice, intervalMs);
     return () => clearInterval(interval);
   }, [invoice.allow_open_amount, invoice.status, invoice.network, pollInvoice]);
+
+  // An invoice that left the choice to the customer goes back to the choice,
+  // but only until a payment is made.
+  const changeRail = async () => {
+    if (walletBusy || railChanging) return;
+    const confirmed = window.confirm(
+      "Change the network or coin? Only do this if you have not sent a payment yet: a payment already sent for the current choice would not be matched to this invoice."
+    );
+    if (!confirmed) return;
+    setRailChanging(true);
+    setErrorMsg("");
+    try {
+      const res = await fetch(`/api/v1/invoices/${invoice.invoice_id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reset_rail" }),
+      });
+      if (res.ok) {
+        window.location.reload();
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      setErrorMsg(data.error || "The network and coin can no longer be changed.");
+    } catch {
+      setErrorMsg("Network error. Check your connection and try again.");
+    }
+    setRailChanging(false);
+  };
 
   const copyToClipboard = async (value: string, label: string) => {
     try {
@@ -1264,6 +1295,25 @@ export function CheckoutClient({
                   routerAddress={invoice.router_address}
                   explorerUrl={invoice.explorer_url}
                 />
+
+                {invoice.customer_rail && !invoice.tx_hash && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                    <span className="text-xs text-slate-400">
+                      You chose {invoice.currency} on {invoice.network_name}.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={changeRail}
+                      disabled={walletBusy || railChanging}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-carbon-900 border border-slate-700 hover:border-slate-500 text-xs font-semibold text-slate-200 disabled:opacity-50"
+                    >
+                      {railChanging ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : null}
+                      Change network or coin
+                    </button>
+                  </div>
+                )}
 
                 {!isBitcoin && (
                   <div

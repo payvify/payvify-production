@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { DEFAULT_INVOICE_NETWORK, isTestnetEnabled } from "@/lib/testnet";
+import { isTestnetEnabled } from "@/lib/testnet";
 import { TelegramNotificationsCard } from "./TelegramNotificationsCard";
 import {
   Store,
@@ -140,10 +140,9 @@ export function DeveloperWorkspace({
 
   // API Sandbox Invoice Creator
   const [invAmount, setInvAmount] = useState<string>("49.95");
-  const [invCurrency, setInvCurrency] = useState<SupportedCurrency>("USDC");
-  const [invNetwork, setInvNetwork] = useState<NetworkKey>(
-    DEFAULT_INVOICE_NETWORK
-  );
+  // "any": the customer chooses on the payment page (universal checkout).
+  const [invCurrency, setInvCurrency] = useState<SupportedCurrency | "any">("any");
+  const [invNetwork, setInvNetwork] = useState<NetworkKey | "any">("any");
   const [invOrderId, setInvOrderId] = useState<string>(
     `ORD-${Math.floor(1000 + Math.random() * 9000)}`
   );
@@ -370,8 +369,8 @@ export function DeveloperWorkspace({
           amount: Number(invAmount),
           // EURC is billed in euros: the customer pays exactly this amount.
           amount_currency: invCurrency === "EURC" ? "EUR" : "USD",
-          currency: invCurrency,
-          network: invNetwork,
+          currency: invCurrency === "any" ? undefined : invCurrency,
+          network: invNetwork === "any" ? undefined : invNetwork,
           order_id: invOrderId,
           callback_url: invCallbackUrl,
           success_url: `${typeof window !== "undefined" ? window.location.origin : "https://payvify.io"}/dashboard`,
@@ -823,7 +822,9 @@ export function DeveloperWorkspace({
                     val: editWalletSepolia,
                     set: setEditWalletSepolia,
                   },
-                ].map((field) => (
+                ]
+                  .filter((field) => isTestnetEnabled() || !field.label.includes("Testnet"))
+                  .map((field) => (
                   <div key={field.label}>
                     <label className="block text-xs text-slate-400 mb-1">
                       {field.label}
@@ -1174,36 +1175,38 @@ export function DeveloperWorkspace({
                 <select
                   value={invCurrency}
                   onChange={(e) =>
-                    setInvCurrency(e.target.value as SupportedCurrency)
+                    setInvCurrency(e.target.value as SupportedCurrency | "any")
                   }
                   className="w-20 px-2 py-2 rounded-xl bg-carbon-950 border border-slate-800 text-xs text-white"
                 >
-                  {(
-                    ALL_SUPPORTED_NETWORKS[invNetwork]?.supportedCurrencies || [
-                      "USDC",
-                      "USDT",
-                    ]
+                  {(invNetwork === "any"
+                    ? (["any", "USDC", "USDT", "EURC"] as const)
+                    : ALL_SUPPORTED_NETWORKS[invNetwork]?.supportedCurrencies || [
+                        "USDC",
+                        "USDT",
+                      ]
                   ).map((sym) => (
                     <option key={sym} value={sym}>
-                      {sym}
+                      {sym === "any" ? "any coin" : sym}
                     </option>
                   ))}
                 </select>
                 <select
                   value={invNetwork}
                   onChange={(e) => {
-                    const nextNet = e.target.value as NetworkKey;
+                    const nextNet = e.target.value as NetworkKey | "any";
                     setInvNetwork(nextNet);
-                    const allowed =
-                      ALL_SUPPORTED_NETWORKS[nextNet]?.supportedCurrencies || [
-                        "USDC",
-                      ];
+                    const allowed: ReadonlyArray<SupportedCurrency | "any"> =
+                      nextNet === "any"
+                        ? ["any", "USDC", "USDT", "EURC"]
+                        : ALL_SUPPORTED_NETWORKS[nextNet]?.supportedCurrencies || ["USDC"];
                     if (!allowed.includes(invCurrency)) {
                       setInvCurrency(allowed[0]);
                     }
                   }}
                   className="flex-1 px-2 py-2 rounded-xl bg-carbon-950 border border-slate-800 text-xs text-white"
                 >
+                  <option value="any">customer chooses</option>
                   {isTestnetEnabled() && (
                     <option value="base_sepolia">base_sepolia</option>
                   )}
@@ -1280,14 +1283,18 @@ export function DeveloperWorkspace({
                         className="font-mono text-xs font-bold text-white"
                       >
                         {inv.allow_open_amount === 1
-                          ? `Open (${inv.currency})`
-                          : `${inv.pay_amount} ${inv.currency}`}
+                          ? `Open (${inv.currency ?? "USD"})`
+                          : inv.network
+                            ? `${inv.pay_amount} ${inv.currency}`
+                            : `${Number(inv.base_amount).toFixed(2)} USD`}
                       </td>
                       <td
                         data-label="Mode"
                         className="font-mono text-xs text-slate-400"
                       >
-                        {inv.network} / {inv.settlement_mode}
+                        {inv.network
+                          ? `${inv.network} / ${inv.settlement_mode}`
+                          : "customer chooses"}
                       </td>
                       <td data-label="Status">
                         <span
@@ -1312,7 +1319,7 @@ export function DeveloperWorkspace({
                           >
                             Checkout <ExternalLink className="w-3 h-3" />
                           </a>
-                          {inv.tx_hash && (
+                          {inv.tx_hash && inv.network && (
                             <a
                               href={getExplorerTxUrl(inv.network, inv.tx_hash)}
                               target="_blank"

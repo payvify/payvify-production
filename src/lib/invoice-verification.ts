@@ -1,4 +1,5 @@
 import { query, type InvoiceRow } from "./db";
+import { isRailLocked, type LockedInvoiceRow } from "./invoice-rail";
 import { getRuntimeConfig } from "./runtime-config";
 import { isEvmNetwork, verifyInvoiceOnChain } from "./chains";
 import {
@@ -34,7 +35,11 @@ import {
 export async function verifyAndSettleInvoice(
   invoiceInput: InvoiceRow
 ): Promise<InvoiceRow> {
-  let invoice = invoiceInput;
+  // The customer has not chosen a network yet: there is nothing to look for.
+  if (!isRailLocked(invoiceInput)) {
+    return invoiceInput;
+  }
+  let invoice: LockedInvoiceRow = invoiceInput;
   const window = getInvoiceVerificationWindow(invoice);
   if (window === "closed") {
     return invoice;
@@ -73,7 +78,9 @@ export async function verifyAndSettleInvoice(
     for (const signature of candidates) {
       if (!(await isTxAvailable(signature))) {
         if (signature === hintedSignature) {
-          invoice = await releaseRejectedTxHint(invoice);
+          const released = await releaseRejectedTxHint(invoice);
+          if (!isRailLocked(released)) return released;
+          invoice = released;
         }
         continue;
       }
@@ -97,7 +104,9 @@ export async function verifyAndSettleInvoice(
           (solRes.reason === "TX_FAILED_ONCHAIN" ||
             solRes.reason === "TX_BELONGS_TO_ANOTHER_INVOICE")
         ) {
-          invoice = await releaseRejectedTxHint(invoice);
+          const released = await releaseRejectedTxHint(invoice);
+          if (!isRailLocked(released)) return released;
+          invoice = released;
         }
         continue;
       }
@@ -148,7 +157,9 @@ export async function verifyAndSettleInvoice(
 
     if (!btcRes.matched || btcRes.amlBlocked || !btcRes.txHash) {
       if (invoice.tx_hash && btcRes.reason === "TX_ALREADY_USED") {
-        invoice = await releaseRejectedTxHint(invoice);
+        const released = await releaseRejectedTxHint(invoice);
+        if (!isRailLocked(released)) return released;
+        invoice = released;
       }
       return invoice;
     }
@@ -204,7 +215,9 @@ export async function verifyAndSettleInvoice(
     if (!verification.matched || !verification.txHash) {
       // The submitted transaction was mined and reverted: it will never pay.
       if (verification.submittedTxFailed && invoice.tx_hash) {
-        invoice = await releaseRejectedTxHint(invoice);
+        const released = await releaseRejectedTxHint(invoice);
+        if (!isRailLocked(released)) return released;
+        invoice = released;
       }
       return invoice;
     }
@@ -280,6 +293,7 @@ export async function sweepInvoicesAwaitingPayment(options?: {
   const rows = await query<InvoiceRow>(
     `SELECT * FROM invoices
      WHERE allow_open_amount = 0
+       AND network IS NOT NULL
        AND (
          status IN ('pending', 'confirming')
          OR (

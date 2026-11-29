@@ -12,9 +12,13 @@ import {
 import { isValidBitcoinTxid, isValidSolanaSignature } from "@/lib/chains";
 import { isValidAddressForScope } from "@/lib/address-validation";
 import {
+  CheckoutPausedError,
+  lockInvoiceRail,
   lockOpenInvoiceAmount,
-  serializeInvoicePublic,
+  resetInvoiceRail,
+  serializeInvoiceForApi,
 } from "@/lib/invoices";
+import { isRailLocked } from "@/lib/invoice-rail";
 import {
   getInvoiceVerificationWindow,
   isTxHashSettledOnAnotherInvoice,
@@ -78,7 +82,7 @@ export async function GET(
   invoice = await verifyAndSettleInvoice(invoice);
 
   return NextResponse.json(
-    await serializeInvoicePublic(
+    await serializeInvoiceForApi(
       invoice,
       await loadMerchantName(invoice.merchant_id)
     )
@@ -102,6 +106,13 @@ const PostInvoiceActionSchema = z.discriminatedUnion("action", [
     action: z.literal("set_open_amount"),
     amount: z.number().min(0.5).max(1000000),
   }),
+  // The customer's choice of network and coin, on an invoice that leaves it to them.
+  z.object({
+    action: z.literal("select_rail"),
+    network: z.string().min(2).max(20),
+    currency: z.string().min(2).max(10),
+  }),
+  z.object({ action: z.literal("reset_rail") }),
 ]);
 
 export async function POST(
@@ -140,7 +151,38 @@ export async function POST(
     );
   }
 
-  if (parsed.data.action === "set_open_amount") {
+  if (parsed.data.action === "select_rail" || parsed.data.action === "reset_rail") {
+    // A choice can be changed, but not without end: every change prices the invoice again.
+    const changes = await checkRateLimit(`rail_change:${invoice.id}`, 12, 60 * 60_000);
+    if (!changes.allowed) {
+      return NextResponse.json(
+        { error: "Too many changes for this invoice. Try again later." },
+        { status: 429 }
+      );
+    }
+    try {
+      invoice =
+        parsed.data.action === "select_rail"
+          ? await lockInvoiceRail(invoice.id, parsed.data.network, parsed.data.currency)
+          : await resetInvoiceRail(invoice.id);
+    } catch (err) {
+      if (err instanceof CheckoutPausedError) {
+        return NextResponse.json(
+          { error: err.message, code: err.code },
+          { status: 503 }
+        );
+      }
+      return NextResponse.json(
+        {
+          error:
+            err instanceof Error
+              ? err.message
+              : "Could not change the payment method.",
+        },
+        { status: 400 }
+      );
+    }
+  } else if (parsed.data.action === "set_open_amount") {
     try {
       invoice = await lockOpenInvoiceAmount(invoice.id, parsed.data.amount);
     } catch (err) {
@@ -158,6 +200,15 @@ export async function POST(
     if (Number(invoice.allow_open_amount) === 1) {
       return NextResponse.json(
         { error: "Lock the invoice amount before submitting a transaction." },
+        { status: 400 }
+      );
+    }
+    if (!isRailLocked(invoice)) {
+      return NextResponse.json(
+        {
+          error: "Choose a network and coin before submitting a transaction.",
+          code: "RAIL_NOT_SELECTED",
+        },
         { status: 400 }
       );
     }
@@ -226,7 +277,7 @@ export async function POST(
       invoice = await verifyAndSettleInvoice(invoice);
     }
   } else if (parsed.data.action === "simulate_testnet_payment") {
-    if (invoice.network !== "base_sepolia" || !isTestnetEnabled()) {
+    if (invoice.network !== "base_sepolia" || !isTestnetEnabled() || !isRailLocked(invoice)) {
       return NextResponse.json(
         {
           error:
@@ -263,7 +314,7 @@ export async function POST(
   }
 
   return NextResponse.json(
-    await serializeInvoicePublic(
+    await serializeInvoiceForApi(
       invoice,
       await loadMerchantName(invoice.merchant_id)
     )

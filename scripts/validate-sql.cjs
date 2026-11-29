@@ -45,22 +45,30 @@ function extract(source) {
 
 /**
  * The schema changes that db.ts applies at start-up (MARKED_SCHEMA_MIGRATIONS),
- * read from the source so the check sees the schema the code will run with,
- * not only the one deployed now.
+ * with their marker keys, read from the source so the check sees the schema
+ * the code will run with, not only the one deployed now.
  */
-function pendingMigrationSql() {
+function markedMigrations() {
   const db = fs.readFileSync("src/lib/db.ts", "utf8");
   const start = db.indexOf("const MARKED_SCHEMA_MIGRATIONS");
   const end = db.indexOf("];", start);
   if (start < 0 || end < 0) return [];
   const block = db.slice(start, end);
   const out = [];
-  for (const m of block.matchAll(/sql:\s*("([^"]*)"|([A-Z_][A-Z0-9_]*))/g)) {
-    if (m[2] !== undefined) { out.push(m[2]); continue; }
-    const def = new RegExp("const " + m[3] + " = " + String.fromCharCode(96) + "([\\s\\S]*?)" + String.fromCharCode(96) + ";").exec(db);
-    if (def) out.push(def[1]);
+  for (const m of block.matchAll(/key:\s*"([^"]+)",\s*sql:\s*("([^"]*)"|([A-Z_][A-Z0-9_]*))/g)) {
+    if (m[3] !== undefined) { out.push({ key: m[1], sql: m[3] }); continue; }
+    const def = new RegExp("const " + m[4] + " = " + String.fromCharCode(96) + "([\\s\\S]*?)" + String.fromCharCode(96) + ";").exec(db);
+    if (def) out.push({ key: m[1], sql: def[1] });
   }
   return out;
+}
+
+/** Tables a schema change alters or indexes. */
+function tablesTouchedBy(sql) {
+  const tables = new Set();
+  for (const m of sql.matchAll(/ALTER TABLE\s+(?:IF EXISTS\s+)?([a-z_][a-z0-9_]*)/gi)) tables.add(m[1].toLowerCase());
+  for (const m of sql.matchAll(/CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF NOT EXISTS\s+)?[a-z0-9_]+\s+ON\s+([a-z_][a-z0-9_]*)/gi)) tables.add(m[1].toLowerCase());
+  return tables;
 }
 
 async function main() {
@@ -80,15 +88,36 @@ async function main() {
     // A prepared statement outlives a rollback and, behind a connection pooler,
     // the session too. Names are unique per run and each one is dropped at once.
     const run = "v" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
-    // Everything happens in one transaction that is rolled back: the pending
-    // migrations are applied only for the duration of the check.
+    // Only changes not yet applied to this database are needed for the check.
+    const migrations = markedMigrations();
+    const done = new Set(
+      (await c.query("SELECT key FROM system_settings WHERE key = ANY($1)", [migrations.map((m) => m.key)])).rows.map((r) => r.key)
+    );
+    const pending = migrations.filter((m) => !done.has(m.key));
+
+    // Everything happens in one transaction that is rolled back. The pending
+    // changes are applied to temporary copies of the tables they touch: a
+    // temporary table is private to this session and shadows the real one, so
+    // the check never holds a lock on a table production is using.
     await c.query("BEGIN");
-    let applied = 0;
-    for (const ddl of pendingMigrationSql()) {
-      await c.query(ddl);
-      applied++;
+    await c.query("SET LOCAL lock_timeout = '3s'");
+    const shadowed = [];
+    for (const m of pending) {
+      for (const table of tablesTouchedBy(m.sql)) {
+        if (shadowed.includes(table)) continue;
+        const exists = await c.query("SELECT to_regclass($1) IS NOT NULL AS e", ["public." + table]);
+        if (!exists.rows[0].e) continue;
+        await c.query("CREATE TEMP TABLE " + table + " (LIKE public." + table + " INCLUDING ALL)");
+        shadowed.push(table);
+      }
     }
-    console.log("schema changes applied for the check (rolled back afterwards): " + applied);
+    for (const m of pending) {
+      await c.query(m.sql);
+    }
+    console.log(
+      "pending schema changes applied to temporary copies (rolled back afterwards): " +
+        (pending.length ? pending.map((m) => m.key).join(", ") + " on " + (shadowed.join(", ") || "new tables") : "none")
+    );
     let n = 0;
     for (const file of files) {
       const source = fs.readFileSync(file, "utf8");

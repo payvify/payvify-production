@@ -4,6 +4,7 @@ import { checkRateLimit, queryOne, type InvoiceRow } from "@/lib/db";
 import { extractClientIp } from "@/lib/security";
 import { isValidSolanaAddress } from "@/lib/address-validation";
 import { serializeInvoicePublic } from "@/lib/invoices";
+import { isRailLocked, type LockedInvoiceRow } from "@/lib/invoice-rail";
 import { getLatestSolanaBlockhash } from "@/lib/solana-verifier";
 import {
   buildSolanaPaymentTransaction,
@@ -43,7 +44,7 @@ function appBaseUrl(): string {
 }
 
 async function loadPayableInvoice(invoiceId: string): Promise<
-  | { ok: true; invoice: InvoiceRow; merchantName: string }
+  | { ok: true; invoice: LockedInvoiceRow; merchantName: string }
   | { ok: false; status: number; message: string }
 > {
   if (!/^inv_[a-zA-Z0-9]{8,64}$/.test(invoiceId)) {
@@ -53,7 +54,7 @@ async function loadPayableInvoice(invoiceId: string): Promise<
     "SELECT * FROM invoices WHERE id = $1",
     [invoiceId]
   );
-  if (!invoice || invoice.network !== "solana") {
+  if (!invoice || invoice.network !== "solana" || !isRailLocked(invoice)) {
     return { ok: false, status: 404, message: "Invoice not found." };
   }
   if (Number(invoice.allow_open_amount) === 1) {

@@ -510,16 +510,20 @@ export function AdminOverviewClient({
                       data-label="Amount"
                       className="font-mono text-xs font-bold text-white"
                     >
-                      {inv.pay_amount} {inv.currency}
+                      {inv.network
+                        ? `${inv.pay_amount} ${inv.currency}`
+                        : `${Number(inv.base_amount).toFixed(2)} USD`}
                     </td>
                     <td
                       data-label="Fee"
                       className="font-mono text-xs text-emerald-400"
                     >
-                      {inv.fee_amount} {inv.currency}
+                      {inv.network ? `${inv.fee_amount} ${inv.currency}` : "-"}
                     </td>
                     <td data-label="Network" className="font-mono text-xs">
-                      {inv.network} ({inv.settlement_mode})
+                      {inv.network
+                        ? `${inv.network} (${inv.settlement_mode})`
+                        : "customer chooses"}
                     </td>
                     <td data-label="Status">
                       <span

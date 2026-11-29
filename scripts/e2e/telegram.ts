@@ -49,8 +49,9 @@ async function main() {
   (globalThis as any).__payvifyPgPool = { query: q, connect: async () => ({ query: q, release: () => undefined }), on: () => undefined };
 
   try {
-    // The migration as it will run in production, applied inside this transaction.
-    await client.query(between(readFileSync("src/lib/db.ts", "utf8"), "const TELEGRAM_HUB_DDL = `", "`;"));
+    // The hub's tables are part of the live schema. The application's start-up
+    // schema work is skipped so the test takes no lock on a table in use.
+    (globalThis as any).__payvifyDbReady = true;
 
     const db = await import("../../src/lib/db");
     const hub = await import("../../src/lib/telegram-hub");

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { isRailLocked } from "./invoice-rail";
 import {
   execute,
   getSystemSetting,
@@ -441,7 +442,7 @@ export async function recordAffiliateCommissionForInvoice(
       [invoiceId]
     );
 
-    if (!invoice || invoice.status !== "paid") {
+    if (!invoice || invoice.status !== "paid" || !isRailLocked(invoice)) {
       return { recorded: false, reason: "INVOICE_NOT_PAID" };
     }
 

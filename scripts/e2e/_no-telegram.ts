@@ -3,6 +3,13 @@
 // alert, notification or email. Intercepted emails are kept, without the API
 // key, in globalThis.__payvifyInterceptedEmails for the scripts that check them;
 // a script can set globalThis.__payvifyResendResponder to answer differently.
+//
+// The database these scripts use is the live one, already set up. The
+// application's start-up schema work (CREATE / ALTER TABLE) is skipped: run
+// inside a test's transaction it would hold locks on tables production is
+// using until the test ends.
+(globalThis as { __payvifyDbReady?: boolean }).__payvifyDbReady = true;
+
 type InterceptedEmail = {
   url: string;
   headers: Record<string, string>;
