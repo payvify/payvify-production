@@ -23,6 +23,7 @@ import {
 } from "@/lib/bitcoin-verifier";
 import { serializeInvoicePublic } from "@/lib/invoices";
 import {
+  getInvoiceVerificationWindow,
   isTxHashSettledOnAnotherInvoice,
   markInvoiceConfirming,
   settleInvoiceAsPaid,
@@ -221,10 +222,14 @@ export async function POST(request: Request) {
     );
   }
 
-  if (invoice.status === "expired") {
+  // A payer who paid late can still be credited for a while after the window
+  // closes, but only against the exact transaction they submit here.
+  const verificationWindow = getInvoiceVerificationWindow(invoice);
+  if (invoice.status === "expired" && verificationWindow !== "late") {
     return NextResponse.json(
       {
-        error: "Cannot verify payment on an expired invoice.",
+        error:
+          "This invoice expired too long ago to accept a payment. Ask the merchant for a new invoice.",
         code: "INVOICE_EXPIRED",
       },
       { status: 400 }
@@ -405,6 +410,7 @@ export async function POST(request: Request) {
       submittedTxHash: cleanTxHash,
       createdBlock: invoice.created_block,
       isTxHashAvailable: isTxAvailable,
+      scanLogs: verificationWindow !== "late",
     });
 
     if (!verification.matched) {

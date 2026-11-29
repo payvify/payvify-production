@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { execute, expireOverdueInvoices, query } from "@/lib/db";
 import { timingSafeEqualStrings } from "@/lib/security";
 import { dispatchInvoiceWebhook } from "@/lib/webhooks";
+import { sweepInvoicesAwaitingPayment } from "@/lib/invoice-verification";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -10,11 +11,16 @@ const MAX_WEBHOOK_ATTEMPTS = 5;
 const MAX_RETRIES_PER_CRON_RUN = 25;
 
 /**
- * Exponential webhook backoff schedule in minutes based on completed attempts:
- * Attempt 1 failed -> wait 2 min before Attempt 2
- * Attempt 2 failed -> wait 10 min before Attempt 3
- * Attempt 3 failed -> wait 30 min before Attempt 4
- * Attempt 4 failed -> wait 120 min before Attempt 5
+ * The function is killed at `maxDuration`. Each phase stops taking new work at
+ * its own deadline so the later phases (and the response) always run.
+ */
+const SWEEP_BUDGET_MS = 25_000;
+const WEBHOOK_BUDGET_MS = 45_000;
+
+/**
+ * Minimum wait before retrying a failed webhook, by completed attempts:
+ * 2 min, 10 min, 30 min, then 2 h. A retry happens on the first run after the
+ * wait has passed, so the effective cadence is the schedule of this route.
  */
 function requiredBackoffMsForAttempts(completedAttempts: number): number {
   if (completedAttempts <= 1) return 2 * 60_000;
@@ -26,22 +32,16 @@ function requiredBackoffMsForAttempts(completedAttempts: number): number {
 function isAuthorizedCronRequest(request: Request): boolean {
   const configuredSecret = (process.env.CRON_SECRET || "").trim();
   const authHeader = (request.headers.get("authorization") || "").trim();
-  const vercelCronHeader = (request.headers.get("x-vercel-cron") || "").trim();
 
+  // Vercel Cron sends `Authorization: Bearer <CRON_SECRET>` when the variable is
+  // set. That shared secret is the only accepted proof: the `x-vercel-cron`
+  // header can be sent by anyone and is not trusted.
   if (configuredSecret) {
     return timingSafeEqualStrings(authHeader, `Bearer ${configuredSecret}`);
   }
 
-  if (vercelCronHeader === "1" || vercelCronHeader.toLowerCase() === "true") {
-    return true;
-  }
-
-  // Fail closed in production when neither CRON_SECRET nor x-vercel-cron is present
-  if (process.env.NODE_ENV === "production") {
-    return false;
-  }
-
-  return true;
+  // No secret configured: closed in production, open for local development.
+  return process.env.NODE_ENV !== "production";
 }
 
 export async function GET(request: Request) {
@@ -55,16 +55,17 @@ export async function GET(request: Request) {
   const startedAt = Date.now();
   const nowIso = new Date(startedAt).toISOString();
 
-  // 1. Expire overdue pending invoices
-  const expireRes = await execute(
-    `UPDATE invoices
-     SET status = 'expired'
-     WHERE status = 'pending' AND expires_at <= $1`,
-    [nowIso]
-  );
-  await expireOverdueInvoices();
+  // 1. Close invoices whose payment window has passed
+  const expiredInvoices = await expireOverdueInvoices();
 
-  // 2. Retry failed merchant webhooks (success = 0, attempt_number < 5) with exponential backoff
+  // 2. Look for payments nobody was watching for: the payer closed the tab,
+  //    paid by QR from another device, or paid just after the window closed.
+  const sweep = await sweepInvoicesAwaitingPayment({
+    maxInvoices: 40,
+    deadlineMs: startedAt + SWEEP_BUDGET_MS,
+  });
+
+  // 3. Retry failed merchant webhooks (never succeeded, fewer than 5 attempts)
   const failedCandidates = await query<{
     invoice_id: string;
     total_attempts: number;
@@ -103,9 +104,14 @@ export async function GET(request: Request) {
   let succeeded = 0;
   let failed = 0;
   let skippedBackoff = 0;
+  let deferredForTime = 0;
 
   for (const candidate of failedCandidates) {
     if (attempted >= MAX_RETRIES_PER_CRON_RUN) break;
+    if (Date.now() > startedAt + WEBHOOK_BUDGET_MS) {
+      deferredForTime++;
+      continue;
+    }
 
     const lastMs = Date.parse(candidate.latest_created_at);
     const backoffMs = requiredBackoffMsForAttempts(
@@ -125,7 +131,7 @@ export async function GET(request: Request) {
     }
   }
 
-  // 3. Purge expired rate_limits and expired/consumed otp_challenges
+  // 4. Purge expired rate_limits and expired/consumed otp_challenges
   const rateLimitPurge = await execute(
     "DELETE FROM rate_limits WHERE reset_at < $1",
     [startedAt]
@@ -140,12 +146,14 @@ export async function GET(request: Request) {
       ok: true,
       timestamp: nowIso,
       durationMs: Date.now() - startedAt,
-      expiredInvoices: expireRes.rowCount,
+      expiredInvoices,
+      paymentSweep: sweep,
       webhookRetries: {
         attempted,
         succeeded,
         failed,
         skippedBackoff,
+        deferredForTime,
       },
       purgedRateLimits: rateLimitPurge.rowCount,
       purgedOtpChallenges: otpPurge.rowCount,

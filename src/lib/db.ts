@@ -156,6 +156,11 @@ export interface InvoiceRow {
   expires_at: string;
   created_at: string;
   created_block: string | null;
+  /**
+   * Set when the verifier matched `tx_hash` on-chain. NULL while `tx_hash` is
+   * only a hash the payer submitted and nothing has been verified yet.
+   */
+  tx_verified_at?: string | null;
 }
 
 export interface AdSlotRow {
@@ -643,7 +648,8 @@ const POSTGRES_SCHEMA_DDL = `
     paid_at TEXT,
     expires_at TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    created_block TEXT
+    created_block TEXT,
+    tx_verified_at TEXT
   );
 
   CREATE TABLE IF NOT EXISTS webhook_logs (
@@ -924,6 +930,7 @@ const POSTGRES_SAFE_COLUMN_MIGRATIONS = `
   ALTER TABLE invoices ADD COLUMN IF NOT EXISTS allow_open_amount INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE invoices ADD COLUMN IF NOT EXISTS description TEXT;
   ALTER TABLE invoices ADD COLUMN IF NOT EXISTS payment_family TEXT NOT NULL DEFAULT 'evm';
+  ALTER TABLE invoices ADD COLUMN IF NOT EXISTS tx_verified_at TEXT;
 
   ALTER TABLE ad_slots ADD COLUMN IF NOT EXISTS requires_consent INTEGER NOT NULL DEFAULT 0;
 
@@ -991,29 +998,39 @@ const PAID_TX_UNIQUE_INDEX_DDL = `
     WHERE status = 'paid' AND tx_hash IS NOT NULL
 `;
 
-const PAID_TX_UNIQUE_MARKER_KEY = "schema_paid_tx_unique_v1";
-
 /**
- * Creates the settled-transaction unique index and records a marker so the
- * bootstrap fast path can tell it has been applied. Index creation fails if
- * existing rows already violate it; that must not take the application down, so
- * the failure is logged and retried on a later cold start. Settlement still
- * performs its own duplicate check in the meantime.
+ * Schema changes for databases that already exist. The bootstrap fast path skips
+ * all DDL once the content is seeded, so each change here carries a marker key in
+ * `system_settings`; a missing marker sends the next cold start down the full
+ * path, which applies the statement and records the marker.
+ *
+ * A failing statement is logged and retried on a later cold start instead of
+ * taking the application down.
  */
-async function ensurePaidTxUniqueIndex(): Promise<void> {
-  try {
-    await rawExecute(PAID_TX_UNIQUE_INDEX_DDL);
-    await rawExecute(
-      `INSERT INTO system_settings (key, value, updated_at)
-       VALUES ($1, 'applied', $2)
-       ON CONFLICT (key) DO NOTHING`,
-      [PAID_TX_UNIQUE_MARKER_KEY, new Date().toISOString()]
-    );
-  } catch (err) {
-    console.error(
-      "[Payvify DB] Could not create idx_invoices_paid_tx_unique:",
-      err instanceof Error ? err.message : err
-    );
+const MARKED_SCHEMA_MIGRATIONS: ReadonlyArray<{ key: string; sql: string }> = [
+  { key: "schema_paid_tx_unique_v1", sql: PAID_TX_UNIQUE_INDEX_DDL },
+  {
+    key: "schema_invoice_tx_verified_v1",
+    sql: "ALTER TABLE invoices ADD COLUMN IF NOT EXISTS tx_verified_at TEXT",
+  },
+];
+
+async function applyMarkedSchemaMigrations(): Promise<void> {
+  for (const migration of MARKED_SCHEMA_MIGRATIONS) {
+    try {
+      await rawExecute(migration.sql);
+      await rawExecute(
+        `INSERT INTO system_settings (key, value, updated_at)
+         VALUES ($1, 'applied', $2)
+         ON CONFLICT (key) DO NOTHING`,
+        [migration.key, new Date().toISOString()]
+      );
+    } catch (err) {
+      console.error(
+        `[Payvify DB] Schema migration ${migration.key} failed:`,
+        err instanceof Error ? err.message : err
+      );
+    }
   }
 }
 
@@ -1032,7 +1049,8 @@ async function runBootstrap(forceFullSeed: boolean): Promise<void> {
           (SELECT COUNT(*)::int FROM blog_posts) AS b,
           (SELECT COUNT(*)::int FROM system_settings WHERE key = 'affiliate_enabled') AS s,
           (SELECT COUNT(*)::int FROM system_settings WHERE key = 'sprint9_schema_v1') AS s9,
-          (SELECT COUNT(*)::int FROM system_settings WHERE key = '${PAID_TX_UNIQUE_MARKER_KEY}') AS txu`
+          (SELECT COUNT(*)::int FROM system_settings WHERE key = ANY($1::text[])) AS txu`,
+        [MARKED_SCHEMA_MIGRATIONS.map((m) => m.key)]
       );
       if (
         probe &&
@@ -1040,7 +1058,7 @@ async function runBootstrap(forceFullSeed: boolean): Promise<void> {
         Number(probe.b) >= 40 &&
         Number(probe.s) >= 1 &&
         Number(probe.s9) >= 1 &&
-        Number(probe.txu) >= 1
+        Number(probe.txu) >= MARKED_SCHEMA_MIGRATIONS.length
       ) {
         globalThis.__payvifyDbReady = true;
         return;
@@ -1053,7 +1071,7 @@ async function runBootstrap(forceFullSeed: boolean): Promise<void> {
   const pool = getPool();
   await pool.query(POSTGRES_SCHEMA_DDL);
   await pool.query(POSTGRES_SAFE_COLUMN_MIGRATIONS);
-  await ensurePaidTxUniqueIndex();
+  await applyMarkedSchemaMigrations();
   await backfillMissingReferralCodes();
   await seedDatabaseIfNeeded({ force: forceFullSeed });
   globalThis.__payvifyDbReady = true;
@@ -1481,12 +1499,25 @@ export async function allocateDirectP2pMicroAmount(params: {
   };
 }
 
-export async function expireOverdueInvoices(): Promise<void> {
+/**
+ * Closes invoices whose payment window has passed.
+ *
+ * `confirming` covers two situations. With `tx_verified_at` set, a payment was
+ * matched on-chain and is only waiting for confirmations, so it must not expire.
+ * Without it, the payer merely submitted a hash that was never matched; that
+ * invoice expires like a pending one instead of staying `confirming` forever.
+ */
+export async function expireOverdueInvoices(): Promise<number> {
   const nowIso = new Date().toISOString();
-  await execute(
+  const res = await execute(
     `UPDATE invoices
      SET status = 'expired'
-     WHERE status = 'pending' AND expires_at <= $1`,
+     WHERE expires_at <= $1
+       AND (
+         status = 'pending'
+         OR (status = 'confirming' AND tx_verified_at IS NULL)
+       )`,
     [nowIso]
   );
+  return res.rowCount;
 }

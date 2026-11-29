@@ -137,6 +137,7 @@ export async function settleInvoiceAsPaid(params: {
            confirmations = $3,
            metadata_json = $4,
            paid_at = $5,
+           tx_verified_at = $5,
            settlement_mode = CASE WHEN $7::boolean THEN 'direct_p2p' ELSE settlement_mode END,
            fee_percent = CASE WHEN $7::boolean THEN 0 ELSE fee_percent END,
            fee_amount = CASE WHEN $7::boolean THEN '0.00' ELSE fee_amount END,
@@ -181,13 +182,55 @@ export async function releaseRejectedTxHint(
   invoice: InvoiceRow
 ): Promise<InvoiceRow> {
   if (!invoice.tx_hash) return invoice;
+  // An invoice already past its window stays expired; only the hint is dropped.
   await execute(
     `UPDATE invoices
-     SET tx_hash = NULL, status = 'pending'
-     WHERE id = $1 AND status = 'confirming' AND tx_hash = $2`,
+     SET tx_hash = NULL,
+         tx_verified_at = NULL,
+         status = CASE WHEN status = 'confirming' THEN 'pending' ELSE status END
+     WHERE id = $1 AND status IN ('confirming', 'pending', 'expired') AND tx_hash = $2`,
     [invoice.id, invoice.tx_hash]
   );
   return reloadInvoice(invoice);
+}
+
+/**
+ * How long after its payment window closes an invoice can still be settled by a
+ * payment that demonstrably belongs to it. Longer than a day so that even a
+ * once-daily maintenance run checks every expired invoice at least once.
+ */
+export const LATE_PAYMENT_GRACE_MS = 26 * 60 * 60 * 1000;
+
+export type InvoiceVerificationWindow =
+  /** Payment window open: every detection method applies. */
+  | "open"
+  /**
+   * Window closed recently. Only evidence tied to this invoice is accepted: a
+   * transaction hash submitted for it, or its Solana reference key. Amount-based
+   * scans are off, because another invoice may now be using the same amount.
+   */
+  | "late"
+  /** Paid, or expired beyond the grace period. */
+  | "closed";
+
+export function getInvoiceVerificationWindow(
+  invoice: Pick<InvoiceRow, "status" | "expires_at" | "allow_open_amount">,
+  nowMs = Date.now()
+): InvoiceVerificationWindow {
+  if (Number(invoice.allow_open_amount) === 1) return "closed";
+  if (invoice.status === "pending" || invoice.status === "confirming") {
+    return "open";
+  }
+  if (invoice.status === "expired") {
+    const expiredAt = Date.parse(invoice.expires_at);
+    if (
+      Number.isFinite(expiredAt) &&
+      nowMs - expiredAt <= LATE_PAYMENT_GRACE_MS
+    ) {
+      return "late";
+    }
+  }
+  return "closed";
 }
 
 /**
@@ -220,7 +263,8 @@ export async function markInvoiceConfirming(params: {
          tx_hash = $1,
          payer_wallet = COALESCE($2, payer_wallet),
          confirmations = $3,
-         metadata_json = $4
+         metadata_json = $4,
+         tx_verified_at = COALESCE(tx_verified_at, $6)
      WHERE id = $5 AND status != 'paid'`,
     [
       txHash,
@@ -228,6 +272,7 @@ export async function markInvoiceConfirming(params: {
       params.confirmations,
       params.metadataJson,
       invoice.id,
+      new Date().toISOString(),
     ]
   );
 

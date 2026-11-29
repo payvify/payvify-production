@@ -34,6 +34,11 @@ export interface OnChainVerificationResult {
   txHash?: string;
   payerWallet?: string;
   confirmations?: number;
+  /**
+   * True when the submitted transaction was mined but reverted. It can never
+   * become a payment, so the caller can drop it and let the payer try again.
+   */
+  submittedTxFailed?: boolean;
 }
 
 /** A transaction whose logs satisfy the invoice, before the one-invoice-per-transaction check. */
@@ -64,6 +69,12 @@ export async function verifyInvoiceOnChain(params: {
   submittedTxHash?: string | null;
   createdBlock?: string | null;
   isTxHashAvailable?: (txHash: string) => Promise<boolean>;
+  /**
+   * Set to false to check the submitted transaction only and skip the
+   * amount-based log scan. Used for invoices past their payment window, where
+   * another invoice may already be using the same amount.
+   */
+  scanLogs?: boolean;
 }): Promise<OnChainVerificationResult> {
   if (!isEvmNetwork(params.network)) {
     return { matched: false, status: "pending" };
@@ -84,6 +95,9 @@ export async function verifyInvoiceOnChain(params: {
     Boolean(params.routerAddress) &&
     isAddress(params.routerAddress as string);
 
+  const scanLogs = params.scanLogs !== false;
+  let submittedTxFailed = false;
+
   const collectCandidates = async (
     submittedTxHash: string | null
   ): Promise<EvmPaymentCandidate[]> =>
@@ -97,6 +111,10 @@ export async function verifyInvoiceOnChain(params: {
           const receipt = await client.getTransactionReceipt({
             hash: submittedTxHash as `0x${string}`,
           });
+
+          if (receipt && receipt.status === "reverted") {
+            submittedTxFailed = true;
+          }
 
           if (
             receipt &&
@@ -163,6 +181,10 @@ export async function verifyInvoiceOnChain(params: {
             throw receiptErr;
           }
         }
+      }
+
+      if (!scanLogs) {
+        return [];
       }
 
       // Path B: Recent block range event log scan (covers QR code mobile wallet transfers)
@@ -260,13 +282,13 @@ export async function verifyInvoiceOnChain(params: {
 
     // The submitted hash matched but already settled another invoice: look for a
     // different transfer instead of giving up on the first one found.
-    if (!chosen && submitted && candidates.length > 0) {
+    if (!chosen && submitted && candidates.length > 0 && scanLogs) {
       candidates = await collectCandidates(null);
       chosen = await firstAvailable(candidates);
     }
 
     if (!chosen) {
-      return { matched: false, status: "pending" };
+      return { matched: false, status: "pending", submittedTxFailed };
     }
 
     return {

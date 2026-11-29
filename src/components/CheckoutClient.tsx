@@ -1203,6 +1203,44 @@ export function CheckoutClient({
                   This payment window has closed. Generate a fresh invoice to
                   continue.
                 </p>
+
+                {/* A payer who paid just before or after expiry is not stranded */}
+                <form
+                  onSubmit={handleAttachManualTx}
+                  className="pt-4 mt-2 border-t border-rose-500/20 space-y-2 text-left"
+                >
+                  <label
+                    htmlFor="late-tx-hash"
+                    className="block text-xs font-semibold text-slate-200"
+                  >
+                    Already paid this invoice? Paste your transaction{" "}
+                    {isSolana ? "signature" : isBitcoin ? "TXID" : "hash"} and
+                    we will check it on-chain.
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      id="late-tx-hash"
+                      type="text"
+                      value={manualTxInput}
+                      onChange={(e) => setManualTxInput(e.target.value)}
+                      placeholder={
+                        isBitcoin
+                          ? "64-character Bitcoin TXID"
+                          : isSolana
+                            ? "Base58 Solana transaction signature"
+                            : "0x... transaction hash"
+                      }
+                      spellCheck={false}
+                      className="flex-1 px-3 py-2 rounded-lg bg-carbon-900 border border-slate-800 text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                    />
+                    <button
+                      type="submit"
+                      className="px-4 py-2 rounded-lg bg-carbon-800 hover:bg-carbon-700 border border-slate-700 text-xs font-semibold text-white whitespace-nowrap"
+                    >
+                      Check payment
+                    </button>
+                  </div>
+                </form>
               </div>
             )}
 
