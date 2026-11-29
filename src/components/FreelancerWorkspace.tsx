@@ -7,19 +7,24 @@ import { toCsvCell } from "@/lib/csv";
 import { isTestnetEnabled } from "@/lib/testnet";
 
 /** The coins offered when the customer chooses the network, and how they are labelled. */
-const ANY_NETWORK_COINS = ["any", "USDC", "USDT", "EURC"] as const;
+const ANY_NETWORK_COINS = ["any", "USDC", "USDT", "EURC", "ETH"] as const;
 const COIN_LABELS: Record<string, string> = {
   USDC: "USDC (USD Coin)",
   USDT: "USDT (Tether USD)",
   EURC: "EURC (Euro Coin)",
   SOL: "SOL (Native Solana)",
   BTC: "BTC (Native Bitcoin)",
+  ETH: "ETH (Native Ether)",
+  POL: "POL (Native Polygon)",
+  BNB: "BNB (Native BNB Chain)",
 };
 function coinOptionLabel(sym: string, anyNetwork: boolean): string {
   if (sym === "any") return "Any coin (customer chooses)";
   const label = COIN_LABELS[sym] || sym;
   if (!anyNetwork) return label;
-  return sym === "EURC" ? `${label}, on Base or Solana` : `${label}, any network`;
+  if (sym === "EURC") return `${label}, on Base or Solana`;
+  if (sym === "ETH") return `${label}, on Base or Arbitrum`;
+  return `${label}, any network`;
 }
 import {
   Zap,
@@ -104,6 +109,16 @@ export function FreelancerWorkspace({
 
   // Quick Wallet / 2FA Drawer State
   const [showWalletEditor, setShowWalletEditor] = useState(false);
+  useEffect(() => {
+    const open = () => {
+      setShowWalletEditor(true);
+      window.setTimeout(() => {
+        document.getElementById("payout-wallet-editor")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 50);
+    };
+    window.addEventListener("payvify:edit-payout-wallets", open);
+    return () => window.removeEventListener("payvify:edit-payout-wallets", open);
+  }, []);
   const [payoutWalletInput, setPayoutWalletInput] = useState<string>(
     primaryStore?.wallet_base || ""
   );
@@ -465,6 +480,7 @@ export function FreelancerWorkspace({
       {/* Collapsible Wallet Editor (2FA Protected) */}
       {showWalletEditor && primaryStore && (
         <form
+          id="payout-wallet-editor"
           onSubmit={handleUpdateAllNetworkWallets}
           className="p-5 rounded-2xl bg-carbon-900 border border-emerald-500/35 space-y-4"
         >

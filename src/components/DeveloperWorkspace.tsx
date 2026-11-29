@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { isTestnetEnabled } from "@/lib/testnet";
@@ -71,6 +71,16 @@ export function DeveloperWorkspace({
   const [devTab, setDevTab] = useState<
     "stores" | "webhooks" | "invoices" | "security"
   >("stores");
+  useEffect(() => {
+    const open = () => {
+      setDevTab("stores");
+      window.setTimeout(() => {
+        document.getElementById("payout-wallets")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 50);
+    };
+    window.addEventListener("payvify:edit-payout-wallets", open);
+    return () => window.removeEventListener("payvify:edit-payout-wallets", open);
+  }, []);
 
   const [selectedStoreId, setSelectedStoreId] = useState<string>(
     stores[0]?.id || ""
@@ -735,6 +745,7 @@ export function DeveloperWorkspace({
             </div>
 
             <form
+              id="payout-wallets"
               onSubmit={handleSaveStoreSettings}
               className="p-6 rounded-2xl bg-carbon-900 border border-slate-800 space-y-4"
             >
@@ -1180,7 +1191,7 @@ export function DeveloperWorkspace({
                   className="w-20 px-2 py-2 rounded-xl bg-carbon-950 border border-slate-800 text-xs text-white"
                 >
                   {(invNetwork === "any"
-                    ? (["any", "USDC", "USDT", "EURC"] as const)
+                    ? (["any", "USDC", "USDT", "EURC", "ETH"] as const)
                     : ALL_SUPPORTED_NETWORKS[invNetwork]?.supportedCurrencies || [
                         "USDC",
                         "USDT",
@@ -1198,7 +1209,7 @@ export function DeveloperWorkspace({
                     setInvNetwork(nextNet);
                     const allowed: ReadonlyArray<SupportedCurrency | "any"> =
                       nextNet === "any"
-                        ? ["any", "USDC", "USDT", "EURC"]
+                        ? ["any", "USDC", "USDT", "EURC", "ETH"]
                         : ALL_SUPPORTED_NETWORKS[nextNet]?.supportedCurrencies || ["USDC"];
                     if (!allowed.includes(invCurrency)) {
                       setInvCurrency(allowed[0]);

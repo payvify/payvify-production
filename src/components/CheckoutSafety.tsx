@@ -203,11 +203,14 @@ export function NetworkSafetyWarning({
   routerOnly,
   routerAddress,
   explorerUrl,
+  matchByHashOnly = false,
 }: {
   network: string;
   networkName: string;
   currency: string;
   payAmount: string;
+  /** A native EVM coin: found by its transaction hash only, never by scanning. */
+  matchByHashOnly?: boolean;
   /** EVM router invoices are paid from a connected wallet, never by a plain transfer. */
   routerOnly: boolean;
   routerAddress: string | null;
@@ -252,6 +255,8 @@ export function NetworkSafetyWarning({
             : "If you pay from an exchange (Binance, Kraken, Coinbase), add the exchange's withdrawal fee so the amount that arrives is exactly this."}
           {isSolana &&
             " After paying from an exchange, paste the transaction signature in the field below so the payment can be matched."}
+          {matchByHashOnly &&
+            " Paying from a browser wallet with the button below is matched automatically. After paying by QR code or from an exchange, paste the transaction hash in the field below: without it the payment cannot be matched to this invoice."}
         </p>
       )}
       {gas && !isBitcoin && (

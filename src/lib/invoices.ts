@@ -19,6 +19,8 @@ import {
   getCurrentBlockNumberSafe,
   getExplorerTxUrl,
   getStablecoinPeg,
+  isNativeEvmAsset,
+  isPriceQuotedCurrency,
   invoiceIdToBytes32,
   isEvmNetwork,
   isValidBitcoinAddress,
@@ -96,7 +98,7 @@ export const BaseCreateInvoiceSchema = z.object({
    * With `network`, fixes how the invoice is paid. Leave either out and the
    * customer chooses at checkout, within what is given.
    */
-  currency: z.enum(["USDC", "USDT", "EURC", "SOL", "BTC"]).optional(),
+  currency: z.enum(["USDC", "USDT", "EURC", "SOL", "BTC", "ETH", "POL", "BNB"]).optional(),
   /**
    * The currency `amount` is expressed in. USD unless stated. With EUR and
    * EURC the payer sends exactly that many euros; in every other combination the
@@ -335,7 +337,7 @@ async function computeLockedAmountsForChain(params: {
   let payAmount = "0.00";
   let payAmountUnits = "0";
 
-  if (params.currency === "SOL" || params.currency === "BTC") {
+  if (isPriceQuotedCurrency(params.currency)) {
     // No live price means no invoice: the amount is never guessed.
     let converted: Awaited<ReturnType<typeof convertUsdToNativeAssetUnits>>;
     try {
@@ -571,7 +573,9 @@ async function resolveRailSettlement(params: {
     // there when a router is deployed; any other token has to be confirmed on
     // the contract, or the payer's transaction would revert.
     const tokenOnRouterWhitelist =
-      currency === "USDC" || currency === "USDT"
+      isNativeEvmAsset(assetConfig.address)
+        ? false
+        : currency === "USDC" || currency === "USDT"
         ? true
         : hasValidRouter &&
           (await isTokenWhitelistedOnRouter(
@@ -1680,7 +1684,7 @@ export async function listCustomerRailOptions(
     }
     if (!isOpenAmount) {
       try {
-        if (currency === "SOL" || currency === "BTC") {
+        if (isPriceQuotedCurrency(currency)) {
           const usd =
             amountCurrency === "EUR"
               ? roundCents(requested * (await eurRate()))

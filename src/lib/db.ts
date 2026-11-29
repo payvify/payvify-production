@@ -145,7 +145,7 @@ export interface InvoiceRow {
    * pay an invoice created without them (`customer_rail = 1`). Every process
    * that looks for payments works on a network, so it never sees such a row.
    */
-  currency: "USDC" | "USDT" | "EURC" | "SOL" | "BTC" | null;
+  currency: "USDC" | "USDT" | "EURC" | "SOL" | "BTC" | "ETH" | "POL" | "BNB" | null;
   network:
     | "base"
     | "polygon"

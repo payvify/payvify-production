@@ -1,4 +1,5 @@
 import { createPublicClient, http, isAddress, type Address } from "viem";
+import { isNativeEvmAsset } from "./chain-constants";
 import {
   SUPPORTED_EVM_NETWORKS,
   isEvmNetwork,
@@ -40,6 +41,12 @@ export interface OnChainVerificationResult {
    * become a payment, so the caller can drop it and let the payer try again.
    */
   submittedTxFailed?: boolean;
+  /**
+   * True when the submitted transaction was mined successfully but does not
+   * pay this invoice (another recipient, token or amount, or mined before the
+   * invoice existed). It never will, so the caller can drop it as well.
+   */
+  submittedTxMismatch?: boolean;
 }
 
 /** A transaction whose logs satisfy the invoice, before the one-invoice-per-transaction check. */
@@ -97,7 +104,9 @@ export async function verifyInvoiceOnChain(params: {
     isAddress(params.routerAddress as string);
 
   const scanLogs = params.scanLogs !== false;
+  const nativeAsset = isNativeEvmAsset(params.tokenAddress);
   let submittedTxFailed = false;
+  let submittedTxMismatch = false;
 
   const collectCandidates = async (
     submittedTxHash: string | null
@@ -131,7 +140,28 @@ export async function verifyInvoiceOnChain(params: {
                 : 1n
             );
 
-            if (useRouter) {
+            if (nativeAsset) {
+              // A native coin: the transaction itself must pay the merchant at
+              // least the amount due. A transfer made through a contract (an
+              // internal transfer) does not name the merchant here and is not
+              // accepted automatically.
+              const tx = await client.getTransaction({
+                hash: submittedTxHash as `0x${string}`,
+              });
+              if (
+                tx.to &&
+                tx.to.toLowerCase() === params.merchantWallet.toLowerCase() &&
+                tx.value >= expectedBigInt
+              ) {
+                return [
+                  {
+                    txHash: receipt.transactionHash,
+                    payerWallet: tx.from,
+                    confirmations,
+                  },
+                ];
+              }
+            } else if (useRouter) {
               // The router lets anyone emit an event for any invoice id, so the
               // event must also name this merchant, this token and the full amount.
               const routed = findRouterPaymentLog(receipt.logs, {
@@ -168,6 +198,11 @@ export async function verifyInvoiceOnChain(params: {
                 ];
               }
             }
+            // Mined and final, but it does not pay this invoice.
+            submittedTxMismatch = true;
+          } else if (receipt && receipt.status === "success") {
+            // Mined before the invoice existed: it cannot be its payment.
+            submittedTxMismatch = true;
           }
         } catch (receiptErr) {
           const errText =
@@ -184,7 +219,8 @@ export async function verifyInvoiceOnChain(params: {
         }
       }
 
-      if (!scanLogs) {
+      // A native coin transfer emits no log to scan for: only its hash finds it.
+      if (!scanLogs || nativeAsset) {
         return [];
       }
 
@@ -299,7 +335,7 @@ export async function verifyInvoiceOnChain(params: {
     }
 
     if (!chosen) {
-      return { matched: false, status: "pending", submittedTxFailed };
+      return { matched: false, status: "pending", submittedTxFailed, submittedTxMismatch };
     }
 
     return {

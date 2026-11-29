@@ -14,6 +14,12 @@ function check(ok: boolean, label: string) {
 
 type Sent = { method: string; body: Record<string, unknown> };
 const sent: Sent[] = [];
+// Work started after a response (alerts) is awaited before counting messages.
+const deferred = new Set<Promise<void>>();
+(globalThis as any).__payvifyDeferredTasks = deferred;
+async function drain() {
+  for (let i = 0; i < 100 && deferred.size > 0; i++) await Promise.allSettled([...deferred]);
+}
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
   const url = typeof input === "string" ? input : (input as { url?: string })?.url || String(input);
@@ -185,6 +191,7 @@ async function main() {
     await db.execute("UPDATE users SET telegram_prefs = $1 WHERE id = $2", [JSON.stringify({ invoice_expired: true }), user.id]);
     const expiredId = await makeInvoice({ status: "pending", expires_at: new Date(Date.now() - 60_000).toISOString() });
     const count = await db.expireOverdueInvoices();
+    await drain();
     n = messagesTo("111").length;
     await notify.notifyInvoicesExpired([expiredId]);
     check(count >= 1 && messagesTo("111").length === n + 1 && /expired without payment/.test(lastTo("111")), "an expired invoice is reported");
@@ -219,6 +226,7 @@ async function main() {
     check((await notify.isNewLoginIp(user.id, "5.6.7.8")) === true, "an unknown address is");
     check((await notify.isNewLoginIp(user.id, "172.70.1.1")) === false, "a Cloudflare address is never reported as the visitor");
   } finally {
+    await drain();
     await client.query("ROLLBACK");
     const left = await client.query("SELECT to_regclass('public.telegram_link_tokens') IS NOT NULL AS tokens_table, (SELECT COUNT(*)::int FROM users WHERE username LIKE 'e2e\\_%') AS users, (SELECT value FROM system_settings WHERE key = 'telegram_webhook_registered_at') AS webhook");
     console.log(`rolled back — tables kept: ${left.rows[0].tokens_table} | test users left: ${left.rows[0].users} | webhook setting left: ${left.rows[0].webhook ? "yes" : "no"}`);

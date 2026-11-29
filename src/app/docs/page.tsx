@@ -230,13 +230,18 @@ export default function ApiDocsPage() {
                   </th>
                   <td className="font-mono text-xs">
                     &quot;USDC&quot; | &quot;USDT&quot; | &quot;EURC&quot; |
-                    &quot;SOL&quot; | &quot;BTC&quot;
+                    &quot;SOL&quot; | &quot;BTC&quot; | &quot;ETH&quot; |
+                    &quot;POL&quot; | &quot;BNB&quot;
                   </td>
                   <td>No</td>
                   <td>
                     Asset the customer pays in. USDC and USDT on every EVM
                     network and Solana; EURC on Base and Solana; SOL on
-                    Solana; BTC on Bitcoin. Leave it out to let the customer
+                    Solana; BTC on Bitcoin; ETH on Base and Arbitrum; POL on
+                    Polygon; BNB on BNB Smart Chain. Native coins (SOL
+                    excepted) are paid straight to your wallet and matched by
+                    transaction hash; their 0.5% fee goes on your fee balance.
+                    Leave it out to let the customer
                     choose (see Universal checkout below).
                   </td>
                 </tr>

@@ -18,7 +18,7 @@ const PublicProfilePaySchema = z.object({
     .number({ error: "Enter a valid USD amount" })
     .min(0.1, "Payment amount is below minimum threshold")
     .max(10000000, "Maximum payment amount exceeded"),
-  currency: z.enum(["USDC", "USDT", "EURC", "SOL", "BTC"]),
+  currency: z.enum(["USDC", "USDT", "EURC", "SOL", "BTC", "ETH", "POL", "BNB"]),
   network: z.enum([
     "base",
     "polygon",

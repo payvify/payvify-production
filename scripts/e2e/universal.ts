@@ -112,7 +112,7 @@ async function main() {
     await drain();
     const p1: any = c1.responsePayload;
     check(p1.checkout_mode === "customer_selects_rail" && p1.payment_instructions === null, "it is created without payment instructions");
-    check(p1.customer_choice.offered.length === 14 && !p1.customer_choice.offered.some((r: any) => r.network === "base_sepolia"), "14 network and coin pairs are on offer, no testnet");
+    check(p1.customer_choice.offered.length === 18 && !p1.customer_choice.offered.some((r: any) => r.network === "base_sepolia"), "18 network and coin pairs are on offer, no testnet");
     let row = await load(p1.invoice_id);
     check(row.network === null && row.currency === null && Number(row.customer_rail) === 1, "network and coin stay empty in the database");
     check(Number(row.base_amount) === 25 && Number(row.requested_amount) === 25 && row.amount_currency === "USD" && row.pay_amount === "0.00", "the amount is kept, nothing is priced yet");
@@ -134,7 +134,7 @@ async function main() {
     const options = await inv.listCustomerRailOptions(row);
     const opt = (net: string, cur: string) => options.find((o) => o.network === net && o.currency === cur);
     console.log("        " + options.map((o) => `${o.network}/${o.currency}=${o.available ? (o.pay_amount ?? "open") + (o.pay_amount_exact ? "" : "~") : "x:" + o.reason}`).join("  "));
-    check(options.length === 14, "every network the store has an address for");
+    check(options.length === 18, "every network the store has an address for");
     check(opt("base", "USDC")?.available === true && opt("base", "USDC")?.pay_amount === "25.00" && opt("base", "USDC")?.pay_amount_exact === true, "Base USDC: send exactly 25.00");
     check(opt("solana", "USDT")?.pay_amount === "25.00" && opt("solana", "USDT")?.token_standard === "SPL token", "Solana USDT: 25.00, SPL token");
     check(Boolean(opt("base", "EURC")?.pay_amount) && opt("base", "EURC")?.pay_amount !== "25.00", "Base EURC: priced in euros");

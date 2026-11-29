@@ -1,7 +1,7 @@
 import { query, type InvoiceRow } from "./db";
 import { isRailLocked, type LockedInvoiceRow } from "./invoice-rail";
 import { getRuntimeConfig } from "./runtime-config";
-import { isEvmNetwork, verifyInvoiceOnChain } from "./chains";
+import { isEvmNetwork, isNativeEvmAsset, verifyInvoiceOnChain } from "./chains";
 import {
   findSolanaSignaturesForInvoice,
   verifySolanaPayment,
@@ -197,6 +197,10 @@ export async function verifyAndSettleInvoice(
     if (late && !invoice.tx_hash) {
       return invoice;
     }
+    // A native coin payment is found by its transaction hash only.
+    if (!invoice.tx_hash && isNativeEvmAsset(invoice.token_address)) {
+      return invoice;
+    }
 
     const verification = await verifyInvoiceOnChain({
       network: invoice.network,
@@ -213,8 +217,14 @@ export async function verifyAndSettleInvoice(
     });
 
     if (!verification.matched || !verification.txHash) {
-      // The submitted transaction was mined and reverted: it will never pay.
-      if (verification.submittedTxFailed && invoice.tx_hash) {
+      // The submitted transaction was mined and reverted, or mined without
+      // paying this invoice: it will never pay it. Dropping it puts the invoice
+      // back to pending, so the right transaction can be submitted, and a
+      // customer-chosen network can be changed again.
+      if (
+        (verification.submittedTxFailed || verification.submittedTxMismatch) &&
+        invoice.tx_hash
+      ) {
         const released = await releaseRejectedTxHint(invoice);
         if (!isRailLocked(released)) return released;
         invoice = released;
@@ -294,6 +304,7 @@ export async function sweepInvoicesAwaitingPayment(options?: {
     `SELECT * FROM invoices
      WHERE allow_open_amount = 0
        AND network IS NOT NULL
+       AND NOT (tx_hash IS NULL AND token_address IN ('native_eth', 'native_pol', 'native_bnb'))
        AND (
          status IN ('pending', 'confirming')
          OR (

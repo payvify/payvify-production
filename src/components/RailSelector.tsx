@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Clock, Loader2, Network } from "lucide-react";
 import type { CustomerRailOption } from "@/lib/invoices";
+import { isPriceQuotedCurrency } from "@/lib/chain-constants";
 import { AmountDueLine } from "./CheckoutSafety";
 import { PayvifyLogo } from "./PayvifyLogo";
 
@@ -232,7 +233,7 @@ export function RailSelector({
                       </span>
                       {coin.pay_amount !== null && !coin.pay_amount_exact && (
                         <span className="mt-0.5 block text-[10px] text-slate-500">
-                          {coin.currency === "SOL" || coin.currency === "BTC"
+                          {isPriceQuotedCurrency(coin.currency)
                             ? "At the current price; fixed when you choose it."
                             : "The exact amount is shown on the next step."}
                         </span>

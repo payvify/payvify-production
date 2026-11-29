@@ -19,6 +19,8 @@ import { FeeBalanceNotice } from "./FeeBalanceNotice";
 import { TelegramNotificationsCard } from "./TelegramNotificationsCard";
 import { AffiliateDashboardPanel } from "./AffiliateDashboardPanel";
 import { OnboardingChecklist } from "./OnboardingChecklist";
+import { PaymentMethodsPanel } from "./PaymentMethodsPanel";
+import type { PaymentMethod } from "@/lib/payment-methods";
 
 type SafeStore = Omit<
   MerchantRow,
@@ -42,6 +44,8 @@ interface MerchantDashboardProps {
   };
   stores: SafeStore[];
   invoices: InvoiceRow[];
+  /** Per store id: what its customers can pay with right now. */
+  paymentMethods: Record<string, PaymentMethod[]>;
   webhookLogs: WebhookLogRow[];
   affiliateData: MerchantAffiliateDashboardView;
   initialTab?: "freelancer" | "developer" | "affiliates";
@@ -55,6 +59,7 @@ export function MerchantDashboardClient({
   user,
   stores,
   invoices,
+  paymentMethods,
   webhookLogs,
   affiliateData,
   initialTab,
@@ -251,6 +256,15 @@ export function MerchantDashboardClient({
       )}
 
       {mode !== "affiliates" && <FeeBalanceNotice />}
+
+      {mode !== "affiliates" && stores[0] && paymentMethods[stores[0].id] && (
+        <div className="mb-6">
+          <PaymentMethodsPanel
+            methods={paymentMethods[stores[0].id]}
+            storeName={stores[0].name}
+          />
+        </div>
+      )}
 
       {/* Active Workspace Panel */}
       {mode === "affiliates" ? (

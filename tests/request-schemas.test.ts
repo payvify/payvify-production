@@ -92,7 +92,11 @@ test("a currency the network does not support is rejected", () => {
 
 test("unknown networks and currencies are rejected", () => {
   assert.equal(CreateInvoiceSchema.safeParse({ ...valid, network: "ethereum" }).success, false);
-  assert.equal(CreateInvoiceSchema.safeParse({ ...valid, currency: "ETH" }).success, false);
+  assert.equal(CreateInvoiceSchema.safeParse({ ...valid, currency: "XMR" }).success, false);
+  // Native coins are accepted on their own networks only.
+  assert.equal(CreateInvoiceSchema.safeParse({ ...valid, currency: "ETH" }).success, true);
+  assert.equal(CreateInvoiceSchema.safeParse({ ...valid, network: "solana", currency: "ETH" }).success, false);
+  assert.equal(CreateInvoiceSchema.safeParse({ ...valid, network: "polygon", currency: "BNB" }).success, false);
   // EURC is a supported currency; the networks it exists on are checked at creation.
   assert.equal(CreateInvoiceSchema.safeParse({ ...valid, currency: "EURC" }).success, true);
 });

@@ -1,5 +1,5 @@
 import { formatUnits } from "viem";
-import type { SupportedCurrency } from "./chain-constants";
+import type { PriceQuotedCurrency, SupportedCurrency } from "./chain-constants";
 import { getRuntimeConfig } from "./runtime-config";
 
 interface PriceCacheEntry {
@@ -19,13 +19,13 @@ const PRICE_TTL_MS = 60_000;
 const MAX_STALE_PRICE_MS = 10 * 60_000;
 
 /**
- * Thrown when no live USD price can be obtained for SOL or BTC. Callers must
+ * Thrown when no live USD price can be obtained for a coin. Callers must
  * refuse to create the invoice rather than guess.
  */
 export class PriceFeedUnavailableError extends Error {
-  public readonly currency: "SOL" | "BTC" | "EUR";
+  public readonly currency: PriceQuotedCurrency | "EUR";
 
-  constructor(currency: "SOL" | "BTC" | "EUR") {
+  constructor(currency: PriceQuotedCurrency | "EUR") {
     super(
       currency === "EUR"
         ? "The live EUR/USD rate is temporarily unavailable. Try again in a moment or pay in USDC or USDT."
@@ -70,104 +70,112 @@ function getPriceCache(): Map<string, PriceCacheEntry> {
   return globalThis.__payvifySpotPriceCache;
 }
 
-async function fetchCoinGeckoSpotUsd(
-  symbol: "SOL" | "BTC",
-  apiKey: string
-): Promise<number | null> {
-  const cgId = symbol === "BTC" ? "bitcoin" : "solana";
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (apiKey) {
-    headers["x-cg-demo-api-key"] = apiKey;
-  }
+/**
+ * Where each market-priced coin is quoted. A source that does not list a coin
+ * simply answers with an error and the next one is asked.
+ */
+const MARKETS: Record<
+  PriceQuotedCurrency,
+  { coinbase: string; kraken: string; coingecko: string; binance: string }
+> = {
+  BTC: { coinbase: "BTC", kraken: "XBTUSD", coingecko: "bitcoin", binance: "BTCUSDT" },
+  SOL: { coinbase: "SOL", kraken: "SOLUSD", coingecko: "solana", binance: "SOLUSDT" },
+  ETH: { coinbase: "ETH", kraken: "ETHUSD", coingecko: "ethereum", binance: "ETHUSDT" },
+  POL: { coinbase: "POL", kraken: "POLUSD", coingecko: "polygon-ecosystem-token", binance: "POLUSDT" },
+  BNB: { coinbase: "BNB", kraken: "BNBUSD", coingecko: "binancecoin", binance: "BNBUSDT" },
+};
 
+/**
+ * Decimals of each coin, how many of them a quoted amount keeps, and the
+ * smallest amount ever asked for. BTC and SOL keep their full precision, as
+ * before; the 18-decimal coins are quoted to 8 decimals, an amount a person can
+ * read and type.
+ */
+const UNITS: Record<
+  PriceQuotedCurrency,
+  { decimals: number; quoteDecimals: number; minUnits: bigint }
+> = {
+  BTC: { decimals: 8, quoteDecimals: 8, minUnits: 1000n },
+  SOL: { decimals: 9, quoteDecimals: 9, minUnits: 100_000n },
+  ETH: { decimals: 18, quoteDecimals: 8, minUnits: 10n ** 10n },
+  POL: { decimals: 18, quoteDecimals: 8, minUnits: 10n ** 10n },
+  BNB: { decimals: 18, quoteDecimals: 8, minUnits: 10n ** 10n },
+};
+
+async function fetchPositiveNumber(
+  url: string,
+  pick: (json: unknown) => unknown,
+  headers: Record<string, string> = {}
+): Promise<number | null> {
   try {
-    const res = await fetch(
-      `https://api.coingecko.com/api/v3/simple/price?ids=${cgId}&vs_currencies=usd`,
-      {
-        headers,
-        signal: AbortSignal.timeout(2500),
-      }
-    );
+    const res = await fetch(url, {
+      headers: { Accept: "application/json", ...headers },
+      signal: AbortSignal.timeout(2200),
+    });
     if (!res.ok) return null;
-    const json = (await res.json()) as Record<string, { usd?: number }>;
-    const val = Number(json?.[cgId]?.usd);
-    if (Number.isFinite(val) && val > 0) {
-      return val;
-    }
+    const val = Number(pick(await res.json()));
+    return Number.isFinite(val) && val > 0 ? val : null;
   } catch {
-    // Ignore and fall back
+    return null;
   }
-  return null;
 }
 
-async function fetchLiveSpotUsd(symbol: "SOL" | "BTC"): Promise<number | null> {
-  // Primary: Coinbase public spot endpoint
-  try {
-    const res = await fetch(
-      `https://api.coinbase.com/v2/prices/${symbol}-USD/spot`,
-      {
-        headers: { Accept: "application/json" },
-        signal: AbortSignal.timeout(2200),
-      }
-    );
-    if (res.ok) {
-      const json = (await res.json()) as { data?: { amount?: string } };
-      const val = Number(json.data?.amount);
-      if (Number.isFinite(val) && val > 0) {
-        return val;
-      }
-    }
-  } catch {
-    // Try secondary feed
-  }
+async function fetchCoinGeckoSpotUsd(
+  symbol: PriceQuotedCurrency,
+  apiKey: string
+): Promise<number | null> {
+  const cgId = MARKETS[symbol].coingecko;
+  return fetchPositiveNumber(
+    `https://api.coingecko.com/api/v3/simple/price?ids=${cgId}&vs_currencies=usd`,
+    (j) => (j as Record<string, { usd?: number }>)?.[cgId]?.usd,
+    apiKey ? { "x-cg-demo-api-key": apiKey } : {}
+  );
+}
 
-  // Secondary: CoinGecko API (uses encrypted Vault key when configured)
+/**
+ * The coin's dollar price from the first market that answers: Coinbase, then
+ * Kraken (both reachable from the servers' region), then CoinGecko, then
+ * mempool.space for BTC, then Binance (which refuses some regions).
+ */
+async function fetchLiveSpotUsd(symbol: PriceQuotedCurrency): Promise<number | null> {
+  const market = MARKETS[symbol];
+
+  const coinbase = await fetchPositiveNumber(
+    `https://api.coinbase.com/v2/prices/${market.coinbase}-USD/spot`,
+    (j) => (j as { data?: { amount?: string } })?.data?.amount
+  );
+  if (coinbase) return coinbase;
+
+  const kraken = await fetchPositiveNumber(
+    `https://api.kraken.com/0/public/Ticker?pair=${market.kraken}`,
+    (j) => {
+      const body = j as { error?: unknown[]; result?: Record<string, { c?: string[] }> };
+      if (Array.isArray(body?.error) && body.error.length > 0) return null;
+      return Object.values(body?.result ?? {})[0]?.c?.[0];
+    }
+  );
+  if (kraken) return kraken;
+
   try {
     const cfg = await getRuntimeConfig();
-    if (cfg.coingeckoApiKey) {
-      const cgVal = await fetchCoinGeckoSpotUsd(symbol, cfg.coingeckoApiKey);
-      if (cgVal && cgVal > 0) {
-        return cgVal;
-      }
-    }
+    const gecko = await fetchCoinGeckoSpotUsd(symbol, cfg.coingeckoApiKey);
+    if (gecko) return gecko;
   } catch {
-    // Continue to public secondary feed
+    // next source
   }
 
-  // Tertiary: Mempool.space for BTC, Binance ticker for SOL
-  try {
-    if (symbol === "BTC") {
-      const res = await fetch("https://mempool.space/api/v1/prices", {
-        headers: { Accept: "application/json" },
-        signal: AbortSignal.timeout(2200),
-      });
-      if (res.ok) {
-        const json = (await res.json()) as { USD?: number };
-        if (typeof json.USD === "number" && json.USD > 0) {
-          return json.USD;
-        }
-      }
-    } else {
-      const res = await fetch(
-        "https://api.binance.com/api/v3/ticker/price?symbol=SOLUSDT",
-        {
-          headers: { Accept: "application/json" },
-          signal: AbortSignal.timeout(2200),
-        }
-      );
-      if (res.ok) {
-        const json = (await res.json()) as { price?: string };
-        const val = Number(json.price);
-        if (Number.isFinite(val) && val > 0) {
-          return val;
-        }
-      }
-    }
-  } catch {
-    // Every feed failed
+  if (symbol === "BTC") {
+    const mempool = await fetchPositiveNumber(
+      "https://mempool.space/api/v1/prices",
+      (j) => (j as { USD?: number })?.USD
+    );
+    if (mempool) return mempool;
   }
 
-  return null;
+  return fetchPositiveNumber(
+    `https://api.binance.com/api/v3/ticker/price?symbol=${market.binance}`,
+    (j) => (j as { price?: string })?.price
+  );
 }
 
 export async function testPriceFeedConnection(): Promise<{
@@ -312,31 +320,37 @@ export async function getAssetUsdSpotPrice(
 }
 
 /**
- * Converts a USD invoice amount into exact native SOL (9 decimals) or BTC (8 decimals)
- * integer base units and formatted decimal string.
+ * Turns a dollar amount into whole base units of a coin at a given price.
+ * Pure, so the rounding can be tested.
+ */
+export function quoteUnits(
+  usdAmount: number,
+  spotUsd: number,
+  currency: PriceQuotedCurrency
+): { payAmountUnits: bigint; payAmountFormatted: string } {
+  const units = UNITS[currency];
+  const quoted =
+    BigInt(Math.round((usdAmount / spotUsd) * 10 ** units.quoteDecimals)) *
+    10n ** BigInt(units.decimals - units.quoteDecimals);
+  const payAmountUnits = quoted > units.minUnits ? quoted : units.minUnits;
+  return {
+    payAmountUnits,
+    payAmountFormatted: formatUnits(payAmountUnits, units.decimals),
+  };
+}
+
+/**
+ * Converts a USD invoice amount into exact base units of a market-priced coin
+ * (SOL, BTC, ETH, POL, BNB) at the live price.
  */
 export async function convertUsdToNativeAssetUnits(params: {
   usdAmount: number;
-  currency: "SOL" | "BTC";
+  currency: PriceQuotedCurrency;
 }): Promise<{
   spotUsd: number;
   payAmountUnits: bigint;
   payAmountFormatted: string;
 }> {
   const spotUsd = await getAssetUsdSpotPrice(params.currency);
-  const decimals = params.currency === "SOL" ? 9 : 8;
-  const scale = 10 ** decimals;
-
-  const rawUnits = Math.max(
-    params.currency === "BTC" ? 1000 : 100_000,
-    Math.round((params.usdAmount / spotUsd) * scale)
-  );
-  const unitsBigInt = BigInt(rawUnits);
-  const formatted = formatUnits(unitsBigInt, decimals);
-
-  return {
-    spotUsd,
-    payAmountUnits: unitsBigInt,
-    payAmountFormatted: formatted,
-  };
+  return { spotUsd, ...quoteUnits(params.usdAmount, spotUsd, params.currency) };
 }

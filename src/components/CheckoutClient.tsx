@@ -28,6 +28,7 @@ import {
   ERC20_ABI,
   PAYVIFY_ROUTER_ABI,
   isEvmNetwork,
+  isNativeEvmAsset,
   isValidBitcoinTxid,
   isValidSolanaSignature,
 } from "@/lib/chain-constants";
@@ -59,7 +60,7 @@ export interface CheckoutInvoiceData {
   fee_amount_units?: string;
   merchant_pay_amount?: string;
   fee_pay_amount?: string;
-  currency: "USDC" | "USDT" | "EURC" | "SOL" | "BTC";
+  currency: "USDC" | "USDT" | "EURC" | "SOL" | "BTC" | "ETH" | "POL" | "BNB";
   network:
     | "base"
     | "polygon"
@@ -160,11 +161,14 @@ export function CheckoutClient({
     !isBitcoin &&
     invoice.settlement_mode === "router_split" &&
     Boolean(invoice.router_address);
+  // ETH, POL or BNB: paid straight to the merchant and matched by its hash.
+  const isNativeEvmCoin = isNativeEvmAsset(invoice.token_address);
   const [activeTab, setActiveTab] = useState<"wallet" | "qr">(
     initialInvoice.network === "bitcoin"
       ? "qr"
       : initialInvoice.network === "solana" ||
-          initialInvoice.settlement_mode === "router_split"
+          initialInvoice.settlement_mode === "router_split" ||
+          isNativeEvmAsset(initialInvoice.token_address)
         ? "wallet"
         : "qr"
   );
@@ -226,6 +230,9 @@ export function CheckoutClient({
       // locked there for good. The QR therefore only opens this checkout page in
       // a mobile wallet's browser, where the wallet flow runs normally.
       paymentUri = window.location.href;
+    } else if (isNativeEvmAsset(invoice.token_address)) {
+      // EIP-681 native transfer: the value is in the smallest unit (wei).
+      paymentUri = `ethereum:${invoice.merchant_wallet}@${invoice.chain_id}?value=${invoice.pay_amount_units}`;
     } else {
       paymentUri = `ethereum:${invoice.token_address}@${invoice.chain_id}/transfer?address=${invoice.merchant_wallet}&uint256=${invoice.pay_amount_units}`;
     }
@@ -749,6 +756,20 @@ export function CheckoutClient({
               from: payer,
               to: invoice.router_address,
               data: routerData,
+            },
+          ],
+        })) as string;
+      } else if (isNativeEvmAsset(invoice.token_address)) {
+        setWalletStep(
+          `Sending exact ${invoice.pay_amount} ${invoice.currency} to recipient...`
+        );
+        finalTxHash = (await provider.request({
+          method: "eth_sendTransaction",
+          params: [
+            {
+              from: payer,
+              to: invoice.merchant_wallet,
+              value: `0x${unitsBigInt.toString(16)}`,
             },
           ],
         })) as string;
@@ -1291,6 +1312,7 @@ export function CheckoutClient({
                   networkName={invoice.network_name}
                   currency={invoice.currency}
                   payAmount={invoice.pay_amount}
+                  matchByHashOnly={isNativeEvmCoin}
                   routerOnly={isEvmRouterInvoice}
                   routerAddress={invoice.router_address}
                   explorerUrl={invoice.explorer_url}
@@ -1588,7 +1610,9 @@ export function CheckoutClient({
                             ? "Already broadcasted? Paste 64-char Bitcoin TXID for instant mempool check"
                             : isSolana
                               ? "Already sent? Paste Base58 Solana transaction signature"
-                              : "Already sent? Paste 0x... transaction hash for instant check"
+                              : isNativeEvmCoin
+                                ? `Paid ${invoice.currency} by QR or from an exchange? Paste the 0x... transaction hash here`
+                                : "Already sent? Paste 0x... transaction hash for instant check"
                         }
                         spellCheck={false}
                         className="flex-1 px-3 py-2 rounded-lg bg-carbon-900 border border-slate-800 text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"

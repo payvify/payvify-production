@@ -37,7 +37,47 @@ export type NetworkKey = EvmNetworkKey | "solana" | "bitcoin";
 export type ChainFamily = "evm" | "solana" | "bitcoin";
 
 export type StablecoinSymbol = "USDC" | "USDT";
-export type SupportedCurrency = "USDC" | "USDT" | "EURC" | "SOL" | "BTC";
+export type SupportedCurrency =
+  | "USDC"
+  | "USDT"
+  | "EURC"
+  | "SOL"
+  | "BTC"
+  | "ETH"
+  | "POL"
+  | "BNB";
+
+/**
+ * Coins whose invoice amount comes from a live market price, as opposed to
+ * the stablecoins, which are worth one dollar or one euro.
+ */
+export const PRICE_QUOTED_CURRENCIES = ["SOL", "BTC", "ETH", "POL", "BNB"] as const;
+export type PriceQuotedCurrency = (typeof PRICE_QUOTED_CURRENCIES)[number];
+
+export function isPriceQuotedCurrency(currency: unknown): currency is PriceQuotedCurrency {
+  return (PRICE_QUOTED_CURRENCIES as readonly unknown[]).includes(currency);
+}
+
+/**
+ * The native coins of the EVM networks. The router contract moves tokens only,
+ * so these are paid straight to the merchant. A native transfer emits no log,
+ * so a payment is matched by its transaction hash: the wallet flow reports it
+ * by itself, and a QR or exchange payer pastes it on the checkout page. The
+ * platform fee is recorded on the fee balance, as for Bitcoin.
+ */
+export const EVM_NATIVE_ASSETS = {
+  ETH: "native_eth",
+  POL: "native_pol",
+  BNB: "native_bnb",
+} as const;
+
+export function isNativeEvmAsset(address: string | null | undefined): boolean {
+  return (
+    address === EVM_NATIVE_ASSETS.ETH ||
+    address === EVM_NATIVE_ASSETS.POL ||
+    address === EVM_NATIVE_ASSETS.BNB
+  );
+}
 
 export const SOLANA_USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const SOLANA_USDT_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
@@ -149,6 +189,13 @@ export const SUPPORTED_EVM_NETWORKS: Record<EvmNetworkKey, EvmNetworkConfig> = {
       },
     },
     assets: {
+      ETH: {
+        symbol: "ETH",
+        name: "Ether",
+        address: EVM_NATIVE_ASSETS.ETH,
+        decimals: 18,
+        isStablecoin: false,
+      },
       USDC: {
         symbol: "USDC",
         name: "USD Coin",
@@ -204,6 +251,13 @@ export const SUPPORTED_EVM_NETWORKS: Record<EvmNetworkKey, EvmNetworkConfig> = {
       },
     },
     assets: {
+      POL: {
+        symbol: "POL",
+        name: "Polygon Ecosystem Token",
+        address: EVM_NATIVE_ASSETS.POL,
+        decimals: 18,
+        isStablecoin: false,
+      },
       USDC: {
         symbol: "USDC",
         name: "USD Coin",
@@ -250,6 +304,13 @@ export const SUPPORTED_EVM_NETWORKS: Record<EvmNetworkKey, EvmNetworkConfig> = {
       },
     },
     assets: {
+      ETH: {
+        symbol: "ETH",
+        name: "Ether",
+        address: EVM_NATIVE_ASSETS.ETH,
+        decimals: 18,
+        isStablecoin: false,
+      },
       USDC: {
         symbol: "USDC",
         name: "USD Coin",
@@ -296,6 +357,13 @@ export const SUPPORTED_EVM_NETWORKS: Record<EvmNetworkKey, EvmNetworkConfig> = {
       },
     },
     assets: {
+      BNB: {
+        symbol: "BNB",
+        name: "BNB",
+        address: EVM_NATIVE_ASSETS.BNB,
+        decimals: 18,
+        isStablecoin: false,
+      },
       USDC: {
         symbol: "USDC",
         name: "Binance-Peg USD Coin (USDC)",
@@ -371,25 +439,25 @@ export const ALL_SUPPORTED_NETWORKS: Record<NetworkKey, UnifiedNetworkConfig> = 
     ...SUPPORTED_EVM_NETWORKS.base,
     chainLabel: "Chain ID 8453",
     avgFinalityLabel: "~2.0s",
-    supportedCurrencies: ["USDC", "USDT", "EURC"],
+    supportedCurrencies: ["USDC", "USDT", "EURC", "ETH"],
   },
   polygon: {
     ...SUPPORTED_EVM_NETWORKS.polygon,
     chainLabel: "Chain ID 137",
     avgFinalityLabel: "~2.2s",
-    supportedCurrencies: ["USDC", "USDT"],
+    supportedCurrencies: ["USDC", "USDT", "POL"],
   },
   arbitrum: {
     ...SUPPORTED_EVM_NETWORKS.arbitrum,
     chainLabel: "Chain ID 42161",
     avgFinalityLabel: "~1.5s",
-    supportedCurrencies: ["USDC", "USDT"],
+    supportedCurrencies: ["USDC", "USDT", "ETH"],
   },
   bsc: {
     ...SUPPORTED_EVM_NETWORKS.bsc,
     chainLabel: "Chain ID 56",
     avgFinalityLabel: "~3.0s",
-    supportedCurrencies: ["USDC", "USDT"],
+    supportedCurrencies: ["USDC", "USDT", "BNB"],
   },
   solana: {
     key: "solana",

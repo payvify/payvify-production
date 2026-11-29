@@ -33,7 +33,7 @@ const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u;
 
 test("every mainnet pair, in display order, and never a testnet", () => {
   const all = candidateRails({});
-  assert.equal(all.length, 14);
+  assert.equal(all.length, 18, "stablecoins, EURC, SOL, BTC and the native ETH, POL and BNB");
   assert.deepEqual(all[0], { network: "base", currency: "USDC" });
   assert.deepEqual(all[all.length - 1], { network: "bitcoin", currency: "BTC" });
   assert.equal(all.some((r) => r.network === "base_sepolia"), false);
@@ -46,6 +46,9 @@ test("the merchant's limits narrow the offer", () => {
   );
   assert.deepEqual(candidateRails({ currency: "EURC" }).map((r) => r.network), ["base", "solana"]);
   assert.deepEqual(candidateRails({ network: "solana" }).map((r) => r.currency), ["USDC", "USDT", "EURC", "SOL"]);
+  assert.deepEqual(candidateRails({ currency: "ETH" }).map((r) => r.network), ["base", "arbitrum"]);
+  assert.deepEqual(candidateRails({ network: "bsc" }).map((r) => r.currency), ["USDC", "USDT", "BNB"]);
+  assert.equal(tokenStandardFor("polygon", "POL"), "Native POL");
   assert.deepEqual(candidateRails({ network: "bitcoin", currency: "USDC" }), []);
 });
 
@@ -256,4 +259,18 @@ test("the customer can go back to the choice until a payment is in", () => {
   assert.match(page, /Change network or coin/);
   assert.doesNotMatch(renderCheckout({ ...locked, tx_hash: "0x" + "ab".repeat(32), status: "confirming" }), /Change network or coin/);
   assert.doesNotMatch(renderCheckout({ ...locked, customer_rail: false }), /Change network or coin/, "a fixed invoice has no such button");
+});
+
+test("live-priced coins are quoted in whole base units", async () => {
+  const { quoteUnits } = await import("../src/lib/price-feed");
+  // BTC and SOL keep their full precision, exactly as before.
+  assert.deepEqual(quoteUnits(25, 100_000, "BTC"), { payAmountUnits: 25000n, payAmountFormatted: "0.00025" });
+  assert.equal(quoteUnits(25, 150, "SOL").payAmountUnits, 166666667n);
+  // The 18-decimal coins are quoted to 8 decimals: an amount a person can type.
+  const eth = quoteUnits(25, 3000, "ETH");
+  assert.equal(eth.payAmountFormatted, "0.00833333");
+  assert.equal(eth.payAmountUnits, 8333330000000000n);
+  assert.equal(quoteUnits(1_000_000, 0.2, "POL").payAmountFormatted, "5000000");
+  // Never below the smallest amount.
+  assert.equal(quoteUnits(0.0000001, 100_000, "BTC").payAmountUnits, 1000n);
 });

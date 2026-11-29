@@ -15,6 +15,7 @@ import { getMerchantWebhookLogs } from "@/lib/webhooks";
 import { getMerchantAffiliateDashboardView } from "@/lib/affiliates";
 import { decryptAesGcm } from "@/lib/security";
 import { getRuntimeConfig } from "@/lib/runtime-config";
+import { describeStorePaymentMethods } from "@/lib/payment-methods";
 import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
 import { JsonLd } from "@/components/JsonLd";
 import { MerchantDashboardClient } from "@/components/MerchantDashboardClient";
@@ -57,6 +58,13 @@ export default async function MerchantDashboardPage({
       webhook_secret_encrypted: _we,
       ...rest
     }) => rest
+  );
+
+  // What each store can be paid with right now (Payment methods panel).
+  const paymentMethods = Object.fromEntries(
+    await Promise.all(
+      rawStores.map(async (store) => [store.id, await describeStorePaymentMethods(store)] as const)
+    )
   );
 
   const storeIds = rawStores.map((s) => s.id);
@@ -117,6 +125,7 @@ export default async function MerchantDashboardPage({
         }}
         stores={safeStores}
         invoices={invoices}
+        paymentMethods={paymentMethods}
         webhookLogs={webhookLogs}
         affiliateData={affiliateData}
         initialTab={initialTab}

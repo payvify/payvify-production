@@ -39,7 +39,9 @@ const VAULT_SECRET_KEYS = [
 
 const PutIntegrationsSchema = z.object({
   secrets: z
-    .record(z.enum(VAULT_SECRET_KEYS), z.string().max(500).nullable())
+    // partialRecord: only the keys the admin typed are sent. z.record with an
+    // enum key requires every key in zod 4, which made every save fail.
+    .partialRecord(z.enum(VAULT_SECRET_KEYS), z.string().max(500).nullable())
     .optional(),
   clear_keys: z.array(z.enum(VAULT_SECRET_KEYS)).optional(),
   contact_from_email: z.string().min(3).max(160).optional(),
