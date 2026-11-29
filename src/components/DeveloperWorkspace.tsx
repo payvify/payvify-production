@@ -154,6 +154,7 @@ export function DeveloperWorkspace({
     Array<{ chatId: string; username: string; firstName: string }>
   >([]);
   const [securityOtp, setSecurityOtp] = useState<string>("");
+  const [currentFactorCode, setCurrentFactorCode] = useState<string>("");
   const [loadingSecurity, setLoadingSecurity] = useState(false);
 
   const syncSelectedStoreFields = (storeId: string) => {
@@ -409,10 +410,12 @@ export function DeveloperWorkspace({
         body: JSON.stringify({
           action: "request_enable_otp",
           telegram_chat_id: telegramChatId,
+          current_code: currentFactorCode,
         }),
       });
       const data = await res.json();
       if (res.ok) {
+        setCurrentFactorCode("");
         setBanner({ type: "success", text: data.message });
       } else {
         setBanner({ type: "error", text: data.error });
@@ -1382,6 +1385,44 @@ export function DeveloperWorkspace({
               </div>
             )}
           </div>
+
+          {user.role === "super_admin" ? (
+            <p className="p-3 rounded-xl bg-carbon-950 border border-amber-500/35 text-xs text-amber-200 leading-relaxed">
+              Super Admin 2FA is managed in the Admin Control Center (Security
+              tab), behind the master PIN. It cannot be changed from here.
+            </p>
+          ) : (
+            user.two_fa_enabled && (
+              <div className="p-3 rounded-xl bg-carbon-950 border border-emerald-500/35 space-y-2.5">
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  2FA is already enabled. To change where codes are delivered,
+                  first prove your current channel: request a Wallet-Lock code
+                  and enter it here.
+                </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handleRequestWalletOtp}
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold bg-carbon-800 hover:bg-carbon-700 border border-slate-700 text-white"
+                  >
+                    Send code to current channel
+                  </button>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    aria-label="Current 2FA code"
+                    value={currentFactorCode}
+                    onChange={(e) =>
+                      setCurrentFactorCode(e.target.value.replace(/\D/g, ""))
+                    }
+                    placeholder="Current 6-digit code"
+                    className="px-3.5 py-2 rounded-xl bg-carbon-950 border border-slate-800 text-xs font-mono text-white w-44"
+                  />
+                </div>
+              </div>
+            )
+          )}
 
           <form
             onSubmit={handleConfirmEnable2Fa}

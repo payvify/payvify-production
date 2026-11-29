@@ -1,22 +1,34 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import {
   checkRateLimit,
+  isFailureLimitReached,
   logAdminAudit,
   logSecurityEvent,
   queryOne,
+  recordFailedAttempt,
   type UserRow,
 } from "@/lib/db";
 import {
   createSessionToken,
   SESSION_COOKIE_NAME,
+  TWO_FA_PENDING_COOKIE_NAME,
   extractClientIp,
+  verifyTwoFaPendingToken,
 } from "@/lib/security";
-import { verifyUser2FaFactor } from "@/lib/totp";
+import {
+  LOGIN_2FA_FAILURE_WINDOW_MS,
+  LOGIN_2FA_MAX_FAILURES_PER_WINDOW,
+  login2FaFailureKey,
+  verifyUser2FaFactor,
+} from "@/lib/totp";
 import { sendAdminTelegramAlert } from "@/lib/runtime-config";
 
 const Verify2FaSchema = z.object({
-  user_id: z.string().min(4),
+  // Accepted for backwards compatibility only. The account being verified is
+  // taken from the signed pending-2FA cookie, never from the request body.
+  user_id: z.string().min(4).optional(),
   challenge_id: z.string().min(1).optional(),
   code: z
     .string()
@@ -53,15 +65,57 @@ export async function POST(request: Request) {
     );
   }
 
+  // The second factor is only checked for an account whose password and
+  // Personal Access Key were just verified by /api/auth/login.
+  const cookieStore = await cookies();
+  const pendingUserId = await verifyTwoFaPendingToken(
+    cookieStore.get(TWO_FA_PENDING_COOKIE_NAME)?.value
+  );
+
+  if (
+    !pendingUserId ||
+    (parsed.data.user_id && parsed.data.user_id !== pendingUserId)
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "Your sign-in step expired. Enter your username, password and Personal Access Key again.",
+        code: "LOGIN_STEP_REQUIRED",
+      },
+      { status: 401 }
+    );
+  }
+
   const user = await queryOne<UserRow>(
     "SELECT * FROM users WHERE id = $1",
-    [parsed.data.user_id]
+    [pendingUserId]
   );
 
   if (!user || user.status !== "active") {
     return NextResponse.json(
       { error: "Account unavailable." },
       { status: 403 }
+    );
+  }
+
+  const failureKey = login2FaFailureKey(user.id);
+  if (
+    await isFailureLimitReached(failureKey, LOGIN_2FA_MAX_FAILURES_PER_WINDOW)
+  ) {
+    await logSecurityEvent({
+      userId: user.id,
+      eventType: "LOGIN_2FA_LOCKED",
+      ipAddress: ip,
+      userAgent,
+      severity: "critical",
+      details: `2FA verification temporarily locked for "${user.username}" after repeated wrong codes.`,
+    });
+    return NextResponse.json(
+      {
+        error:
+          "Too many incorrect 2FA codes for this account. Wait 15 minutes before trying again.",
+      },
+      { status: 429 }
     );
   }
 
@@ -78,6 +132,7 @@ export async function POST(request: Request) {
   });
 
   if (!verification.valid) {
+    await recordFailedAttempt(failureKey, LOGIN_2FA_FAILURE_WINDOW_MS);
     await logSecurityEvent({
       userId: user.id,
       eventType: "LOGIN_2FA_FAILED",
@@ -157,6 +212,15 @@ export async function POST(request: Request) {
     secure: isSecureOrigin,
     path: "/",
     maxAge: 60 * 60 * 12,
+  });
+
+  // The pending-2FA proof is single use.
+  response.cookies.set(TWO_FA_PENDING_COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: isSecureOrigin,
+    path: "/api/auth",
+    maxAge: 0,
   });
 
   return response;

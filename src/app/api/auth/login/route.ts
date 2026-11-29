@@ -12,7 +12,10 @@ import {
   sha256Hex,
   timingSafeEqualStrings,
   createSessionToken,
+  createTwoFaPendingToken,
   SESSION_COOKIE_NAME,
+  TWO_FA_PENDING_COOKIE_NAME,
+  TWO_FA_PENDING_MAX_AGE_SECONDS,
   extractClientIp,
 } from "@/lib/security";
 import { issueOtpChallenge } from "@/lib/auth-server";
@@ -30,6 +33,33 @@ const LoginSchema = z.object({
     .min(20, "Personal Access API Key (pvf_user_...) is required")
     .max(200),
 });
+
+/**
+ * Attaches proof that the password and Personal Access Key step succeeded for
+ * this user. `/api/auth/verify-2fa` refuses to check a code without it.
+ */
+async function withTwoFaPendingCookie(
+  response: NextResponse,
+  userId: string,
+  request: Request
+): Promise<NextResponse> {
+  const isSecureOrigin =
+    request.url.startsWith("https://") ||
+    request.headers.get("x-forwarded-proto") === "https";
+
+  response.cookies.set(
+    TWO_FA_PENDING_COOKIE_NAME,
+    await createTwoFaPendingToken(userId),
+    {
+      httpOnly: true,
+      sameSite: "strict",
+      secure: isSecureOrigin,
+      path: "/api/auth",
+      maxAge: TWO_FA_PENDING_MAX_AGE_SECONDS,
+    }
+  );
+  return response;
+}
 
 export async function POST(request: Request) {
   const ip = extractClientIp(request.headers);
@@ -187,14 +217,18 @@ export async function POST(request: Request) {
         details: `Prompted TOTP Authenticator 2FA for "${user.username}".`,
       });
 
-      return NextResponse.json({
-        requires_2fa: true,
-        two_fa_mode: "totp",
-        user_id: user.id,
-        challenge_id: "totp_direct",
-        delivered_telegram: false,
-        expires_in: 300,
-      });
+      return withTwoFaPendingCookie(
+        NextResponse.json({
+          requires_2fa: true,
+          two_fa_mode: "totp",
+          user_id: user.id,
+          challenge_id: "totp_direct",
+          delivered_telegram: false,
+          expires_in: 300,
+        }),
+        user.id,
+        request
+      );
     }
 
     const challenge = await issueOtpChallenge({
@@ -212,14 +246,18 @@ export async function POST(request: Request) {
       details: `Issued 2FA login challenge for "${user.username}" (mode=${mode}, Telegram=${challenge.deliveredTelegram}).`,
     });
 
-    return NextResponse.json({
-      requires_2fa: true,
-      two_fa_mode: mode,
-      user_id: user.id,
-      challenge_id: challenge.challengeId,
-      delivered_telegram: challenge.deliveredTelegram,
-      expires_in: challenge.expiresInSeconds,
-    });
+    return withTwoFaPendingCookie(
+      NextResponse.json({
+        requires_2fa: true,
+        two_fa_mode: mode,
+        user_id: user.id,
+        challenge_id: challenge.challengeId,
+        delivered_telegram: challenge.deliveredTelegram,
+        expires_in: challenge.expiresInSeconds,
+      }),
+      user.id,
+      request
+    );
   }
 
   // When 2FA is not yet enrolled (or a super_admin has two_fa_enabled=1 without any configured

@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { checkRateLimit, logAdminAudit, logSecurityEvent } from "@/lib/db";
+import {
+  checkRateLimit,
+  isFailureLimitReached,
+  logAdminAudit,
+  logSecurityEvent,
+  recordFailedAttempt,
+} from "@/lib/db";
 import { getAuthenticatedUser, issueOtpChallenge } from "@/lib/auth-server";
 import {
   getAdminMasterPin,
@@ -9,7 +15,13 @@ import {
   SESSION_COOKIE_NAME,
   extractClientIp,
 } from "@/lib/security";
-import { getAdmin2FaRecord, verifyUser2FaFactor } from "@/lib/totp";
+import {
+  ADMIN_SECRET_FAILURE_WINDOW_MS,
+  ADMIN_SECRET_MAX_FAILURES_PER_WINDOW,
+  adminSecretFailureKey,
+  getAdmin2FaRecord,
+  verifyUser2FaFactor,
+} from "@/lib/totp";
 import { sendAdminTelegramAlert } from "@/lib/runtime-config";
 
 const UnlockSchema = z.discriminatedUnion("action", [
@@ -74,6 +86,21 @@ export async function POST(request: Request) {
     });
   }
 
+  // Wrong PIN and code guesses are capped per admin account, whatever IP they
+  // come from, and share one budget with the step-up prompts.
+  const failureKey = adminSecretFailureKey(auth.user.id);
+  if (
+    await isFailureLimitReached(failureKey, ADMIN_SECRET_MAX_FAILURES_PER_WINDOW)
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "Too many failed unlock attempts for this account. Wait 15 minutes.",
+      },
+      { status: 429 }
+    );
+  }
+
   const expectedPin = getAdminMasterPin();
   const pinMatches = timingSafeEqualStrings(
     parsed.data.master_pin.trim(),
@@ -81,6 +108,7 @@ export async function POST(request: Request) {
   );
 
   if (!pinMatches) {
+    await recordFailedAttempt(failureKey, ADMIN_SECRET_FAILURE_WINDOW_MS);
     await logSecurityEvent({
       userId: auth.user.id,
       eventType: "ADMIN_MASTER_PIN_FAILED",
@@ -128,6 +156,7 @@ export async function POST(request: Request) {
     });
 
     if (!factorRes.valid) {
+      await recordFailedAttempt(failureKey, ADMIN_SECRET_FAILURE_WINDOW_MS);
       await logAdminAudit({
         adminUserId: auth.user.id,
         adminUsername: auth.user.username,

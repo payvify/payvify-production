@@ -2,8 +2,10 @@ import crypto from "node:crypto";
 import QRCode from "qrcode";
 import {
   execute,
+  isFailureLimitReached,
   query,
   queryOne,
+  recordFailedAttempt,
   withTransaction,
   type Admin2FaSettingsRow,
   type AdminRecoveryCodeRow,
@@ -21,6 +23,25 @@ import { verifyOtpChallenge } from "./auth-server";
 
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/**
+ * Shared budget for wrong master-PIN and second-factor guesses on one admin
+ * account, counted across the unlock screen and every step-up prompt.
+ */
+export const ADMIN_SECRET_MAX_FAILURES_PER_WINDOW = 8;
+export const ADMIN_SECRET_FAILURE_WINDOW_MS = 15 * 60_000;
+
+export function adminSecretFailureKey(userId: string): string {
+  return `admin_secret_fail:${userId}`;
+}
+
+/** Wrong second-factor codes at login, per account. */
+export const LOGIN_2FA_MAX_FAILURES_PER_WINDOW = 5;
+export const LOGIN_2FA_FAILURE_WINDOW_MS = 15 * 60_000;
+
+export function login2FaFailureKey(userId: string): string {
+  return `login_2fa_fail:${userId}`;
+}
 
 /**
  * Encodes raw bytes into RFC 4648 Base32 without `=` padding (compatible with all Authenticator apps).
@@ -125,30 +146,75 @@ export function verifyTotpCode(
   timestampMs = Date.now(),
   windowSteps = 1
 ): boolean {
+  return (
+    findMatchingTotpStep(base32Secret, submittedCode, timestampMs, windowSteps) !==
+    null
+  );
+}
+
+/**
+ * Returns the 30-second time step a 6-digit code is valid for (within +/- 1 step
+ * of clock skew), or null when it matches none. The step identifies the code so
+ * it can be accepted once only.
+ */
+export function findMatchingTotpStep(
+  base32Secret: string,
+  submittedCode: string,
+  timestampMs = Date.now(),
+  windowSteps = 1
+): bigint | null {
   const cleanCode = (submittedCode || "").trim();
   if (!/^\d{6}$/.test(cleanCode)) {
-    return false;
+    return null;
   }
 
   let secretBytes: Buffer;
   try {
     secretBytes = decodeBase32(base32Secret);
   } catch {
-    return false;
+    return null;
   }
-  if (secretBytes.length === 0) return false;
+  if (secretBytes.length === 0) return null;
 
   const currentStep = BigInt(Math.floor(timestampMs / 1000 / 30));
+  let matched: bigint | null = null;
   for (let delta = -windowSteps; delta <= windowSteps; delta++) {
     const step = currentStep + BigInt(delta);
     if (step < 0n) continue;
     const candidate = computeTotpAtCounter(secretBytes, step);
-    if (timingSafeEqualStrings(candidate, cleanCode)) {
-      return true;
+    // No early exit: every candidate is compared so timing does not reveal
+    // which step matched.
+    if (timingSafeEqualStrings(candidate, cleanCode) && matched === null) {
+      matched = step;
     }
   }
 
-  return false;
+  return matched;
+}
+
+/**
+ * Marks an authenticator code as used. Returns false when the same code (same
+ * user, same time step) was already accepted, so an observed or phished code
+ * cannot be replayed inside its validity window.
+ *
+ * Stored as a pre-consumed row in `otp_challenges`, whose primary key makes the
+ * claim atomic; the daily maintenance cron purges it.
+ */
+async function claimTotpStep(userId: string, step: bigint): Promise<boolean> {
+  const res = await execute(
+    `INSERT INTO otp_challenges (
+       id, user_id, purpose, code_hash, attempts, max_attempts,
+       expires_at, consumed, metadata_json, created_at
+     ) VALUES ($1, $2, 'totp_used', '-', 0, 0, $3, 1, NULL, $4)
+     ON CONFLICT (id) DO NOTHING`,
+    [
+      `totp_${userId}_${step.toString()}`,
+      userId,
+      Date.now() + 10 * 60_000,
+      new Date().toISOString(),
+    ]
+  );
+  return res.rowCount > 0;
 }
 
 export function buildTotpOtpAuthUri(params: {
@@ -417,13 +483,23 @@ export async function verifyUser2FaFactor(params: {
 
   // 2. Check RFC 6238 TOTP Authenticator if enabled
   if (totpAllowed && /^\d{6}$/.test(clean) && record?.totp_secret_encrypted) {
+    let matchedStep: bigint | null = null;
     try {
       const secret = decryptAesGcm(record.totp_secret_encrypted);
-      if (verifyTotpCode(secret, clean)) {
-        return { valid: true, method: "totp" };
-      }
+      matchedStep = findMatchingTotpStep(secret, clean);
     } catch {
       // Fall through to OTP check if mode === 'both'
+    }
+
+    if (matchedStep !== null) {
+      if (await claimTotpStep(params.user.id, matchedStep)) {
+        return { valid: true, method: "totp" };
+      }
+      return {
+        valid: false,
+        error:
+          "This Authenticator code was already used. Wait for the next code.",
+      };
     }
 
     if (record.active_mode === "totp") {
@@ -481,6 +557,20 @@ export async function verifyAdminStepUp(params: {
   const pinTrimmed = (params.masterPin || "").trim();
   const codeTrimmed = (params.twoFaCode || "").trim();
 
+  // Wrong guesses are capped per admin account. Without this an unlocked
+  // session could try master PINs or codes here without limit, bypassing the
+  // limit on the unlock screen.
+  const failureKey = adminSecretFailureKey(params.user.id);
+  if (
+    await isFailureLimitReached(failureKey, ADMIN_SECRET_MAX_FAILURES_PER_WINDOW)
+  ) {
+    return {
+      valid: false,
+      error:
+        "Too many failed verification attempts. Wait 15 minutes before trying again.",
+    };
+  }
+
   const expectedPin = getAdminMasterPin();
   const pinValid =
     pinTrimmed.length > 0 && timingSafeEqualStrings(pinTrimmed, expectedPin);
@@ -497,6 +587,13 @@ export async function verifyAdminStepUp(params: {
       code: codeTrimmed,
       purpose: params.purpose || "wallet_lock",
     });
+  }
+
+  if (
+    (pinTrimmed.length > 0 && !pinValid) ||
+    (codeTrimmed.length > 0 && !codeResult.valid)
+  ) {
+    await recordFailedAttempt(failureKey, ADMIN_SECRET_FAILURE_WINDOW_MS);
   }
 
   if (params.requireBoth) {

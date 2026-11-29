@@ -1326,11 +1326,15 @@ export async function logAdminAudit(params: {
   );
 }
 
-export async function checkRateLimit(
+/**
+ * Counts one hit against `key` in a single atomic statement and returns the
+ * count inside the current window. Read-then-write would let parallel requests
+ * all see the same count and all pass.
+ */
+async function bumpRateLimitCounter(
   key: string,
-  maxRequests: number,
   windowMs: number
-): Promise<{ allowed: boolean; remaining: number; resetAt: number }> {
+): Promise<{ count: number; resetAt: number }> {
   await ensureDatabaseReady();
   const now = Date.now();
 
@@ -1338,39 +1342,64 @@ export async function checkRateLimit(
     await rawExecute("DELETE FROM rate_limits WHERE reset_at < $1", [now]);
   }
 
-  const existing = await rawQueryOne<{
-    count: number;
-    reset_at: string | number;
-  }>("SELECT count, reset_at FROM rate_limits WHERE key = $1", [key]);
+  const row = await rawQueryOne<{ count: number; reset_at: string | number }>(
+    `INSERT INTO rate_limits (key, count, reset_at)
+     VALUES ($1, 1, $2)
+     ON CONFLICT (key) DO UPDATE SET
+       count = CASE WHEN rate_limits.reset_at <= $3 THEN 1 ELSE rate_limits.count + 1 END,
+       reset_at = CASE WHEN rate_limits.reset_at <= $3 THEN EXCLUDED.reset_at ELSE rate_limits.reset_at END
+     RETURNING count, reset_at`,
+    [key, now + windowMs, now]
+  );
 
-  if (!existing || Number(existing.reset_at) <= now) {
-    const resetAt = now + windowMs;
-    await rawExecute(
-      `INSERT INTO rate_limits (key, count, reset_at)
-       VALUES ($1, 1, $2)
-       ON CONFLICT (key) DO UPDATE SET count = 1, reset_at = EXCLUDED.reset_at`,
-      [key, resetAt]
-    );
-    return { allowed: true, remaining: maxRequests - 1, resetAt };
-  }
-
-  const currentCount = Number(existing.count);
-  const existingResetAt = Number(existing.reset_at);
-
-  if (currentCount >= maxRequests) {
-    return { allowed: false, remaining: 0, resetAt: existingResetAt };
-  }
-
-  const nextCount = currentCount + 1;
-  await rawExecute("UPDATE rate_limits SET count = $1 WHERE key = $2", [
-    nextCount,
-    key,
-  ]);
   return {
-    allowed: true,
-    remaining: Math.max(0, maxRequests - nextCount),
-    resetAt: existingResetAt,
+    count: Number(row?.count ?? 1),
+    resetAt: Number(row?.reset_at ?? now + windowMs),
   };
+}
+
+export async function checkRateLimit(
+  key: string,
+  maxRequests: number,
+  windowMs: number
+): Promise<{ allowed: boolean; remaining: number; resetAt: number }> {
+  const { count, resetAt } = await bumpRateLimitCounter(key, windowMs);
+  return {
+    allowed: count <= maxRequests,
+    remaining: Math.max(0, maxRequests - count),
+    resetAt,
+  };
+}
+
+/**
+ * Failure-only limiter for secret guesses (PIN, OTP, TOTP, recovery codes).
+ * Unlike `checkRateLimit`, a correct attempt costs nothing, so a legitimate
+ * operator is never throttled for working quickly; only wrong guesses count.
+ *
+ * Call `isFailureLimitReached` before verifying and `recordFailedAttempt` after
+ * a wrong guess.
+ */
+export async function isFailureLimitReached(
+  key: string,
+  maxFailures: number
+): Promise<boolean> {
+  await ensureDatabaseReady();
+  const row = await rawQueryOne<{ count: number; reset_at: string | number }>(
+    "SELECT count, reset_at FROM rate_limits WHERE key = $1",
+    [key]
+  );
+  return (
+    Boolean(row) &&
+    Number(row!.reset_at) > Date.now() &&
+    Number(row!.count) >= maxFailures
+  );
+}
+
+export async function recordFailedAttempt(
+  key: string,
+  windowMs: number
+): Promise<void> {
+  await bumpRateLimitCounter(key, windowMs);
 }
 
 export async function logSecurityEvent(params: {

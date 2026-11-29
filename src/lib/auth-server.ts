@@ -1,5 +1,11 @@
 import { cookies } from "next/headers";
-import { execute, queryOne, type UserRow } from "./db";
+import {
+  execute,
+  isFailureLimitReached,
+  queryOne,
+  recordFailedAttempt,
+  type UserRow,
+} from "./db";
 import { getRuntimeConfig } from "./runtime-config";
 import {
   SESSION_COOKIE_NAME,
@@ -16,6 +22,9 @@ export interface AuthenticatedContext {
   session: SessionPayload;
   user: UserRow;
 }
+
+const OTP_MAX_FAILURES_PER_WINDOW = 10;
+const OTP_FAILURE_WINDOW_MS = 15 * 60_000;
 
 export async function getAuthenticatedUser(): Promise<AuthenticatedContext | null> {
   const cookieStore = await cookies();
@@ -132,6 +141,16 @@ export async function verifyOtpChallenge(params: {
     return { valid: false, error: "OTP must be a 6-digit numeric code." };
   }
 
+  // Each challenge allows a few tries, but new challenges can be requested, so
+  // wrong guesses are also capped per account and purpose across challenges.
+  const failureKey = `otp_fail:${params.purpose}:${params.userId}`;
+  if (await isFailureLimitReached(failureKey, OTP_MAX_FAILURES_PER_WINDOW)) {
+    return {
+      valid: false,
+      error: "Too many incorrect codes. Wait 15 minutes before trying again.",
+    };
+  }
+
   const row = await (params.challengeId
     ? queryOne<{
         id: string;
@@ -181,37 +200,53 @@ export async function verifyOtpChallenge(params: {
     };
   }
 
-  const attempts = Number(row.attempts);
   const maxAttempts = Number(row.max_attempts);
-  if (attempts >= maxAttempts) {
+
+  // Spend one attempt atomically before comparing. Reading the counter and
+  // writing it back separately let parallel requests all guess on one attempt.
+  const spent = await queryOne<{ attempts: number }>(
+    `UPDATE otp_challenges
+     SET attempts = attempts + 1
+     WHERE id = $1 AND consumed = 0 AND attempts < max_attempts
+     RETURNING attempts`,
+    [row.id]
+  );
+
+  if (!spent) {
     await execute("UPDATE otp_challenges SET consumed = 1 WHERE id = $1", [
       row.id,
     ]);
     return {
       valid: false,
-      error: "Maximum 3 OTP verification attempts exceeded. Request a new code.",
+      error: `Maximum ${maxAttempts} OTP verification attempts exceeded. Request a new code.`,
     };
   }
 
+  const attemptsUsed = Number(spent.attempts);
   const submittedHash = sha256Hex(cleanCode);
   const matches = timingSafeEqualStrings(submittedHash, row.code_hash);
 
   if (!matches) {
-    const nextAttempts = attempts + 1;
-    const shouldBurn = nextAttempts >= maxAttempts ? 1 : 0;
-    await execute(
-      "UPDATE otp_challenges SET attempts = $1, consumed = $2 WHERE id = $3",
-      [nextAttempts, shouldBurn, row.id]
-    );
+    await recordFailedAttempt(failureKey, OTP_FAILURE_WINDOW_MS);
+    if (attemptsUsed >= maxAttempts) {
+      await execute("UPDATE otp_challenges SET consumed = 1 WHERE id = $1", [
+        row.id,
+      ]);
+    }
     return {
       valid: false,
-      error: `Invalid 2FA code (${Math.max(0, maxAttempts - nextAttempts)} attempts remaining).`,
+      error: `Invalid 2FA code (${Math.max(0, maxAttempts - attemptsUsed)} attempts remaining).`,
     };
   }
 
-  await execute("UPDATE otp_challenges SET consumed = 1 WHERE id = $1", [
-    row.id,
-  ]);
+  // Single use, also under concurrency: only one request can flip the flag.
+  const consumed = await execute(
+    "UPDATE otp_challenges SET consumed = 1 WHERE id = $1 AND consumed = 0",
+    [row.id]
+  );
+  if (consumed.rowCount === 0) {
+    return { valid: false, error: "This 2FA code has already been used." };
+  }
 
   let parsedMeta: Record<string, unknown> | undefined;
   if (row.metadata_json) {

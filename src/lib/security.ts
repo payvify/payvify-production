@@ -209,6 +209,10 @@ export async function verifySessionToken(
     if (!payload.sub || typeof payload.username !== "string") {
       return null;
     }
+    // Purpose-bound tokens (e.g. the pending-2FA token) are never sessions.
+    if (payload.purpose !== undefined || payload.aud !== undefined) {
+      return null;
+    }
     return {
       sub: payload.sub,
       username: payload.username,
@@ -216,6 +220,50 @@ export async function verifySessionToken(
       twoFaVerified: Boolean(payload.twoFaVerified),
       adminPinVerified: Boolean(payload.adminPinVerified),
     };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Pending-2FA token: proof that the password and Personal Access Key step of
+ * login succeeded for one specific user, valid for ten minutes.
+ *
+ * `/api/auth/verify-2fa` requires it, so a second-factor code alone can never
+ * open a session. It is signed with the session secret but carries its own
+ * audience and purpose, and has no `username` claim, so it cannot be presented
+ * as a session cookie.
+ */
+export const TWO_FA_PENDING_COOKIE_NAME = "payvify_2fa_pending";
+export const TWO_FA_PENDING_MAX_AGE_SECONDS = 10 * 60;
+const TWO_FA_PENDING_AUDIENCE = "payvify:2fa-pending";
+const TWO_FA_PENDING_PURPOSE = "2fa_pending";
+
+export async function createTwoFaPendingToken(userId: string): Promise<string> {
+  return new SignJWT({ purpose: TWO_FA_PENDING_PURPOSE })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(userId)
+    .setIssuedAt()
+    .setIssuer("payvify.io")
+    .setAudience(TWO_FA_PENDING_AUDIENCE)
+    .setExpirationTime(`${TWO_FA_PENDING_MAX_AGE_SECONDS}s`)
+    .sign(getJwtSecretBytes());
+}
+
+/** Returns the user id the pending-2FA token was issued for, or null. */
+export async function verifyTwoFaPendingToken(
+  token: string | null | undefined
+): Promise<string | null> {
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, getJwtSecretBytes(), {
+      issuer: "payvify.io",
+      audience: TWO_FA_PENDING_AUDIENCE,
+    });
+    if (payload.purpose !== TWO_FA_PENDING_PURPOSE || !payload.sub) {
+      return null;
+    }
+    return payload.sub;
   } catch {
     return null;
   }
