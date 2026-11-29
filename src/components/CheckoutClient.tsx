@@ -33,6 +33,11 @@ import {
 } from "@/lib/chain-constants";
 import type { TranslationDictionary } from "@/i18n/en";
 import { AdSlotClient } from "./AdSlotClient";
+import {
+  ManualTransferGate,
+  NetworkSafetyWarning,
+  PaymentSummaryLine,
+} from "./CheckoutSafety";
 import { PayvifyLogo } from "./PayvifyLogo";
 
 export interface CheckoutInvoiceData {
@@ -824,6 +829,19 @@ export function CheckoutClient({
     }
   };
 
+  // 1 awaiting payment, 2 transaction seen (or submitted from the wallet),
+  // 3 counting confirmations, 4 confirmed.
+  const progressStage =
+    invoice.status === "paid"
+      ? 4
+      : invoice.status === "confirming"
+        ? Number(invoice.confirmations) > 0
+          ? 3
+          : 2
+        : walletBusy
+          ? 2
+          : 1;
+
   const mins = String(Math.floor(remainingSeconds / 60)).padStart(2, "0");
   const secs = String(remainingSeconds % 60).padStart(2, "0");
 
@@ -896,99 +914,63 @@ export function CheckoutClient({
       </div>
 
       <div className="p-6 sm:p-8 space-y-6">
-        {/* Animated 3-Stage Verification Progress Tracker */}
+        {/* 4-stage payment progress */}
         {!invoice.allow_open_amount && invoice.status !== "expired" && (
           <nav
-            aria-label="Payment Settlement Progress"
+            aria-label="Payment progress"
             className="p-3.5 rounded-2xl bg-carbon-950/90 border border-white/[0.08] space-y-2.5"
           >
-            <ol className="grid grid-cols-3 gap-2 text-[11px] sm:text-xs font-semibold">
-              <li
-                aria-current={
-                  invoice.status === "pending" && !walletBusy
-                    ? "step"
-                    : undefined
-                }
-                className={`flex items-center gap-1.5 ${
-                  invoice.status === "pending" && !walletBusy
-                    ? "text-emerald-300"
-                    : "text-slate-300"
-                }`}
-              >
-                <span
-                  className={`w-2 h-2 rounded-full shrink-0 ${
-                    invoice.status === "pending" && !walletBusy
-                      ? "bg-emerald-400"
-                      : "bg-emerald-500/70"
-                  }`}
-                  aria-hidden="true"
-                />
-                <span className="truncate">1. Awaiting Payment</span>
-              </li>
-              <li
-                aria-current={
-                  invoice.status === "confirming" || walletBusy
-                    ? "step"
-                    : undefined
-                }
-                className={`flex items-center justify-center gap-1.5 ${
-                  invoice.status === "confirming" || walletBusy
-                    ? "text-sky-300"
-                    : invoice.status === "paid"
-                      ? "text-slate-300"
-                      : "text-slate-500"
-                }`}
-              >
-                <span
-                  className={`w-2 h-2 rounded-full shrink-0 ${
-                    invoice.status === "confirming" || walletBusy
-                      ? "bg-sky-400"
-                      : invoice.status === "paid"
-                        ? "bg-emerald-500/70"
-                        : "bg-slate-700"
-                  }`}
-                  aria-hidden="true"
-                />
-                <span className="truncate">
-                  {isBitcoin
-                    ? "2. Mempool / Block"
-                    : "2. Verifying On-Chain"}
-                </span>
-              </li>
-              <li
-                aria-current={invoice.status === "paid" ? "step" : undefined}
-                className={`flex items-center justify-end gap-1.5 ${
-                  invoice.status === "paid"
-                    ? "text-emerald-300"
-                    : "text-slate-500"
-                }`}
-              >
-                <span
-                  className={`w-2 h-2 rounded-full shrink-0 ${
-                    invoice.status === "paid"
-                      ? "bg-emerald-400"
-                      : "bg-slate-700"
-                  }`}
-                  aria-hidden="true"
-                />
-                <span className="truncate">3. Confirmed &amp; Settled</span>
-              </li>
+            <ol className="grid grid-cols-4 gap-2 text-[11px] sm:text-xs font-semibold">
+              {[
+                { n: 1, short: "Awaiting", full: "Awaiting payment" },
+                { n: 2, short: "Detected", full: "Transaction detected" },
+                { n: 3, short: "Confirming", full: "Confirming blocks" },
+                { n: 4, short: "Confirmed", full: "Payment confirmed" },
+              ].map((step) => {
+                const active = step.n === progressStage;
+                const done = step.n < progressStage;
+                return (
+                  <li
+                    key={step.n}
+                    aria-current={active ? "step" : undefined}
+                    title={step.full}
+                    className={`flex items-center gap-1.5 ${
+                      active
+                        ? progressStage === 4
+                          ? "text-emerald-300"
+                          : "text-sky-300"
+                        : done
+                          ? "text-slate-300"
+                          : "text-slate-500"
+                    }`}
+                  >
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        active
+                          ? progressStage === 4
+                            ? "bg-emerald-400"
+                            : "bg-sky-400"
+                          : done
+                            ? "bg-emerald-500/70"
+                            : "bg-slate-700"
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">
+                      <span className="sm:hidden">{step.n}. {step.short}</span>
+                      <span className="hidden sm:inline">{step.n}. {step.full}</span>
+                    </span>
+                  </li>
+                );
+              })}
             </ol>
             <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
               <div
-                style={{
-                  transform: `scaleX(${
-                    invoice.status === "paid"
-                      ? 1
-                      : invoice.status === "confirming" || walletBusy
-                        ? 0.66
-                        : 0.33
-                  })`,
-                }}
+                style={{ transform: `scaleX(${progressStage / 4})` }}
                 className={`h-full w-full rounded-full checkout-stage-fill ${
-                  invoice.status === "paid"
+                  progressStage === 4
                     ? "bg-emerald-400"
-                    : invoice.status === "confirming" || walletBusy
+                    : progressStage > 1
                       ? "bg-gradient-to-r from-emerald-400 to-sky-400"
                       : "bg-emerald-500/75"
                 }`}
@@ -1088,22 +1070,21 @@ export function CheckoutClient({
                   {invoice.pay_amount}{" "}
                   <span className="text-emerald-400">{invoice.currency}</span>
                 </div>
+                <PaymentSummaryLine
+                  payAmount={invoice.pay_amount}
+                  currency={invoice.currency}
+                  baseAmountUsd={invoice.base_amount}
+                  status={invoice.status}
+                  defaultFiat={invoice.currency === "EURC" ? "EUR" : undefined}
+                />
                 {btcSatoshisLabel && (
                   <p className="text-xs font-mono tabular-metric text-cyan-300 mt-1">
-                    {btcSatoshisLabel} &middot; USD Equivalent: $
-                    {invoice.base_amount.toFixed(2)}
+                    {btcSatoshisLabel}
                   </p>
                 )}
                 {invoice.currency === "EURC" && (
                   <p className="text-xs font-mono tabular-metric text-cyan-300 mt-1">
-                    1 EURC = 1 euro &middot; USD Equivalent: $
-                    {invoice.base_amount.toFixed(2)}
-                  </p>
-                )}
-                {isSolana && invoice.currency === "SOL" && (
-                  <p className="text-xs font-mono tabular-metric text-cyan-300 mt-1">
-                    USD Equivalent: ${invoice.base_amount.toFixed(2)} &middot;
-                    ~0.4s Solana Block Time
+                    1 EURC = 1 euro
                   </p>
                 )}
                 {isEvmNetwork(invoice.network) &&
@@ -1274,6 +1255,16 @@ export function CheckoutClient({
             {/* PENDING LOCKED PAYMENT CONTROLS */}
             {invoice.status === "pending" && (
               <div className="space-y-6">
+                <NetworkSafetyWarning
+                  network={invoice.network}
+                  networkName={invoice.network_name}
+                  currency={invoice.currency}
+                  payAmount={invoice.pay_amount}
+                  routerOnly={isEvmRouterInvoice}
+                  routerAddress={invoice.router_address}
+                  explorerUrl={invoice.explorer_url}
+                />
+
                 {!isBitcoin && (
                   <div
                     role="tablist"
@@ -1390,6 +1381,12 @@ export function CheckoutClient({
                   </div>
                 ) : (
                   <div className="space-y-5 p-5 rounded-xl bg-carbon-950 border border-slate-800">
+                    <ManualTransferGate
+                      enabled={!isEvmRouterInvoice}
+                      invoiceId={invoice.invoice_id}
+                      currency={invoice.currency}
+                      networkName={invoice.network_name}
+                    >
                     <div className="flex flex-col sm:flex-row items-center gap-6">
                       {qrDataUrl && (
                         <div className="p-2.5 rounded-xl bg-carbon-900 border border-slate-700 shrink-0">
@@ -1431,9 +1428,10 @@ export function CheckoutClient({
                           <p className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200">
                             Do not send {invoice.currency} directly to the
                             merchant or to the router address for this invoice.
-                            A plain transfer cannot be matched to it, and
-                            tokens sent to the router contract cannot be
-                            recovered.
+                            A plain transfer cannot be matched to it. Tokens
+                            sent to the router contract by mistake are not
+                            credited and can only be returned by hand by the
+                            platform operator.
                           </p>
                         </div>
                       ) : (
@@ -1497,6 +1495,7 @@ export function CheckoutClient({
                       </div>
                       )}
                     </div>
+                    </ManualTransferGate>
 
                     {showBtcMultiOutputBreakdown && (
                       <div className="p-3.5 rounded-xl bg-carbon-900 border border-slate-800 space-y-1.5 text-xs font-mono tabular-metric">
