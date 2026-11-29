@@ -65,6 +65,8 @@ export interface ChainWalletInspectionResult {
   router_onchain_treasury?: string | null;
   /** Wallet that can change the router's fee and treasury. EVM only. */
   router_onchain_owner?: string | null;
+  /** Contract version ("1" for the first deployment, "2" for the current source). EVM only. */
+  router_onchain_version?: string | null;
   /** Differences between the contract and the admin settings, in plain words. */
   router_config_mismatches?: string[];
 }
@@ -203,6 +205,7 @@ export async function POST(request: Request) {
           router_onchain_fee_bps: onChain ? onChain.feeBps : null,
           router_onchain_treasury: onChain ? onChain.treasuryWallet : null,
           router_onchain_owner: onChain ? onChain.owner : null,
+          router_onchain_version: onChain ? onChain.version : null,
           router_config_mismatches: mismatches,
         };
       } catch (err) {

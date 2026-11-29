@@ -15,12 +15,19 @@ const ROUTER_READ_ABI = parseAbi([
   "function feeBps() view returns (uint256)",
   "function treasuryWallet() view returns (address)",
   "function owner() view returns (address)",
+  "function VERSION() view returns (string)",
 ]);
 
 export interface RouterOnChainConfig {
   feeBps: number;
   treasuryWallet: string;
   owner: string;
+  /**
+   * Contract version. The first deployment has no `VERSION()` and reports "1".
+   * Version 1 can have an invoice blocked by a third party and cannot return
+   * tokens sent to it by mistake; version 2 fixes both.
+   */
+  version: string;
 }
 
 const ROUTER_CONFIG_TTL_MS = 60_000;
@@ -40,7 +47,7 @@ function getCache() {
 }
 
 /**
- * Returns the router's on-chain fee, treasury and owner, or null when the
+ * Returns the router's on-chain fee, treasury, owner and version, or null when the
  * address is not a readable PayvifyRouter (no contract there, wrong contract,
  * or every RPC endpoint failed).
  */
@@ -66,15 +73,21 @@ export async function readRouterOnChainConfig(
   try {
     const config = await withRpcFailover(network, async (client) => {
       const contract = { address: address as Address, abi: ROUTER_READ_ABI };
-      const [feeBps, treasuryWallet, owner] = await Promise.all([
+      const [feeBps, treasuryWallet, owner, version] = await Promise.all([
         client.readContract({ ...contract, functionName: "feeBps" }),
         client.readContract({ ...contract, functionName: "treasuryWallet" }),
         client.readContract({ ...contract, functionName: "owner" }),
+        // Absent on the first deployment, where the call reverts.
+        client
+          .readContract({ ...contract, functionName: "VERSION" })
+          .then((value) => String(value).slice(0, 8) || "1")
+          .catch(() => "1"),
       ]);
       return {
         feeBps: Number(feeBps),
         treasuryWallet: String(treasuryWallet),
         owner: String(owner),
+        version,
       };
     });
 

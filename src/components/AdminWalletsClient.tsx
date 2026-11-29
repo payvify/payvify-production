@@ -609,6 +609,19 @@ export function AdminWalletsClient({
                               Owner: {row.router_onchain_owner}
                             </div>
                           )}
+                          {row.router_onchain_version && (
+                            <div
+                              className={
+                                row.router_onchain_version === "1"
+                                  ? "text-amber-300"
+                                  : "text-slate-400"
+                              }
+                            >
+                              Contract version: v{row.router_onchain_version}
+                              {row.router_onchain_version === "1" &&
+                                " — an invoice can be blocked by a third party and stray tokens cannot be returned; deploy v2 and enter its address here"}
+                            </div>
+                          )}
                         </div>
                       )}
                       {(row.router_config_mismatches || []).map((msg) => (

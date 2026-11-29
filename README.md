@@ -81,6 +81,7 @@ npm run dev
 | `npm run admin:promote -- <username>` | Give an account the `super_admin` role |
 | `npm run aml:seed-ofac` | Load the sanctions screening list |
 | `npm run compile:contracts` | Compile `PayvifyRouter.sol` |
+| `npm run test:contracts` | Run the contract tests on Hardhat's in-memory network |
 | `npm run deploy:<network>` | Deploy the router (`base`, `polygon`, `arbitrum`, `bsc`, `base-sepolia`) |
 
 ## How a payment is recognised
@@ -105,5 +106,16 @@ The maintenance cron is defined in `vercel.json`. How quickly an unattended paym
 ## Smart contract
 
 `PayvifyRouter.processPayment` pulls the invoiced tokens from the payer and sends the merchant share and the fee in one transaction. The fee is capped at 5% in the contract. The contract has not been audited by a third party.
+
+The source in this repository is version 2. It differs from the first deployment in four ways, and keeps `processPayment` and the `PaymentRouted` event unchanged:
+
+- A payment is identified by the invoice id together with the merchant, token and amount. In version 1 the invoice id alone was the key, so anyone could call the contract with someone else's invoice id and a dust amount and make the real payment revert.
+- `rescueTokens` lets the owner return tokens that were sent to the contract by mistake. Version 1 had no way to move them. No payment leaves a balance in the contract, so this is not a way to hold customer funds.
+- Ownership moves in two steps (`transferOwnership`, then `acceptOwnership` from the new wallet).
+- The contract cannot be named as the merchant.
+
+The contract is not upgradeable: moving to version 2 means deploying a new contract on each network and entering its address in Admin, Wallets. Each invoice stores the router it was created with, so invoices opened before the switch are still verified against the old contract. Admin, Wallets shows the version of the contract behind each address.
+
+To see what a deployment would cost without sending anything, set `DRY_RUN=1` (PowerShell: `$env:DRY_RUN=1; npm run deploy:base`). It prints the gas estimate, the current cost and the deployer's balance, and stops.
 
 After deploying, enter the contract address for that network in Admin, Wallets. Until an address is set, invoices on that network use `direct_p2p`.

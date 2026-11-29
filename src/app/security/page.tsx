@@ -137,7 +137,7 @@ export default function SecurityPage() {
               5. Dual-Layer Anti-Replay Verification
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              Both <code className="font-mono">PayvifyRouter.sol</code> (<code className="font-mono">processedInvoices[invoiceId]</code>) and <code className="font-mono">POST /api/verify-payment</code> enforce strict transaction-to-invoice binding, rejecting cross-invoice hash reuse (<code className="font-mono">TX_REPLAY_REJECTED</code>), chain mismatches (<code className="font-mono">WRONG_NETWORK</code>), and underpaid token transfers.
+              Both <code className="font-mono">PayvifyRouter.sol</code> (which refuses to route the same payment twice) and <code className="font-mono">POST /api/verify-payment</code> enforce strict transaction-to-invoice binding, rejecting cross-invoice hash reuse (<code className="font-mono">TX_REPLAY_REJECTED</code>), chain mismatches (<code className="font-mono">WRONG_NETWORK</code>), and underpaid token transfers.
             </p>
           </div>
 

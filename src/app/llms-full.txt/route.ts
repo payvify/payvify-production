@@ -224,10 +224,10 @@ Legal Policy Versions: Terms v${termsVersion}, Privacy v${privacyVersion}, Cooki
 Payvify eliminates custodial intermediary risk, rolling reserves, withdrawal delays, and chargebacks by executing payment splitting atomically on-chain:
 
 1. **EVM Atomic Router Split (\`PayvifyRouter.sol\` — Solidity 0.8.20):**
-   - Built with OpenZeppelin \`SafeERC20\`, \`ReentrancyGuard\`, and \`Ownable\`.
+   - Built with OpenZeppelin \`SafeERC20\`, \`ReentrancyGuard\`, and \`Ownable\`. The contract has not had a third-party audit.
    - When a customer pays an invoice via \`processPayment(bytes32 invoiceId, address merchant, address token, uint256 totalAmount)\`, the contract atomically transfers ${netMerchantPct}% (\`merchantAmount\`) directly from the payer to the merchant's self-custody wallet and ${activeFee.toFixed(2)}% (\`feeAmount\`) to the protocol treasury in a single transaction.
-   - \`processedInvoices[invoiceId]\` enforces cryptographic on-chain replay protection so no invoice hash can ever be settled twice.
-   - \`MAX_FEE_BPS = 500\` (5.00%) is a compile-time \`constant\` in Solidity, guaranteeing mathematically that the protocol fee can never exceed 5.00% and that the contract holds zero token balances between transactions.
+   - The contract records each payment before moving tokens and refuses to route the same payment twice, so a payer cannot pay one invoice twice by accident.
+   - \`MAX_FEE_BPS = 500\` (5.00%) is a compile-time \`constant\`, so the fee can never exceed 5.00%. The contract owner can change the fee up to that cap, the treasury address and the token whitelist. Payments move from the payer straight to the merchant and treasury; the contract takes no custody of them.
    - If a merchant or chain operates without a router contract, Payvify supports \`direct_p2p\` micro-decimal verification mode sending 100% directly to the merchant's wallet.
 
 2. **Solana Mainnet Native Atomic Settlement (~0.4s block time):**
