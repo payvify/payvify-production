@@ -34,6 +34,7 @@ import {
   convertUsdToNativeAssetUnits,
 } from "./price-feed";
 import { getRouterOnChainFeePercent } from "./router-onchain";
+import { optionalCallbackUrl } from "./callback-url-schema";
 import { generateId, sanitizePlainText } from "./security";
 import {
   buildSolanaPaymentMemo,
@@ -76,15 +77,7 @@ export const BaseCreateInvoiceSchema = z.object({
     "bitcoin",
   ]),
   order_id: z.string().min(1).max(128),
-  callback_url: z
-    .string()
-    .url()
-    .refine(
-      (u) => u.startsWith("http://") || u.startsWith("https://"),
-      "callback_url must use http or https protocol"
-    )
-    .optional()
-    .or(z.literal("")),
+  callback_url: optionalCallbackUrl(),
   success_url: z
     .string()
     .url()

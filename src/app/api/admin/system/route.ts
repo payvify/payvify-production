@@ -39,7 +39,8 @@ const SystemSettingsPatchSchema = z.object({
   chain_enabled_solana: z.boolean().optional(),
   chain_enabled_bitcoin: z.boolean().optional(),
   chain_enabled_base_sepolia: z.boolean().optional(),
-  platform_fee_bps: z.number().int().min(0).max(500).optional(),
+  // Accepted only so the attempt can be refused with an explanation (see PATCH).
+  platform_fee_bps: z.unknown().optional(),
   invoice_expiry_minutes: z.number().int().min(5).max(1440).optional(),
   min_invoice_usd: z.number().min(0.1).max(100000).optional(),
   max_invoice_usd: z.number().min(1).max(10000000).optional(),
@@ -98,6 +99,21 @@ export async function PATCH(request: Request) {
       Object.values(parsed.error.flatten().fieldErrors).flat()[0] ||
       "Invalid system settings payload.";
     return NextResponse.json({ error: firstIssue }, { status: 400 });
+  }
+
+  // The platform fee is money policy. It can only be changed through
+  // PUT /api/admin/settings, which demands step-up verification (master PIN or
+  // a current 2FA code). This route has no step-up, so it must not offer a way
+  // around that.
+  if (parsed.data.platform_fee_bps !== undefined) {
+    return NextResponse.json(
+      {
+        error:
+          "The platform fee cannot be changed here. Use Settings, which requires step-up verification.",
+        code: "STEP_UP_REQUIRED",
+      },
+      { status: 403 }
+    );
   }
 
   if (
@@ -187,15 +203,6 @@ export async function PATCH(request: Request) {
     );
   }
 
-  if (parsed.data.platform_fee_bps !== undefined) {
-    const bps = parsed.data.platform_fee_bps;
-    await setSystemSetting("platform_fee_bps", String(bps));
-    await execute(
-      "UPDATE platform_settings SET fee_percent = $1, updated_at = $2 WHERE id = 1",
-      [bps / 100, new Date().toISOString()]
-    );
-    changedKeys.push("platform_fee_bps");
-  }
 
   const numericKeys = [
     "invoice_expiry_minutes",

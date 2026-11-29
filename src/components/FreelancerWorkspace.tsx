@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
+import { toCsvCell } from "@/lib/csv";
 import {
   Zap,
   QrCode,
@@ -302,14 +303,6 @@ export function FreelancerWorkspace({
       "block_explorer_url",
     ];
 
-    const escapeCsv = (val: unknown): string => {
-      const str = val === null || val === undefined ? "" : String(val);
-      if (/[",\n\r]/.test(str)) {
-        return `"${str.replace(/"/g, '""')}"`;
-      }
-      return str;
-    };
-
     const rows = invoices.map((inv) => {
       const explorerLink = inv.tx_hash
         ? getExplorerTxUrl(inv.network, inv.tx_hash)
@@ -332,7 +325,7 @@ export function FreelancerWorkspace({
         inv.tx_hash || "",
         explorerLink,
       ]
-        .map(escapeCsv)
+        .map(toCsvCell)
         .join(",");
     });
 

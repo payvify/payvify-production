@@ -7,6 +7,7 @@ import {
   type WebhookLogRow,
 } from "./db";
 import { decryptAesGcm, generateId, signWebhookPayload } from "./security";
+import { UnsafeOutboundUrlError, postToCallbackUrl } from "./safe-outbound";
 
 export interface WebhookDispatchResult {
   dispatched: boolean;
@@ -123,8 +124,9 @@ export async function dispatchInvoiceWebhook(
   let success = false;
 
   try {
-    const response = await fetch(targetUrl, {
-      method: "POST",
+    // The destination is merchant-supplied: public hosts only, no redirects.
+    const response = await postToCallbackUrl({
+      url: targetUrl,
       headers: {
         "Content-Type": "application/json",
         "User-Agent": "Payvify-Webhook-Dispatcher/1.0",
@@ -133,19 +135,28 @@ export async function dispatchInvoiceWebhook(
         "X-Payvify-Delivery": logId,
       },
       body: payloadJson,
-      signal: AbortSignal.timeout(8000),
+      timeoutMs: 8000,
+      maxResponseBytes: 1000,
     });
 
     httpStatus = response.status;
-    const text = await response.text();
-    responseBody = text.slice(0, 1000);
-    success = response.ok;
+    responseBody = response.body.slice(0, 1000);
+    success = response.status >= 200 && response.status < 300;
+    if (response.status >= 300 && response.status < 400) {
+      responseBody =
+        `Redirects are not followed (HTTP ${response.status}). Point callback_url at the final endpoint. ${responseBody}`.slice(
+          0,
+          1000
+        );
+    }
   } catch (err) {
     httpStatus = 0;
     responseBody =
-      err instanceof Error
-        ? `Network/Connection Error: ${err.message}`.slice(0, 1000)
-        : "Webhook connection failed";
+      err instanceof UnsafeOutboundUrlError
+        ? `Blocked: ${err.message}`.slice(0, 1000)
+        : err instanceof Error
+          ? `Network/Connection Error: ${err.message}`.slice(0, 1000)
+          : "Webhook connection failed";
     success = false;
   }
 

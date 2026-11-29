@@ -421,7 +421,47 @@ declare global {
     | undefined;
 }
 
-function shouldUseSsl(connectionString: string): boolean | { rejectUnauthorized: boolean } {
+/**
+ * Certificate authority for the database's TLS certificate, as PEM text in
+ * `DATABASE_CA_CERT`. Managed PostgreSQL providers such as Supabase sign their
+ * server certificates with their own CA, which is not in the system trust
+ * store, so verification is only possible when that CA is supplied. Line breaks
+ * may be written as `\n` for environments that keep variables on one line.
+ */
+function readDatabaseCaCertificate(): string | null {
+  const raw = (process.env.DATABASE_CA_CERT || "").trim();
+  if (!raw) return null;
+  const pem = raw.includes("\\n") ? raw.replace(/\\n/g, "\n") : raw;
+  return pem.includes("-----BEGIN CERTIFICATE-----") ? pem : null;
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __payvifyDbTlsWarned: boolean | undefined;
+}
+
+function shouldUseSsl(
+  connectionString: string
+): boolean | { rejectUnauthorized: boolean; ca?: string } {
+  // With the provider's CA available the connection is fully verified:
+  // certificate chain and host name. Without it the traffic is still encrypted
+  // but the server's identity is not checked, which is logged once so the gap
+  // is visible instead of silent.
+  const ca = readDatabaseCaCertificate();
+  if (ca) {
+    return { rejectUnauthorized: true, ca };
+  }
+  if (
+    process.env.NODE_ENV === "production" &&
+    process.env.NEXT_PHASE !== "phase-production-build" &&
+    !globalThis.__payvifyDbTlsWarned
+  ) {
+    globalThis.__payvifyDbTlsWarned = true;
+    console.warn(
+      "[Payvify DB] DATABASE_CA_CERT is not set: the database connection is encrypted but the server certificate is not verified."
+    );
+  }
+
   try {
     const parsed = new URL(connectionString);
     const host = parsed.hostname.toLowerCase();

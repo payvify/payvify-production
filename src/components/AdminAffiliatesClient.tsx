@@ -15,6 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import { getExplorerTxUrl, type NetworkKey } from "@/lib/chain-constants";
+import { toCsvRow } from "@/lib/csv";
 import type {
   AdminAffiliatesOverview,
   AdminAffiliateRowSummary,
@@ -94,9 +95,16 @@ export function AdminAffiliatesClient({
     );
     const header =
       "affiliate_id,username,referral_code,chain,token,payout_address,amount_usd";
-    const lines = cleanEligible.map(
-      (r) =>
-        `${r.user_id},${r.username},${r.referral_code},${r.payout_chain},${r.payout_token},${r.payout_address},${r.unpaid_usd.toFixed(6)}`
+    const lines = cleanEligible.map((r) =>
+      toCsvRow([
+        r.user_id,
+        r.username,
+        r.referral_code,
+        r.payout_chain,
+        r.payout_token,
+        r.payout_address,
+        r.unpaid_usd.toFixed(6),
+      ])
     );
     const csv = [header, ...lines].join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });

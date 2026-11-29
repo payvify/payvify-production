@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { optionalCallbackUrl } from "@/lib/callback-url-schema";
 import {
   execute,
   logSecurityEvent,
@@ -49,7 +50,7 @@ const optionalBitcoinSchema = z
 const CreateStoreSchema = z.object({
   name: z.string().min(2).max(80),
   website_url: z.string().url().optional().or(z.literal("")),
-  callback_url: z.string().url().optional().or(z.literal("")),
+  callback_url: optionalCallbackUrl(),
   default_settlement_mode: z
     .enum(["auto", "router_split", "direct_p2p"])
     .optional(),
@@ -194,7 +195,7 @@ export async function POST(request: Request) {
 const UpdateStoreSchema = z.object({
   store_id: z.string().min(4),
   name: z.string().min(2).max(80),
-  callback_url: z.string().url().optional().or(z.literal("")),
+  callback_url: optionalCallbackUrl(),
   default_settlement_mode: z.enum(["auto", "router_split", "direct_p2p"]),
   wallet_base: z.string().refine((a) => isValidEvmAddress(a.trim())),
   wallet_polygon: z.string().refine((a) => isValidEvmAddress(a.trim())),
