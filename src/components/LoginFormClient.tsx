@@ -51,7 +51,7 @@ export function LoginFormClient({ dict }: { dict: TranslationDictionary }) {
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error || "Sign-in failed.");
         return;
@@ -101,7 +101,7 @@ export function LoginFormClient({ dict }: { dict: TranslationDictionary }) {
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error || "Invalid 2FA code.");
         return;

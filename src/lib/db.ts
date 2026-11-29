@@ -1162,6 +1162,10 @@ const MARKED_SCHEMA_MIGRATIONS: ReadonlyArray<{ key: string; sql: string }> = [
   { key: "schema_fee_ledger_v1", sql: FEE_LEDGER_DDL },
   { key: "schema_telegram_hub_v1", sql: TELEGRAM_HUB_DDL },
   { key: "schema_universal_checkout_v1", sql: UNIVERSAL_CHECKOUT_DDL },
+  {
+    key: "schema_affiliate_payout_tx_unique_v1",
+    sql: "CREATE UNIQUE INDEX IF NOT EXISTS idx_affiliate_payouts_chain_tx ON affiliate_payouts (payout_chain, lower(tx_hash))",
+  },
 ];
 
 async function applyMarkedSchemaMigrations(): Promise<void> {

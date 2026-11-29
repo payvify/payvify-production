@@ -50,7 +50,7 @@ export function AdminAuditClient({
       if (q.trim()) params.set("q", q.trim());
       if (action && action !== "ALL") params.set("action", action);
       const res = await fetch(`/api/admin/audit?${params.toString()}`);
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setFailedWebhooks(data.failed_webhooks || []);
         setAuditLogs(data.audit_logs || []);
@@ -72,7 +72,7 @@ export function AdminAuditClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ invoice_id: invoiceId }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (data.success) {
         setNotice({
           type: "success",

@@ -88,13 +88,24 @@ export function AdminOverviewClient({
     patch: { is_verified?: boolean; status?: "active" | "banned" }
   ) => {
     setBusyId(userId);
+    setSystemNotice(null);
     try {
-      await fetch("/api/admin/merchants", {
+      const res = await fetch("/api/admin/merchants", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ user_id: userId, ...patch }),
       });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setSystemNotice({
+          type: "error",
+          text: (data as { error?: string }).error || "The account could not be updated.",
+        });
+        return;
+      }
       router.refresh();
+    } catch {
+      setSystemNotice({ type: "error", text: "Network error: the account was not updated." });
     } finally {
       setBusyId(null);
     }
@@ -110,13 +121,15 @@ export function AdminOverviewClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           maintenance_mode: maintenanceMode,
+          // Checkout is paused while either flag is on: both follow this switch.
+          maintenance_checkout_paused: maintenanceMode,
           maintenance_message: maintenanceMessage,
           terms_version: termsVersion,
           privacy_version: privacyVersion,
           cookie_policy_version: cookiePolicyVersion,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setSystemNotice({
           type: "error",
@@ -510,15 +523,20 @@ export function AdminOverviewClient({
                       data-label="Amount"
                       className="font-mono text-xs font-bold text-white"
                     >
-                      {inv.network
-                        ? `${inv.pay_amount} ${inv.currency}`
-                        : `${Number(inv.base_amount).toFixed(2)} USD`}
+                      {Number(inv.allow_open_amount) === 1
+                        ? "Open amount"
+                        : inv.network
+                          ? `${inv.pay_amount} ${inv.currency}`
+                          : `${Number(inv.base_amount).toFixed(2)} USD`}
+                      <span className="block text-[10px] font-normal text-slate-500">
+                        ${Number(inv.base_amount).toFixed(2)}
+                      </span>
                     </td>
                     <td
                       data-label="Fee"
                       className="font-mono text-xs text-emerald-400"
                     >
-                      {inv.network ? `${inv.fee_amount} ${inv.currency}` : "-"}
+                      {inv.network && Number(inv.fee_amount) > 0 ? `$${Number(inv.fee_amount).toFixed(2)}` : "-"}
                     </td>
                     <td data-label="Network" className="font-mono text-xs">
                       {inv.network

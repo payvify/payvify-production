@@ -103,7 +103,7 @@ export function AdminSettingsClient({
           chain_enabled_base_sepolia: chainEnabled.base_sepolia,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setBanner({
           type: "error",
@@ -157,7 +157,7 @@ export function AdminSettingsClient({
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setBanner({
           type: "error",

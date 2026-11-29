@@ -162,10 +162,10 @@ export function OnboardingChecklist({
           currency: "USDC",
           network: DEFAULT_INVOICE_NETWORK,
           order_id: `QUICKSTART-${Date.now().toString().slice(-5)}`,
-          description: "Quick Start Test Checkout",
+          description: "Example checkout (no payment needed)",
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.invoice_id) {
         router.refresh();
         window.open(`/pay/${data.invoice_id}`, "_blank", "noopener,noreferrer");

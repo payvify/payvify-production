@@ -200,12 +200,22 @@ export function DeveloperWorkspace({
   };
 
   const handleRevealStoreSecrets = async (storeId: string) => {
-    const res = await fetch("/api/merchant/stores", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ store_id: storeId, action: "reveal_secrets" }),
-    });
-    const data = await res.json();
+    let res: Response;
+    try {
+      res = await fetch("/api/merchant/stores", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ store_id: storeId, action: "reveal_secrets" }),
+      });
+    } catch {
+      setBanner({ type: "error", text: "Network error: the keys could not be shown." });
+      return;
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setBanner({ type: "error", text: data.error || "The keys could not be shown." });
+      return;
+    }
     if (res.ok) {
       setRevealedSecrets((prev) => ({
         ...prev,
@@ -222,12 +232,18 @@ export function DeveloperWorkspace({
     action: "rotate_api_key" | "rotate_webhook_secret"
   ) => {
     setBanner(null);
-    const res = await fetch("/api/merchant/stores", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ store_id: storeId, action }),
-    });
-    const data = await res.json();
+    let res: Response;
+    try {
+      res = await fetch("/api/merchant/stores", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ store_id: storeId, action }),
+      });
+    } catch {
+      setBanner({ type: "error", text: "Network error: nothing was rotated." });
+      return;
+    }
+    const data = await res.json().catch(() => ({}));
     if (res.ok) {
       await handleRevealStoreSecrets(storeId);
       setBanner({
@@ -245,12 +261,18 @@ export function DeveloperWorkspace({
 
   const handleRequestWalletOtp = async () => {
     setBanner(null);
-    const res = await fetch("/api/merchant/security", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "request_wallet_lock_otp" }),
-    });
-    const data = await res.json();
+    let res: Response;
+    try {
+      res = await fetch("/api/merchant/security", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "request_wallet_lock_otp" }),
+      });
+    } catch {
+      setBanner({ type: "error", text: "Network error: the code was not sent." });
+      return;
+    }
+    const data = await res.json().catch(() => ({}));
     if (res.ok) {
       setBanner({ type: "success", text: data.message });
     } else {
@@ -283,7 +305,7 @@ export function DeveloperWorkspace({
           wallet_lock_otp: walletLockOtp || undefined,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setBanner({
           type: "error",
@@ -317,7 +339,7 @@ export function DeveloperWorkspace({
           payout_wallet: newStoreWallet,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setBanner({
           type: "error",
@@ -346,7 +368,7 @@ export function DeveloperWorkspace({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ invoice_id: invoiceId }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setBanner({
           type: "error",
@@ -386,17 +408,19 @@ export function DeveloperWorkspace({
           success_url: `${typeof window !== "undefined" ? window.location.origin : "https://payvify.io"}/dashboard`,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setBanner({ type: "error", text: data.error || "Failed." });
         return;
       }
       setBanner({
         type: "success",
-        text: `Created test invoice ${data.invoice_id} (${data.payment_url}).`,
+        text: `Created invoice ${data.invoice_id} (${data.payment_url}).`,
       });
       setInvOrderId(`ORD-${Math.floor(1000 + Math.random() * 9000)}`);
       router.refresh();
+    } catch {
+      setBanner({ type: "error", text: "Network error: the invoice was not created." });
     } finally {
       setGeneratingInv(false);
     }
@@ -407,7 +431,7 @@ export function DeveloperWorkspace({
     try {
       const res = await fetch("/api/merchant/security");
       if (res.ok) {
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         setRecentChats(data.recent_telegram_chats || []);
       }
     } finally {
@@ -428,7 +452,7 @@ export function DeveloperWorkspace({
           current_code: currentFactorCode,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setCurrentFactorCode("");
         setBanner({ type: "success", text: data.message });
@@ -454,7 +478,7 @@ export function DeveloperWorkspace({
           telegram_chat_id: telegramChatId,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setSecurityOtp("");
         setBanner({
@@ -490,7 +514,7 @@ export function DeveloperWorkspace({
             {dict.dashboard.devSuiteTitle}
           </h2>
           <p className="text-xs text-slate-400">
-            Connected to the unified PostgreSQL invoice ledger and 0.5% non-custodial multi-chain router.
+            Connected to the invoice ledger and the non-custodial multi-chain router.
           </p>
         </div>
 
@@ -785,7 +809,8 @@ export function DeveloperWorkspace({
                     <option value="router_split">
                       Prefer Smart Contract Router Split
                     </option>
-                    {editSettlementMode === "direct_p2p" && (
+                    {(editSettlementMode === "direct_p2p" ||
+                      Number(selectedStore?.allow_direct_settlement ?? 0) === 1) && (
                       <option value="direct_p2p">
                         Direct transfer (only if enabled for your store by Payvify)
                       </option>
@@ -1380,7 +1405,7 @@ export function DeveloperWorkspace({
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold text-slate-300">
-                Telegram Chat ID (Optional — Leave blank for Local Console OTP)
+                Telegram chat that receives your 2FA codes
               </label>
               {/* Only the operator may list the chats that talked to the bot. */}
               {hasTelegramBotToken && user.role === "super_admin" && (
@@ -1397,7 +1422,7 @@ export function DeveloperWorkspace({
               type="text"
               value={telegramChatId}
               onChange={(e) => setTelegramChatId(e.target.value)}
-              placeholder="e.g. 123456789 (or leave empty for local console OTP)"
+              placeholder="Chat ID, e.g. 123456789 (or connect Telegram under Notifications)"
               className="w-full px-3.5 py-2.5 rounded-xl bg-carbon-950 border border-slate-800 text-xs font-mono text-white"
             />
 

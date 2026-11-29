@@ -65,7 +65,9 @@ export async function GET(request: Request) {
   const sanitizedSystemSettings: Record<string, string> = {};
   for (const [k, v] of Object.entries(rawSystemSettings)) {
     if (
-      /_enc$|secret|token|api_key|rpc_primary|rpc_secondary|rpc_tertiary/i.test(
+      // Anything that can carry a credential: encrypted values, keys, tokens,
+      // and provider URLs (a Bitcoin or RPC endpoint URL may embed an API key).
+      /_enc$|secret|token|api_key|api_primary|api_secondary|rpc_primary|rpc_secondary|rpc_tertiary|password|private_key|master_pin/i.test(
         k
       )
     ) {

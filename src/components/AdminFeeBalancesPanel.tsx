@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useAdminStepUp } from "./AdminStepUpDialog";
 import { Loader2, RefreshCw } from "lucide-react";
 
 interface AccountBalance {
@@ -31,6 +32,7 @@ interface FeesResponse {
  * owes, and which stores may take EVM payments without the router.
  */
 export function AdminFeeBalancesPanel() {
+  const { stepUpFetch, stepUpDialog } = useAdminStepUp();
   const [data, setData] = useState<FeesResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -61,22 +63,27 @@ export function AdminFeeBalancesPanel() {
     if (
       allow &&
       !window.confirm(
-        `Allow "${store.name}" to take USDC/USDT by direct transfer? The 0.5% fee is then not taken on-chain; it is added to the store's fee balance instead.`
+        `Allow "${store.name}" to take USDC/USDT by direct transfer? The platform fee is then not taken on-chain; it is added to the store's fee balance instead.`
       )
     ) {
       return;
     }
     setBusy(store.id);
-    const res = await fetch("/api/admin/fees", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ merchant_id: store.id, allow_direct_settlement: allow }),
-    });
-    if (!res.ok) {
-      const json = (await res.json().catch(() => ({}))) as { error?: string };
-      setMessage(json.error || "Could not update the store.");
+    try {
+      const res = await stepUpFetch("/api/admin/fees", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ merchant_id: store.id, allow_direct_settlement: allow }),
+      });
+      if (!res.ok) {
+        const json = (await res.json().catch(() => ({}))) as { error?: string };
+        setMessage(json.error || "Could not update the store.");
+      }
+    } catch {
+      setMessage("Network error: the store was not updated.");
+    } finally {
+      setBusy(null);
     }
-    setBusy(null);
     await load();
   }
 
@@ -86,24 +93,31 @@ export function AdminFeeBalancesPanel() {
     );
     if (!note || note.trim().length < 3) return;
     setBusy(account.user_id);
-    const res = await fetch("/api/admin/fees", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        user_id: account.user_id,
-        amount_usd: -account.balance_usd,
-        note: note.trim(),
-      }),
-    });
-    if (!res.ok) {
-      const json = (await res.json().catch(() => ({}))) as { error?: string };
-      setMessage(json.error || "Could not record the adjustment.");
+    try {
+      const res = await stepUpFetch("/api/admin/fees", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: account.user_id,
+          amount_usd: -account.balance_usd,
+          note: note.trim(),
+        }),
+      });
+      if (!res.ok) {
+        const json = (await res.json().catch(() => ({}))) as { error?: string };
+        setMessage(json.error || "Could not record the adjustment.");
+      }
+    } catch {
+      setMessage("Network error: the adjustment was not recorded.");
+    } finally {
+      setBusy(null);
     }
-    setBusy(null);
     await load();
   }
 
   return (
+    <>
+      {stepUpDialog}
     <section className="mt-8 rounded-2xl border border-slate-800 bg-carbon-900/60 p-5">
       <div className="flex items-center justify-between gap-3">
         <div>
@@ -241,5 +255,6 @@ export function AdminFeeBalancesPanel() {
         </table>
       </div>
     </section>
+    </>
   );
 }

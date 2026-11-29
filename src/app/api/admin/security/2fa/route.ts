@@ -6,6 +6,7 @@ import {
   logAdminAudit,
   logSecurityEvent,
 } from "@/lib/db";
+import { requireAdminStepUp } from "@/lib/admin-step-up";
 import { verifySuperAdminRequest } from "@/lib/admin-guard";
 import { issueOtpChallenge, verifyOtpChallenge } from "@/lib/auth-server";
 import { getRuntimeConfig } from "@/lib/runtime-config";
@@ -142,6 +143,23 @@ export async function POST(request: Request) {
   }
 
   if (parsed.data.action === "totp_verify") {
+    // Replacing or adding a factor while one is active: a stolen session must
+    // not be able to enrol its own. The master PIN or a current code is needed.
+    if (
+      current &&
+      (Number(current.totp_enabled) === 1 || Number(current.telegram_enabled) === 1)
+    ) {
+      const stepUpDenied = await requireAdminStepUp({
+        request,
+        body,
+        user,
+        action: "ADMIN_2FA_TOTP_ENROLL",
+        target: "admin_2fa_settings",
+        ip,
+      });
+      if (stepUpDenied) return stepUpDenied;
+    }
+
     const rl = await checkRateLimit(
       `admin_totp_verify:${user.id}`,
       5,
@@ -325,6 +343,23 @@ export async function POST(request: Request) {
   }
 
   if (parsed.data.action === "telegram_verify") {
+    // Replacing or adding a factor while one is active: a stolen session must
+    // not be able to enrol its own. The master PIN or a current code is needed.
+    if (
+      current &&
+      (Number(current.totp_enabled) === 1 || Number(current.telegram_enabled) === 1)
+    ) {
+      const stepUpDenied = await requireAdminStepUp({
+        request,
+        body,
+        user,
+        action: "ADMIN_2FA_TELEGRAM_ENROLL",
+        target: "admin_2fa_settings",
+        ip,
+      });
+      if (stepUpDenied) return stepUpDenied;
+    }
+
     const rl = await checkRateLimit(
       `admin_tg_verify:${user.id}`,
       5,

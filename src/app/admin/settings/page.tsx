@@ -23,7 +23,7 @@ export default async function AdminSettingsPage() {
         maintenanceCheckoutPaused: runtime.maintenanceCheckoutPaused,
         maintenanceMessage: runtime.maintenanceMessage,
         chainEnabled: runtime.chainEnabled,
-        platformFeeBps: runtime.platformFeeBps,
+        platformFeeBps: runtime.baseFeeBps,
         promoZeroFee: runtime.promoZeroFee,
         invoiceExpiryMinutes: runtime.invoiceExpiryMinutes,
         minInvoiceUsd: runtime.minInvoiceUsd,

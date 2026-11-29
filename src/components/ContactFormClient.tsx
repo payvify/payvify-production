@@ -199,7 +199,7 @@ export function ContactFormClient({
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setServerError(
           data.error || "Unable to submit message. Please try again."

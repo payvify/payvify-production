@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { useAdminStepUp } from "./AdminStepUpDialog";
 import {
   ShieldAlert,
   ShieldCheck,
@@ -25,6 +26,7 @@ export function AdminAmlClient({
   initialAddresses,
   initialEvents,
 }: AdminAmlClientProps) {
+  const { stepUpFetch, stepUpDialog } = useAdminStepUp();
   const [mode, setMode] = useState<AmlEnforcementMode>(initialMode);
   const [addresses, setAddresses] =
     useState<AmlScreenedAddressRow[]>(initialAddresses);
@@ -68,7 +70,7 @@ export function AdminAmlClient({
     setBusy(true);
     setStatusMsg(null);
     try {
-      const res = await fetch("/api/admin/aml", {
+      const res = await stepUpFetch("/api/admin/aml", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -76,7 +78,7 @@ export function AdminAmlClient({
           enforcement_mode: nextMode,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setStatusMsg({
           type: "err",
@@ -112,7 +114,7 @@ export function AdminAmlClient({
           reason: reason.trim() || undefined,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setStatusMsg({
           type: "err",
@@ -138,7 +140,7 @@ export function AdminAmlClient({
     setBusy(true);
     setStatusMsg(null);
     try {
-      const res = await fetch("/api/admin/aml", {
+      const res = await stepUpFetch("/api/admin/aml", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -147,7 +149,7 @@ export function AdminAmlClient({
           is_active: row.is_active !== 1,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.addresses) {
         setAddresses(data.addresses);
       }
@@ -160,10 +162,10 @@ export function AdminAmlClient({
     setBusy(true);
     setStatusMsg(null);
     try {
-      const res = await fetch(`/api/admin/aml?id=${encodeURIComponent(id)}`, {
+      const res = await stepUpFetch(`/api/admin/aml?id=${encodeURIComponent(id)}`, {
         method: "DELETE",
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.addresses) {
         setAddresses(data.addresses);
         setStatusMsg({
@@ -177,6 +179,8 @@ export function AdminAmlClient({
   };
 
   return (
+    <>
+      {stepUpDialog}
     <div className="space-y-8">
       {/* Enforcement Mode Selector */}
       <div className="p-6 rounded-2xl bg-carbon-900 border border-slate-800 space-y-4">
@@ -585,5 +589,6 @@ export function AdminAmlClient({
         )}
       </div>
     </div>
+    </>
   );
 }

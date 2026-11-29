@@ -21,12 +21,16 @@ interface PendingAdminChat {
 }
 
 async function adminAction(action: string): Promise<Record<string, unknown>> {
-  const res = await fetch("/api/admin/integrations", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action }),
-  });
-  return (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  try {
+    const res = await fetch("/api/admin/integrations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    return (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  } catch {
+    return { ok: false, error: "Network error. Check your connection and try again." };
+  }
 }
 
 function Badge({ ok, label }: { ok: boolean; label: string }) {

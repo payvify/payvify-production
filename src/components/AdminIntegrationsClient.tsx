@@ -132,7 +132,7 @@ export function AdminIntegrationsClient({
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setBanner({
           type: "error",
@@ -191,7 +191,7 @@ export function AdminIntegrationsClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       setBanner({
         type: data.ok ? "success" : "error",
         text: data.message || data.error || "Test completed.",

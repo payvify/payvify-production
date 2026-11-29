@@ -46,6 +46,8 @@ interface MerchantDashboardProps {
   invoices: InvoiceRow[];
   /** Per store id: what its customers can pay with right now. */
   paymentMethods: Record<string, PaymentMethod[]>;
+  /** Totals over the whole history (paid customer payments only). */
+  earnings: { paidCount: number; grossUsd: number; feesUsd: number; netUsd: number };
   webhookLogs: WebhookLogRow[];
   affiliateData: MerchantAffiliateDashboardView;
   initialTab?: "freelancer" | "developer" | "affiliates";
@@ -60,6 +62,7 @@ export function MerchantDashboardClient({
   stores,
   invoices,
   paymentMethods,
+  earnings,
   webhookLogs,
   affiliateData,
   initialTab,
@@ -91,6 +94,8 @@ export function MerchantDashboardClient({
         }),
       });
       router.refresh();
+    } catch {
+      // The mode is applied on this page; it is saved again on the next switch.
     } finally {
       setSwitching(false);
     }
@@ -98,12 +103,16 @@ export function MerchantDashboardClient({
 
   const handleDismissOnboarding = async () => {
     setShowOnboarding(false);
-    await fetch("/api/user/mode", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ dismiss_onboarding: true }),
-    });
-    router.refresh();
+    try {
+      await fetch("/api/user/mode", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dismiss_onboarding: true }),
+      });
+      router.refresh();
+    } catch {
+      // Hidden on this page; it comes back only if the dismissal was not saved.
+    }
   };
 
   return (
@@ -289,6 +298,7 @@ export function MerchantDashboardClient({
           invoices={invoices}
           activeFeePercent={activeFeePercent}
           appBaseUrl={appBaseUrl}
+          earnings={earnings}
         />
         <div className="mt-6 max-w-3xl">
           <TelegramNotificationsCard />

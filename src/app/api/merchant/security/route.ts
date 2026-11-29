@@ -158,13 +158,22 @@ export async function POST(request: Request) {
       },
     });
 
+    if (!challenge.deliveredTelegram && process.env.NODE_ENV === "production") {
+      return NextResponse.json(
+        {
+          error:
+            "The code could not be sent: enter the Telegram chat ID that should receive it, or connect Telegram under Notifications first.",
+        },
+        { status: 400 }
+      );
+    }
     return NextResponse.json({
       challenge_id: challenge.challengeId,
       delivered_telegram: challenge.deliveredTelegram,
       logged_console: challenge.loggedConsole,
       message: challenge.deliveredTelegram
-        ? "6-digit code sent to Telegram and local server console."
-        : "6-digit code printed to local server console ([LOCAL 2FA OTP]).",
+        ? "6-digit code sent to your Telegram chat."
+        : "6-digit code printed to the development server console.",
     });
   }
 
@@ -223,13 +232,22 @@ export async function POST(request: Request) {
       user: auth.user,
       purpose: "wallet_lock",
     });
+    if (!challenge.deliveredTelegram && process.env.NODE_ENV === "production") {
+      return NextResponse.json(
+        {
+          error:
+            "The code could not be sent to Telegram. Connect your Telegram chat under Notifications, then try again.",
+        },
+        { status: 400 }
+      );
+    }
     return NextResponse.json({
       challenge_id: challenge.challengeId,
       delivered_telegram: challenge.deliveredTelegram,
       logged_console: challenge.loggedConsole,
       message: challenge.deliveredTelegram
-        ? "Wallet-Lock 6-digit OTP sent to Telegram (and local console)."
-        : "Wallet-Lock 6-digit OTP printed to local server console ([LOCAL 2FA OTP]).",
+        ? "Wallet-lock code sent to your Telegram chat."
+        : "Wallet-lock code printed to the development server console.",
     });
   }
 

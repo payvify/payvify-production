@@ -98,7 +98,7 @@ export function AdminInboxClient({
           admin_notes: notesDraft,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setFeedback({
           type: "err",
@@ -133,7 +133,7 @@ export function AdminInboxClient({
           admin_notes: notesDraft,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setFeedback({
           type: "err",
@@ -168,7 +168,7 @@ export function AdminInboxClient({
         `/api/admin/messages?id=${encodeURIComponent(id)}`,
         { method: "DELETE" }
       );
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         applyServerUpdate(data);
         const remaining = (data.messages || []) as ContactMessageRow[];

@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
-import { toCsvCell } from "@/lib/csv";
 import { isTestnetEnabled } from "@/lib/testnet";
 
 /** The coins offered when the customer chooses the network, and how they are labelled. */
@@ -70,6 +69,8 @@ interface FreelancerWorkspaceProps {
   invoices: InvoiceRow[];
   activeFeePercent: number;
   appBaseUrl: string;
+  /** Totals over the whole history, computed on the server. */
+  earnings?: { paidCount: number; grossUsd: number; feesUsd: number; netUsd: number };
 }
 
 export function FreelancerWorkspace({
@@ -79,6 +80,7 @@ export function FreelancerWorkspace({
   invoices,
   activeFeePercent,
   appBaseUrl,
+  earnings,
 }: FreelancerWorkspaceProps) {
   const router = useRouter();
 
@@ -201,7 +203,7 @@ export function FreelancerWorkspace({
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setFeedback({
           type: "error",
@@ -249,7 +251,7 @@ export function FreelancerWorkspace({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ bio }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setFeedback({
           type: "error",
@@ -268,16 +270,20 @@ export function FreelancerWorkspace({
   };
 
   const handleRequestWalletOtp = async () => {
-    const res = await fetch("/api/merchant/security", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "request_wallet_lock_otp" }),
-    });
-    const data = await res.json();
-    setFeedback({
-      type: res.ok ? "success" : "error",
-      text: data.message || data.error || "OTP status updated.",
-    });
+    try {
+      const res = await fetch("/api/merchant/security", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "request_wallet_lock_otp" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      setFeedback({
+        type: res.ok ? "success" : "error",
+        text: data.message || data.error || (res.ok ? "Code sent." : "The code could not be sent."),
+      });
+    } catch {
+      setFeedback({ type: "error", text: "Network error: the code was not sent." });
+    }
   };
 
   const handleUpdateAllNetworkWallets = async (e: React.FormEvent) => {
@@ -285,6 +291,9 @@ export function FreelancerWorkspace({
     if (!primaryStore) return;
     setSavingWallet(true);
     setFeedback(null);
+    const previousBase = (primaryStore.wallet_base || "").toLowerCase();
+    const followBase = (current: string | undefined) =>
+      !current || current.toLowerCase() === previousBase ? payoutWalletInput : current;
 
     try {
       const res = await fetch("/api/merchant/stores", {
@@ -296,16 +305,18 @@ export function FreelancerWorkspace({
           callback_url: primaryStore.callback_url || "",
           default_settlement_mode: primaryStore.default_settlement_mode,
           wallet_base: payoutWalletInput,
-          wallet_polygon: payoutWalletInput,
-          wallet_arbitrum: payoutWalletInput,
-          wallet_bsc: payoutWalletInput,
-          wallet_base_sepolia: payoutWalletInput,
+          // A network that was set to its own address (in Developer mode) keeps it;
+          // only networks that followed the Base wallet follow the new one.
+          wallet_polygon: followBase(primaryStore.wallet_polygon),
+          wallet_arbitrum: followBase(primaryStore.wallet_arbitrum),
+          wallet_bsc: followBase(primaryStore.wallet_bsc),
+          wallet_base_sepolia: followBase(primaryStore.wallet_base_sepolia),
           solana_payout_address: solanaWalletInput,
           bitcoin_payout_address: bitcoinWalletInput,
           wallet_lock_otp: walletOtp || undefined,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setFeedback({
           type: "error",
@@ -317,87 +328,33 @@ export function FreelancerWorkspace({
       setShowWalletEditor(false);
       setFeedback({
         type: "success",
-        text: "Updated your non-custodial payout wallet across all networks.",
+        text: "Payout wallets saved.",
       });
       router.refresh();
+    } catch {
+      setFeedback({ type: "error", text: "Network error: the payout wallets were not saved." });
     } finally {
       setSavingWallet(false);
     }
   };
 
+  // The full history, built on the server (the list shows the latest only).
   const handleExportCsv = () => {
-    const headers = [
-      "invoice_id",
-      "created_at",
-      "paid_at",
-      "order_id",
-      "memo",
-      "network",
-      "currency",
-      "gross_amount_usd",
-      "fee_percent",
-      "platform_fee_usd",
-      "net_received_in_wallet_usd",
-      "status",
-      "merchant_wallet",
-      "payer_wallet",
-      "tx_hash",
-      "block_explorer_url",
-    ];
-
-    const rows = invoices.map((inv) => {
-      const explorerLink =
-        inv.tx_hash && inv.network
-          ? getExplorerTxUrl(inv.network, inv.tx_hash)
-          : "";
-      return [
-        inv.id,
-        inv.created_at,
-        inv.paid_at || "",
-        inv.order_id,
-        inv.description || "",
-        inv.network
-          ? ALL_SUPPORTED_NETWORKS[inv.network]?.name || inv.network
-          : "Not chosen yet",
-        inv.currency ?? "",
-        inv.base_amount.toFixed(2),
-        inv.fee_percent.toFixed(2),
-        inv.fee_amount,
-        inv.merchant_amount,
-        inv.status,
-        inv.merchant_wallet,
-        inv.payer_wallet || "",
-        inv.tx_hash || "",
-        explorerLink,
-      ]
-        .map(toCsvCell)
-        .join(",");
-    });
-
-    const csvContent = "\uFEFF" + [headers.join(","), ...rows].join("\r\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    const dateStamp = new Date().toISOString().slice(0, 10);
-    link.href = url;
-    link.download = `payvify-freelancer-ledger-${user.username}-${dateStamp}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    window.location.href = "/api/merchant/invoices/export";
   };
 
   // Net Income KPIs
   const paidInvoices = invoices.filter((i) => i.status === "paid");
-  const grossSettled = paidInvoices.reduce((s, i) => s + i.base_amount, 0);
-  const totalPlatformFees = paidInvoices.reduce(
-    (s, i) => s + Number(i.fee_amount || 0),
-    0
-  );
-  const netReceived = paidInvoices.reduce(
-    (s, i) => s + Number(i.merchant_amount || 0),
-    0
-  );
+  // The server's totals cover the whole history; the list holds the latest only.
+  const paidCount = earnings?.paidCount ?? paidInvoices.length;
+  const grossSettled =
+    earnings?.grossUsd ?? paidInvoices.reduce((s, i) => s + Number(i.base_amount), 0);
+  const totalPlatformFees =
+    earnings?.feesUsd ??
+    paidInvoices.reduce((s, i) => s + Number(i.fee_amount || 0), 0);
+  const netReceived =
+    earnings?.netUsd ??
+    paidInvoices.reduce((s, i) => s + Number(i.merchant_amount || 0), 0);
 
   const previewNumeric = pricingType === "fixed" ? Number(amount) || 0 : 0;
   const previewFee = (previewNumeric * activeFeePercent) / 100;
@@ -440,7 +397,7 @@ export function FreelancerWorkspace({
             ${grossSettled.toFixed(2)}
           </div>
           <div className="text-[11px] text-slate-400 mt-1">
-            {paidInvoices.length} paid invoice(s)
+            {paidCount} paid invoice(s)
           </div>
         </div>
 
@@ -1056,7 +1013,12 @@ export function FreelancerWorkspace({
                       >
                         {inv.allow_open_amount === 1
                           ? `Open (${coin})`
-                          : `${inv.base_amount.toFixed(2)} ${coin}`}
+                          : `$${Number(inv.base_amount).toFixed(2)}`}
+                        {inv.allow_open_amount !== 1 && inv.network && (
+                          <span className="block text-[10px] text-slate-500">
+                            {inv.pay_amount} {inv.currency}
+                          </span>
+                        )}
                       </td>
                       <td
                         data-label={dict.dashboard.colPlatformFee}
@@ -1066,7 +1028,9 @@ export function FreelancerWorkspace({
                           ? `${inv.fee_percent.toFixed(2)}%`
                           : awaitingChoice
                             ? "-"
-                            : `-${inv.fee_amount} ${coin}`}
+                            : Number(inv.fee_amount) > 0
+                              ? `-$${Number(inv.fee_amount).toFixed(2)}`
+                              : "$0.00"}
                       </td>
                       <td
                         data-label={dict.dashboard.colNetReceived}
@@ -1076,7 +1040,7 @@ export function FreelancerWorkspace({
                           ? "Pending Client Input"
                           : awaitingChoice
                             ? "Customer choosing"
-                            : `${inv.merchant_amount} ${coin}`}
+                            : `$${Number(inv.merchant_amount).toFixed(2)}`}
                       </td>
                       <td data-label="Status">
                         <span

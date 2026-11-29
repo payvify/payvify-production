@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { execute, logAdminAudit, queryOne } from "@/lib/db";
+import { requireAdminStepUp } from "@/lib/admin-step-up";
 import { verifySuperAdminRequest } from "@/lib/admin-guard";
 import { extractClientIp } from "@/lib/security";
 import {
@@ -33,6 +34,15 @@ const PatchAffiliateAdminSchema = z.discriminatedUnion("action", [
 export async function PATCH(request: Request) {
   const guard = await verifySuperAdminRequest();
   if (!guard.authorized) return guard.response;
+  // Moves money or changes a safeguard: master PIN or a current 2FA code.
+  const stepUpDenied = await requireAdminStepUp({
+    request,
+    user: guard.auth.user,
+    action: "AFFILIATE_SETTINGS",
+    target: "affiliate_settings",
+    ip: extractClientIp(request.headers),
+  });
+  if (stepUpDenied) return stepUpDenied;
 
   let body: unknown;
   try {
@@ -111,11 +121,23 @@ const RecordPayoutSchema = z.object({
   affiliate_user_id: z.string().min(3),
   tx_hash: z.string().min(16).max(140),
   notes: z.string().max(240).optional(),
+  /** When the admin's figures were read: later commissions are not paid now. */
+  cutoff: z.string().max(40).optional(),
+  expected_amount_usd: z.number().min(0).max(10_000_000).optional(),
 });
 
 export async function POST(request: Request) {
   const guard = await verifySuperAdminRequest();
   if (!guard.authorized) return guard.response;
+  // Moves money or changes a safeguard: master PIN or a current 2FA code.
+  const stepUpDenied = await requireAdminStepUp({
+    request,
+    user: guard.auth.user,
+    action: "AFFILIATE_PAYOUT",
+    target: "affiliate_payouts",
+    ip: extractClientIp(request.headers),
+  });
+  if (stepUpDenied) return stepUpDenied;
 
   let body: unknown;
   try {
@@ -137,6 +159,8 @@ export async function POST(request: Request) {
     affiliateUserId: parsed.data.affiliate_user_id,
     txHash: parsed.data.tx_hash,
     notes: parsed.data.notes,
+    cutoffIso: parsed.data.cutoff,
+    expectedAmountUsd: parsed.data.expected_amount_usd,
     adminUserId: guard.auth.user.id,
     adminUsername: guard.auth.user.username,
     ipAddress: ip,

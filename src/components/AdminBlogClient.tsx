@@ -394,7 +394,7 @@ export function AdminBlogClient({
           scheduled_for: scheduledIso,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setBanner({
           type: "error",
@@ -429,7 +429,7 @@ export function AdminBlogClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "publish_now", id: postId }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.posts) {
         setPosts(data.posts);
         const updated = (data.posts as BlogPostRow[]).find(
@@ -474,7 +474,7 @@ export function AdminBlogClient({
           interval_days: dripIntervalDays,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.posts) {
         setPosts(data.posts);
         setBanner({
@@ -498,7 +498,7 @@ export function AdminBlogClient({
         `/api/admin/blog?id=${encodeURIComponent(form.id)}`,
         { method: "DELETE" }
       );
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         if (data.posts) setPosts(data.posts);
         setSelectedId("new");
@@ -536,7 +536,7 @@ export function AdminBlogClient({
               : null,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.guides) {
         setGuides(data.guides);
         setBanner({
@@ -559,7 +559,7 @@ export function AdminBlogClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "publish_now", id: guideId }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.guides) {
         setGuides(data.guides);
         setBanner({
@@ -600,7 +600,7 @@ export function AdminBlogClient({
           interval_days: dripIntervalDays,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.guides) {
         setGuides(data.guides);
         setSelectedGuideIds([]);

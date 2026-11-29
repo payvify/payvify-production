@@ -10,6 +10,7 @@ import {
   query,
   type MerchantRow,
   type InvoiceRow,
+  queryOne,
 } from "@/lib/db";
 import { getMerchantWebhookLogs } from "@/lib/webhooks";
 import { getMerchantAffiliateDashboardView } from "@/lib/affiliates";
@@ -74,11 +75,42 @@ export default async function MerchantDashboardPage({
     invoices = await query<InvoiceRow>(
       `SELECT * FROM invoices
        WHERE merchant_id IN (${placeholders})
+         AND COALESCE(kind, 'payment') <> 'fee_settlement'
        ORDER BY created_at DESC
        LIMIT 200`,
       storeIds
     );
   }
+
+  // Earnings over the whole history, not only the invoices listed. Payments
+  // of the merchant's own fee balance are not income and are left out.
+  const earningsRow = await queryOne<{
+    paid_count: number;
+    gross: number;
+    fees_on_chain: number;
+    net: number;
+  }>(
+    `SELECT COUNT(*)::int AS paid_count,
+            COALESCE(SUM(i.base_amount), 0)::float8 AS gross,
+            COALESCE(SUM(NULLIF(i.fee_amount, '')::float8), 0)::float8 AS fees_on_chain,
+            COALESCE(SUM(NULLIF(i.merchant_amount, '')::float8), 0)::float8 AS net
+     FROM invoices i
+     JOIN merchants m ON m.id = i.merchant_id
+     WHERE m.user_id = $1 AND i.status = 'paid'
+       AND COALESCE(i.kind, 'payment') <> 'fee_settlement'`,
+    [auth.user.id]
+  );
+  const owedRow = await queryOne<{ owed: number }>(
+    `SELECT COALESCE(SUM(amount_usd), 0)::float8 AS owed
+     FROM fee_ledger WHERE user_id = $1 AND kind = 'accrual'`,
+    [auth.user.id]
+  );
+  const earnings = {
+    paidCount: Number(earningsRow?.paid_count ?? 0),
+    grossUsd: Number(earningsRow?.gross ?? 0),
+    feesUsd: Number(earningsRow?.fees_on_chain ?? 0) + Number(owedRow?.owed ?? 0),
+    netUsd: Number(earningsRow?.net ?? 0),
+  };
 
   const webhookLogs = await getMerchantWebhookLogs(storeIds, 50);
 
@@ -126,6 +158,7 @@ export default async function MerchantDashboardPage({
         stores={safeStores}
         invoices={invoices}
         paymentMethods={paymentMethods}
+        earnings={earnings}
         webhookLogs={webhookLogs}
         affiliateData={affiliateData}
         initialTab={initialTab}

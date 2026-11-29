@@ -47,21 +47,13 @@ export default async function AdminLayout({
               Super Admin Role Required
             </h1>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              Your account (
-              <strong className="text-white">{auth.user.username}</strong>)
-              currently has role{" "}
-              <code className="font-mono text-amber-300">{auth.user.role}</code>.
-              To promote your local account to{" "}
-              <code className="font-mono text-emerald-300">super_admin</code>,
-              run this command in Windows PowerShell:
+              This area is reserved for the platform operator. Your account (
+              <strong className="text-white">{auth.user.username}</strong>) does not have access.
             </p>
-            <pre className="p-3.5 rounded-xl bg-carbon-950 border border-slate-800 text-xs font-mono text-emerald-300 overflow-x-auto">
-              <code>npm run admin:promote -- {auth.user.username}</code>
-            </pre>
             <p className="text-xs text-slate-400">
-              After running the command, sign out and sign back in at{" "}
-              <Link href="/login" className="text-emerald-400 underline">
-                /login
+              Go back to your{" "}
+              <Link href="/dashboard" className="text-emerald-400 underline">
+                dashboard
               </Link>
               .
             </p>

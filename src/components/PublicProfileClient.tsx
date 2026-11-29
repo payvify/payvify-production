@@ -73,7 +73,7 @@ export function PublicProfileClient({
         }
       );
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error || "Could not start checkout.");
         return;

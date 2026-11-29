@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { useAdminStepUp } from "./AdminStepUpDialog";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
@@ -29,6 +30,7 @@ export function AdminSecurity2FaClient({
 }) {
   const router = useRouter();
   const [status, setStatus] = useState<SafeAdmin2FaStatus>(initialStatus);
+  const { stepUpFetch, stepUpDialog } = useAdminStepUp();
 
   // TOTP Enrollment state
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
@@ -80,7 +82,7 @@ export function AdminSecurity2FaClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "totp_begin" }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setBanner({
           type: "error",
@@ -101,12 +103,14 @@ export function AdminSecurity2FaClient({
     setTotpBusy(true);
     setBanner(null);
     try {
-      const res = await fetch("/api/admin/security/2fa", {
+      // With a factor already active, enrolling another needs the step-up.
+      const send = status.totp_enabled || status.telegram_enabled ? stepUpFetch : fetch;
+      const res = await send("/api/admin/security/2fa", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "totp_verify", code: totpCode }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setBanner({
           type: "error",
@@ -143,7 +147,7 @@ export function AdminSecurity2FaClient({
           chat_id: tgChatId.trim() || undefined,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setBanner({
           type: "error",
@@ -166,7 +170,8 @@ export function AdminSecurity2FaClient({
     setTgBusy(true);
     setBanner(null);
     try {
-      const res = await fetch("/api/admin/security/2fa", {
+      const send = status.totp_enabled || status.telegram_enabled ? stepUpFetch : fetch;
+      const res = await send("/api/admin/security/2fa", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -175,7 +180,7 @@ export function AdminSecurity2FaClient({
           challenge_id: tgChallengeId || undefined,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setBanner({
           type: "error",
@@ -212,7 +217,7 @@ export function AdminSecurity2FaClient({
           two_fa_code: regenCode.trim(),
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setBanner({
           type: "error",
@@ -248,7 +253,7 @@ export function AdminSecurity2FaClient({
           two_fa_code: modeStepUpCode || undefined,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setBanner({
           type: "error",
@@ -284,7 +289,7 @@ export function AdminSecurity2FaClient({
           two_fa_code: disableCode.trim(),
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setBanner({
           type: "error",
@@ -334,6 +339,8 @@ export function AdminSecurity2FaClient({
   };
 
   return (
+    <>
+      {stepUpDialog}
     <div className="space-y-6">
       {/* Status Header */}
       <div className="p-6 rounded-2xl bg-carbon-900 border border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -779,5 +786,6 @@ export function AdminSecurity2FaClient({
         </form>
       )}
     </div>
+    </>
   );
 }

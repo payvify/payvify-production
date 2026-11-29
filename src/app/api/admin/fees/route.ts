@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { execute, logAdminAudit, query, queryOne } from "@/lib/db";
+import { requireAdminStepUp } from "@/lib/admin-step-up";
 import { verifySuperAdminRequest } from "@/lib/admin-guard";
 import { extractClientIp } from "@/lib/security";
 import {
@@ -53,6 +54,15 @@ const DirectPermissionSchema = z.object({
 export async function PATCH(request: Request) {
   const guard = await verifySuperAdminRequest();
   if (!guard.authorized) return guard.response;
+  // Moves money or changes a safeguard: master PIN or a current 2FA code.
+  const stepUpDenied = await requireAdminStepUp({
+    request,
+    user: guard.auth.user,
+    action: "FEE_DIRECT_PERMISSION",
+    target: "merchants:allow_direct_settlement",
+    ip: extractClientIp(request.headers),
+  });
+  if (stepUpDenied) return stepUpDenied;
 
   let body: unknown;
   try {
@@ -106,6 +116,15 @@ const AdjustmentSchema = z.object({
 export async function POST(request: Request) {
   const guard = await verifySuperAdminRequest();
   if (!guard.authorized) return guard.response;
+  // Moves money or changes a safeguard: master PIN or a current 2FA code.
+  const stepUpDenied = await requireAdminStepUp({
+    request,
+    user: guard.auth.user,
+    action: "FEE_BALANCE_ADJUST",
+    target: "fee_ledger",
+    ip: extractClientIp(request.headers),
+  });
+  if (stepUpDenied) return stepUpDenied;
 
   let body: unknown;
   try {
@@ -131,7 +150,7 @@ export async function POST(request: Request) {
 
   await recordFeeAdjustment({
     userId: target.id,
-    amountUsd: Math.round(parsed.data.amount_usd * 100) / 100,
+    amountUsd: Math.round(parsed.data.amount_usd * 1_000_000) / 1_000_000,
     note: parsed.data.note,
   });
 

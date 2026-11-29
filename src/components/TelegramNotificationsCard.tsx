@@ -34,13 +34,17 @@ const PREF_LABELS: Array<{ key: PrefKey; label: string; hint: string }> = [
 ];
 
 async function postAction(body: Record<string, unknown>): Promise<{ ok: boolean; data: Record<string, unknown> }> {
-  const res = await fetch("/api/merchant/telegram", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  return { ok: res.ok, data };
+  try {
+    const res = await fetch("/api/merchant/telegram", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    return { ok: res.ok, data };
+  } catch {
+    return { ok: false, data: { error: "Network error. Check your connection and try again." } };
+  }
 }
 
 /**
@@ -144,11 +148,18 @@ export function TelegramNotificationsCard() {
   const requestSwitchCode = async () => {
     setBusy("switch-code");
     setMessage(null);
-    const res = await fetch("/api/merchant/security", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "request_wallet_lock_otp" }),
-    });
+    let res: Response;
+    try {
+      res = await fetch("/api/merchant/security", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "request_wallet_lock_otp" }),
+      });
+    } catch {
+      setBusy(null);
+      setMessage({ type: "error", text: "Network error: the code was not sent." });
+      return;
+    }
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     setBusy(null);
     if (!res.ok) {

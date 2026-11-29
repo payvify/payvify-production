@@ -27,7 +27,7 @@ export function AdminUnlockGate({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "request_admin_otp" }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (res.ok) {
       setStatusMsg(data.message);
     } else {
@@ -50,7 +50,7 @@ export function AdminUnlockGate({
           otp_code: needsOtp ? otpCode.trim() : undefined,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error || "Unlock denied.");
         return;

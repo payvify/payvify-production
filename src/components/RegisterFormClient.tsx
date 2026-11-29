@@ -60,7 +60,7 @@ export function RegisterFormClient({
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error || "Registration failed.");
         return;

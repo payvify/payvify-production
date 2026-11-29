@@ -237,12 +237,15 @@ export function CheckoutClient({
       paymentUri = `ethereum:${invoice.token_address}@${invoice.chain_id}/transfer?address=${invoice.merchant_wallet}&uint256=${invoice.pay_amount_units}`;
     }
 
+    // Dark modules on white with a quiet zone: the form every wallet scanner
+    // reads. An inverted code (light on dark) is not decoded by all of them.
     QRCode.toDataURL(paymentUri, {
-      width: 220,
-      margin: 1,
+      width: 240,
+      margin: 2,
+      errorCorrectionLevel: "M",
       color: {
-        dark: "#f8fafc",
-        light: "#0a0f18",
+        dark: "#0a0f18",
+        light: "#ffffff",
       },
     })
       .then(setQrDataUrl)
@@ -366,7 +369,7 @@ export function CheckoutClient({
           amount: parsedVal,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setErrorMsg(data.error || "Failed to lock payment amount.");
         return;
@@ -848,7 +851,7 @@ export function CheckoutClient({
         network: invoice.network,
       }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (res.ok && data.invoice) {
       setInvoice(data.invoice as CheckoutInvoiceData);
       setManualTxInput("");
@@ -868,7 +871,7 @@ export function CheckoutClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "simulate_testnet_payment" }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setErrorMsg(data.error || "Testnet simulation failed.");
       } else {
@@ -1461,7 +1464,7 @@ export function CheckoutClient({
                     >
                     <div className="flex flex-col sm:flex-row items-center gap-6">
                       {qrDataUrl && (
-                        <div className="p-2.5 rounded-xl bg-carbon-900 border border-slate-700 shrink-0">
+                        <div className="p-2 rounded-xl bg-white border border-slate-700 shrink-0">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={qrDataUrl}

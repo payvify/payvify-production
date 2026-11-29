@@ -264,7 +264,7 @@ async function main() {
               (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'invoices' AND column_name = 'customer_rail') AS new_columns`
     );
     const a = after.rows[0];
-    console.log(`rolled back — test invoices left: ${a.invoices} | test users left: ${a.users} | real invoices table unchanged: ${a.network_nullable === "NO" && a.new_columns === 0}`);
+    console.log(`rolled back — test invoices left: ${a.invoices} | test users left: ${a.users} | live table has the universal-checkout columns (migration applied 2026-11-29): ${a.network_nullable === "YES" && a.new_columns === 1}`);
     await client.end();
   }
   console.log(failed === 0 ? "UNIVERSAL CHECKOUT PASSED" : `${failed} CHECK(S) FAILED`);

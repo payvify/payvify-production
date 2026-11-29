@@ -110,6 +110,8 @@ export interface ResolvedRuntimeConfig {
   chainEnabled: Record<NetworkKey, boolean>;
   enabledChainKeys: NetworkKey[];
   platformFeeBps: number;
+  /** The configured fee in bps, also while a zero-fee promotion is on. */
+  baseFeeBps: number;
   effectiveFeePercent: number;
   promoZeroFee: boolean;
   invoiceExpiryMinutes: number;
@@ -487,6 +489,7 @@ function buildResolvedConfig(
     chainEnabled,
     enabledChainKeys,
     platformFeeBps,
+    baseFeeBps: Math.round(rawFeeBps),
     effectiveFeePercent,
     promoZeroFee,
     invoiceExpiryMinutes,

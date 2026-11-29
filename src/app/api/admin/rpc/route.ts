@@ -16,6 +16,7 @@ import {
   listSafeAdminRpcEndpoints,
 } from "@/lib/rpc-manager";
 import { invalidateRuntimeConfigCache } from "@/lib/runtime-config";
+import { requireAdminStepUp } from "@/lib/admin-step-up";
 import { verifySuperAdminRequest } from "@/lib/admin-guard";
 import { encryptAesGcm, extractClientIp, generateId } from "@/lib/security";
 import type { NetworkKey } from "@/lib/chains";
@@ -151,6 +152,15 @@ export async function GET() {
 export async function POST(request: Request) {
   const guard = await verifySuperAdminRequest();
   if (!guard.authorized) return guard.response;
+  // Moves money or changes a safeguard: master PIN or a current 2FA code.
+  const stepUpDenied = await requireAdminStepUp({
+    request,
+    user: guard.auth.user,
+    action: "RPC_ENDPOINT_CREATE",
+    target: "rpc_endpoints",
+    ip: extractClientIp(request.headers),
+  });
+  if (stepUpDenied) return stepUpDenied;
 
   let body: unknown;
   try {
@@ -243,6 +253,15 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const guard = await verifySuperAdminRequest();
   if (!guard.authorized) return guard.response;
+  // Moves money or changes a safeguard: master PIN or a current 2FA code.
+  const stepUpDenied = await requireAdminStepUp({
+    request,
+    user: guard.auth.user,
+    action: "RPC_ENDPOINT_UPDATE",
+    target: "rpc_endpoints",
+    ip: extractClientIp(request.headers),
+  });
+  if (stepUpDenied) return stepUpDenied;
 
   let body: unknown;
   try {
@@ -399,6 +418,15 @@ export async function PATCH(request: Request) {
 export async function DELETE(request: Request) {
   const guard = await verifySuperAdminRequest();
   if (!guard.authorized) return guard.response;
+  // Moves money or changes a safeguard: master PIN or a current 2FA code.
+  const stepUpDenied = await requireAdminStepUp({
+    request,
+    user: guard.auth.user,
+    action: "RPC_ENDPOINT_DELETE",
+    target: "rpc_endpoints",
+    ip: extractClientIp(request.headers),
+  });
+  if (stepUpDenied) return stepUpDenied;
 
   const url = new URL(request.url);
   const id = url.searchParams.get("id")?.trim();

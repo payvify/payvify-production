@@ -64,6 +64,23 @@ export function AffiliateDashboardPanel({
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Accounts with 2FA confirm a new payout address with a wallet-lock code.
+  const [walletOtp, setWalletOtp] = useState("");
+  const [needsWalletOtp, setNeedsWalletOtp] = useState(false);
+  const requestWalletOtp = async () => {
+    try {
+      const res = await fetch("/api/merchant/security", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "request_wallet_lock_otp" }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok) setSaveMessage(json.message || "Code sent.");
+      else setSaveError(json.error || "The code could not be sent.");
+    } catch {
+      setSaveError("Network error: the code was not sent.");
+    }
+  };
 
   const baseOrigin = appBaseUrl.replace(/\/$/, "");
   const homeRefUrl = `${baseOrigin}/?ref=${data.referralCode}`;
@@ -109,13 +126,17 @@ export function AffiliateDashboardPanel({
           payout_chain: chain,
           payout_token: token,
           payout_address: address.trim(),
+          wallet_lock_otp: walletOtp.trim() || undefined,
         }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (json.requires_wallet_otp) setNeedsWalletOtp(true);
         setSaveError(json.error || "Failed to update payout configuration.");
         return;
       }
+      setWalletOtp("");
+      setNeedsWalletOtp(false);
       if (json.affiliate) {
         setData(json.affiliate);
         setAddress(json.affiliate.payoutAddress || "");
@@ -397,6 +418,31 @@ export function AffiliateDashboardPanel({
               />
             </div>
           </div>
+
+          {needsWalletOtp && (
+            <div className="p-3 rounded-xl bg-carbon-950 border border-amber-500/40 space-y-2">
+              <label htmlFor="aff-wallet-otp" className="block text-xs font-semibold text-amber-200">
+                Wallet-lock code (sent to your 2FA channel)
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="aff-wallet-otp"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  value={walletOtp}
+                  onChange={(e) => setWalletOtp(e.target.value)}
+                  className="flex-1 px-3 py-2 rounded-lg bg-carbon-900 border border-slate-700 text-sm font-mono text-white"
+                />
+                <button
+                  type="button"
+                  onClick={requestWalletOtp}
+                  className="px-3 py-2 rounded-lg bg-carbon-800 border border-slate-700 text-xs font-semibold text-slate-200"
+                >
+                  Send code
+                </button>
+              </div>
+            </div>
+          )}
 
           {saveError && (
             <div

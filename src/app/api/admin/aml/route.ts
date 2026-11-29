@@ -14,6 +14,7 @@ import {
   listRecentAmlEvents,
   setAmlEnforcementMode,
 } from "@/lib/aml-screening";
+import { requireAdminStepUp } from "@/lib/admin-step-up";
 import { verifySuperAdminRequest } from "@/lib/admin-guard";
 import {
   extractClientIp,
@@ -187,6 +188,15 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const guard = await verifySuperAdminRequest();
   if (!guard.authorized) return guard.response;
+  // Moves money or changes a safeguard: master PIN or a current 2FA code.
+  const stepUpDenied = await requireAdminStepUp({
+    request,
+    user: guard.auth.user,
+    action: "AML_UPDATE",
+    target: "aml_screening",
+    ip: extractClientIp(request.headers),
+  });
+  if (stepUpDenied) return stepUpDenied;
 
   let body: unknown;
   try {
@@ -268,6 +278,15 @@ export async function PATCH(request: Request) {
 export async function DELETE(request: Request) {
   const guard = await verifySuperAdminRequest();
   if (!guard.authorized) return guard.response;
+  // Moves money or changes a safeguard: master PIN or a current 2FA code.
+  const stepUpDenied = await requireAdminStepUp({
+    request,
+    user: guard.auth.user,
+    action: "AML_DELETE_ADDRESS",
+    target: "aml_screened_addresses",
+    ip: extractClientIp(request.headers),
+  });
+  if (stepUpDenied) return stepUpDenied;
 
   const url = new URL(request.url);
   let targetId = url.searchParams.get("id")?.trim() || "";

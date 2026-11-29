@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { useAdminStepUp } from "./AdminStepUpDialog";
 import {
   CheckCircle2,
   Copy,
@@ -26,6 +27,7 @@ export function AdminAffiliatesClient({
 }: {
   initialOverview: AdminAffiliatesOverview;
 }) {
+  const { stepUpFetch, stepUpDialog } = useAdminStepUp();
   const [overview, setOverview] =
     useState<AdminAffiliatesOverview>(initialOverview);
 
@@ -59,7 +61,7 @@ export function AdminAffiliatesClient({
     setSavingSettings(true);
     setFeedback(null);
     try {
-      const res = await fetch("/api/admin/affiliates", {
+      const res = await stepUpFetch("/api/admin/affiliates", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -69,7 +71,7 @@ export function AdminAffiliatesClient({
           min_payout_usd: Number(minPayoutUsd) || 10,
         }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         setFeedback({
           type: "err",
@@ -121,16 +123,19 @@ export function AdminAffiliatesClient({
     setSubmittingPayout(true);
     setFeedback(null);
     try {
-      const res = await fetch("/api/admin/affiliates", {
+      const res = await stepUpFetch("/api/admin/affiliates", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           affiliate_user_id: row.user_id,
           tx_hash: payoutTxHash.trim(),
           notes: payoutNotes.trim() || undefined,
+          // The figures (and the CSV) were read at this time, for this amount.
+          cutoff: overview.generated_at,
+          expected_amount_usd: row.unpaid_usd,
         }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         setFeedback({
           type: "err",
@@ -160,7 +165,7 @@ export function AdminAffiliatesClient({
     setSavingVipUserId(userId);
     setFeedback(null);
     try {
-      const res = await fetch("/api/admin/affiliates", {
+      const res = await stepUpFetch("/api/admin/affiliates", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -169,7 +174,7 @@ export function AdminAffiliatesClient({
           override_pct: overridePct,
         }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         setFeedback({
           type: "err",
@@ -203,6 +208,8 @@ export function AdminAffiliatesClient({
   });
 
   return (
+    <>
+      {stepUpDialog}
     <div className="space-y-8">
       {feedback && (
         <div
@@ -692,5 +699,6 @@ export function AdminAffiliatesClient({
         </section>
       )}
     </div>
+    </>
   );
 }

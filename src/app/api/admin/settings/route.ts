@@ -48,7 +48,7 @@ export async function GET() {
     multichain,
     warnings,
     policy: {
-      platform_fee_bps: runtime.platformFeeBps,
+      platform_fee_bps: runtime.baseFeeBps,
       invoice_expiry_minutes: runtime.invoiceExpiryMinutes,
       min_invoice_usd: runtime.minInvoiceUsd,
       max_invoice_usd: runtime.maxInvoiceUsd,
@@ -247,7 +247,7 @@ export async function PUT(request: Request) {
   const ip = extractClientIp(request.headers);
   const userAgent = request.headers.get("user-agent");
 
-  const resolvedBps =
+  let resolvedBps =
     parsed.data.platform_fee_bps !== undefined
       ? parsed.data.platform_fee_bps
       : parsed.data.fee_percent !== undefined
@@ -256,11 +256,20 @@ export async function PUT(request: Request) {
             currentSys.platform_fee_bps || Math.round(current.fee_percent * 100)
           );
 
-  const roundedFee = Math.round(resolvedBps) / 100;
   const nextPromoZero =
     parsed.data.promo_zero_fee !== undefined
       ? parsed.data.promo_zero_fee
       : Number(current.promo_zero_fee) === 1;
+  // During a zero-fee promotion the fee control used to show 0: a 0 sent
+  // while the promotion stays on keeps the configured rate, so ending the
+  // promotion brings the real fee back.
+  const storedBaseBps = Number(
+    currentSys.platform_fee_bps || Math.round(current.fee_percent * 100)
+  );
+  if (nextPromoZero && Math.round(resolvedBps) === 0 && storedBaseBps > 0) {
+    resolvedBps = storedBaseBps;
+  }
+  const roundedFee = Math.round(resolvedBps) / 100;
 
   const normalizeOptional = (v: string | undefined, fallback: string) =>
     v === undefined ? fallback : v.trim() ? normalizeAddress(v.trim()) : "";
@@ -368,12 +377,48 @@ export async function PUT(request: Request) {
     nextRouters.router_base_sepolia.toLowerCase() !==
       current.router_base_sepolia.toLowerCase();
 
+  // These decide how payments are verified: fewer confirmations, another
+  // Bitcoin fee mode or other RPC endpoints need the same step-up.
+  const btcFeeModeChanged =
+    parsed.data.btc_fee_mode !== undefined &&
+    parsed.data.btc_fee_mode !== (currentSys.btc_fee_mode || "direct_merchant_verified");
+  const confirmationKeys = [
+    "confirmations_base",
+    "confirmations_polygon",
+    "confirmations_arbitrum",
+    "confirmations_bsc",
+    "confirmations_solana",
+    "confirmations_base_sepolia",
+    "confirmations_bitcoin",
+  ] as const;
+  const confirmationsChanged =
+    confirmationKeys.some(
+      (key) =>
+        parsed.data[key] !== undefined &&
+        String(parsed.data[key]) !== String(currentSys[key] ?? "")
+    ) ||
+    (parsed.data.btc_min_confirmations !== undefined &&
+      String(parsed.data.btc_min_confirmations) !==
+        String(currentSys.btc_min_confirmations ?? ""));
+  const rpcEndpointsChanged = (
+    [
+      "solana_rpc_primary",
+      "solana_rpc_secondary",
+      "solana_rpc_tertiary",
+      "bitcoin_api_primary",
+      "bitcoin_api_secondary",
+    ] as const
+  ).some((key) => (parsed.data[key] ?? "").trim() !== "");
+
   if (
     feeChanged ||
     treasuryChanged ||
     routerChanged ||
     deployerWalletChanged ||
-    solanaGasWalletChanged
+    solanaGasWalletChanged ||
+    btcFeeModeChanged ||
+    confirmationsChanged ||
+    rpcEndpointsChanged
   ) {
     const stepUp = await verifyAdminStepUp({
       user: guard.auth.user,
@@ -581,7 +626,7 @@ export async function PUT(request: Request) {
       treasury_bitcoin_address: multichain.treasury_bitcoin_address,
     }),
     policy: {
-      platform_fee_bps: runtime.platformFeeBps,
+      platform_fee_bps: runtime.baseFeeBps,
       invoice_expiry_minutes: runtime.invoiceExpiryMinutes,
       min_invoice_usd: runtime.minInvoiceUsd,
       max_invoice_usd: runtime.maxInvoiceUsd,

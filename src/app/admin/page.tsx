@@ -135,11 +135,12 @@ export default async function AdminOverviewPage({
         }),
     queryOne<{ gmv: number; fees: number; paid_count: number }>(
       `SELECT
-         COALESCE(SUM(base_amount), 0) AS gmv,
-         COALESCE(SUM(NULLIF(fee_amount, '')::DOUBLE PRECISION), 0) AS fees,
-         COUNT(*)::int AS paid_count
+         COALESCE(SUM(base_amount) FILTER (WHERE COALESCE(kind, 'payment') <> 'fee_settlement'), 0) AS gmv,
+         COALESCE(SUM(NULLIF(fee_amount, '')::DOUBLE PRECISION) FILTER (WHERE COALESCE(kind, 'payment') <> 'fee_settlement'), 0)
+           + COALESCE(SUM(base_amount) FILTER (WHERE kind = 'fee_settlement'), 0) AS fees,
+         COUNT(*) FILTER (WHERE COALESCE(kind, 'payment') <> 'fee_settlement')::int AS paid_count
        FROM invoices
-       WHERE status = 'paid' AND COALESCE(kind, 'payment') <> 'fee_settlement'`
+       WHERE status = 'paid'`
     ),
     queryOne<{ c: number }>(
       "SELECT COUNT(*)::int AS c FROM invoices WHERE status IN ('pending', 'confirming')"
@@ -259,7 +260,7 @@ export default async function AdminOverviewPage({
         maintenanceCheckoutPaused: runtime.maintenanceCheckoutPaused,
         maintenanceMessage: runtime.maintenanceMessage,
         chainEnabled: runtime.chainEnabled,
-        platformFeeBps: runtime.platformFeeBps,
+        platformFeeBps: runtime.baseFeeBps,
         promoZeroFee: runtime.promoZeroFee,
         invoiceExpiryMinutes: runtime.invoiceExpiryMinutes,
         minInvoiceUsd: runtime.minInvoiceUsd,

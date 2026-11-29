@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { useAdminStepUp } from "./AdminStepUpDialog";
 import { useRouter } from "next/navigation";
 import {
   Activity,
@@ -86,6 +87,7 @@ export function AdminRpcClient({
   initialEndpoints: SafeAdminRpcEndpointView[];
   initialEnabledChains: string[];
 }) {
+  const { stepUpFetch, stepUpDialog } = useAdminStepUp();
   const router = useRouter();
   const [endpoints, setEndpoints] =
     useState<SafeAdminRpcEndpointView[]>(initialEndpoints);
@@ -136,7 +138,7 @@ export function AdminRpcClient({
           [`chain_enabled_${chainKey}`]: checked,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setEnabledChains(enabledChains);
         setBanner({
@@ -168,7 +170,7 @@ export function AdminRpcClient({
     setAddingChain(chainKey);
     setBanner(null);
     try {
-      const res = await fetch("/api/admin/rpc", {
+      const res = await stepUpFetch("/api/admin/rpc", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -179,7 +181,7 @@ export function AdminRpcClient({
           is_enabled: draft.is_enabled,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setBanner({
           type: "error",
@@ -225,7 +227,7 @@ export function AdminRpcClient({
     setBusyId(id);
     setBanner(null);
     try {
-      const res = await fetch("/api/admin/rpc", {
+      const res = await stepUpFetch("/api/admin/rpc", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -237,7 +239,7 @@ export function AdminRpcClient({
           is_enabled: editDraft.is_enabled,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setBanner({
           type: "error",
@@ -266,12 +268,12 @@ export function AdminRpcClient({
     setBusyId(payload.id);
     setBanner(null);
     try {
-      const res = await fetch("/api/admin/rpc", {
+      const res = await stepUpFetch("/api/admin/rpc", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.endpoints) {
         setEndpoints(data.endpoints);
         router.refresh();
@@ -290,11 +292,11 @@ export function AdminRpcClient({
     setBusyId(id);
     setBanner(null);
     try {
-      const res = await fetch(
+      const res = await stepUpFetch(
         `/api/admin/rpc?id=${encodeURIComponent(id)}`,
         { method: "DELETE" }
       );
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.endpoints) {
         setEndpoints(data.endpoints);
         setBanner({
@@ -317,7 +319,7 @@ export function AdminRpcClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.endpoints) {
         setEndpoints(data.endpoints);
         const item = data.results?.[0];
@@ -344,7 +346,7 @@ export function AdminRpcClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({}),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.endpoints) {
         setEndpoints(data.endpoints);
         const total = data.results?.length || 0;
@@ -394,6 +396,8 @@ export function AdminRpcClient({
   };
 
   return (
+    <>
+      {stepUpDialog}
     <div className="space-y-6">
       {/* Header & Test All RPCs */}
       <div className="p-6 rounded-2xl bg-carbon-900 border border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -853,5 +857,6 @@ export function AdminRpcClient({
         })}
       </div>
     </div>
+    </>
   );
 }

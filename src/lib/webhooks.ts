@@ -43,6 +43,18 @@ export async function dispatchInvoiceWebhook(
     };
   }
 
+  // A payment of the merchant's own fee balance is between the merchant and
+  // the platform: the store's order webhook is never told about it, whether
+  // after settlement, on a manual resend or on an admin retry.
+  if (invoice.kind === "fee_settlement") {
+    return {
+      dispatched: false,
+      success: false,
+      httpStatus: null,
+      error: "Fee balance payments are not sent to store webhooks.",
+    };
+  }
+
   const merchant = await queryOne<MerchantRow>(
     "SELECT * FROM merchants WHERE id = $1",
     [invoice.merchant_id]

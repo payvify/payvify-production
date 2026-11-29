@@ -819,9 +819,15 @@ export interface AdminAffiliatesOverview {
   eligibleQueue: AdminAffiliateRowSummary[];
   affiliates: AdminAffiliateRowSummary[];
   recentPayouts: Array<AffiliatePayoutRow & { username: string }>;
+  /**
+   * When these figures were read. A payout recorded from them (and from the
+   * CSV built from them) covers commissions up to this moment only.
+   */
+  generated_at: string;
 }
 
 export async function getAdminAffiliatesOverview(): Promise<AdminAffiliatesOverview> {
+  const generatedAt = new Date().toISOString();
   const cfg = await getAffiliateProgramConfig();
 
   const rawRows = await query<{
@@ -856,8 +862,20 @@ export async function getAdminAffiliatesOverview(): Promise<AdminAffiliatesOverv
      LIMIT 300`
   );
 
-  const affiliates: AdminAffiliateRowSummary[] = [];
-  for (const r of rawRows) {
+  const screenings = new Map<string, Promise<boolean>>();
+  const screen = (address: string, chain: string): Promise<boolean> => {
+    const key = `${chain}:${address.toLowerCase()}`;
+    let pending = screenings.get(key);
+    if (!pending) {
+      pending = checkAddressAmlRisk(address, { chainScope: chain })
+        .then((r) => !r.blocked)
+        .catch(() => true);
+      screenings.set(key, pending);
+    }
+    return pending;
+  };
+  const affiliates: AdminAffiliateRowSummary[] = await Promise.all(
+    rawRows.map(async (r): Promise<AdminAffiliateRowSummary> => {
     const code = r.referral_code || (await ensureUserReferralCode(r.user_id));
     const hasOverride =
       r.affiliate_rate_override !== null &&
@@ -867,13 +885,12 @@ export async function getAdminAffiliatesOverview(): Promise<AdminAffiliatesOverv
       : cfg.defaultSharePct;
     const chain = (r.affiliate_payout_chain || "base") as AffiliatePayoutChain;
     const addr = (r.affiliate_payout_address || "").trim();
-    const amlClean = addr
-      ? !(await checkAddressAmlRisk(addr, { chainScope: chain })).blocked
-      : true;
+    const hasBalance = Number(r.unpaid_usd) > 0 || Number(r.pending_commissions_count) > 0;
+    const amlClean = addr && hasBalance ? await screen(addr, chain) : true;
     const unpaid = Math.round(Number(r.unpaid_usd) * 1_000_000) / 1_000_000;
     const paid = Math.round(Number(r.paid_usd) * 1_000_000) / 1_000_000;
 
-    affiliates.push({
+    return {
       user_id: r.user_id,
       username: r.username,
       referral_code: code,
@@ -893,8 +910,9 @@ export async function getAdminAffiliatesOverview(): Promise<AdminAffiliatesOverv
       unpaid_usd: unpaid,
       paid_usd: paid,
       eligible_for_payout: unpaid >= cfg.minPayoutUsd,
-    });
-  }
+    };
+    })
+  );
 
   const eligibleQueue = affiliates.filter((a) => a.eligible_for_payout);
 
@@ -922,6 +940,7 @@ export async function getAdminAffiliatesOverview(): Promise<AdminAffiliatesOverv
     eligibleQueue,
     affiliates,
     recentPayouts,
+    generated_at: generatedAt,
   };
 }
 
@@ -929,6 +948,13 @@ export async function recordAdminAffiliateBatchPayout(params: {
   affiliateUserId: string;
   txHash: string;
   notes?: string | null;
+  /**
+   * Only commissions created up to this time are paid: the moment the admin's
+   * figures (and CSV) were read. Later ones stay pending for the next payout.
+   */
+  cutoffIso?: string;
+  /** The amount the admin sent; refused if the pending total differs. */
+  expectedAmountUsd?: number;
   adminUserId: string;
   adminUsername: string;
   ipAddress: string;
@@ -990,56 +1016,91 @@ export async function recordAdminAffiliateBatchPayout(params: {
     };
   }
 
-  const pendingStats = await queryOne<{ cnt: number; total: number }>(
-    `SELECT COUNT(*)::int AS cnt, COALESCE(SUM(commission_usd), 0) AS total
-     FROM affiliate_commissions
-     WHERE referrer_user_id = $1 AND status = 'pending'`,
-    [user.id]
-  );
-
-  const amountUsd =
-    Math.round(Number(pendingStats?.total ?? 0) * 1_000_000) / 1_000_000;
-  if (Number(pendingStats?.cnt ?? 0) === 0 || amountUsd < cfg.minPayoutUsd) {
-    return {
-      ok: false,
-      error: `Unpaid balance ($${amountUsd.toFixed(2)}) has not reached the $${cfg.minPayoutUsd.toFixed(2)} minimum payout threshold.`,
-      code: "BELOW_MIN_PAYOUT",
-    };
-  }
-
   const payoutId = generateId("afp");
   const now = new Date().toISOString();
+  const cutoff =
+    params.cutoffIso && Number.isFinite(Date.parse(params.cutoffIso))
+      ? new Date(Math.min(Date.parse(params.cutoffIso), Date.now())).toISOString()
+      : now;
   const cleanNotes = params.notes?.trim().slice(0, 240) || null;
 
-  const settledCount = await withTransaction(async (client) => {
-    await client.query(
-      `INSERT INTO affiliate_payouts (
-        id, affiliate_user_id, amount_usd, payout_chain, payout_token,
-        payout_address, tx_hash, status, paid_by_admin_id, notes, created_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'completed', $8, $9, $10)`,
-      [
-        payoutId,
-        user.id,
-        amountUsd,
-        chain,
-        token,
-        payoutAddress,
-        cleanTx,
-        params.adminUserId,
-        cleanNotes,
-        now,
-      ]
-    );
+  // One transaction: the commissions are locked, totalled, recorded and
+  // marked paid together, so two submissions cannot pay them twice.
+  type Outcome =
+    | { ok: true; amountUsd: number; settledCount: number }
+    | { ok: false; error: string; code: string };
+  let outcome: Outcome;
+  try {
+    outcome = await withTransaction(async (client): Promise<Outcome> => {
+      const locked = await client.query<{ id: string; commission_usd: number }>(
+        `SELECT id, commission_usd FROM affiliate_commissions
+         WHERE referrer_user_id = $1 AND status = 'pending' AND created_at <= $2
+         FOR UPDATE`,
+        [user.id, cutoff]
+      );
+      const ids = locked.rows.map((r) => r.id);
+      const amountUsd =
+        Math.round(
+          locked.rows.reduce((sum, r) => sum + Number(r.commission_usd || 0), 0) * 1_000_000
+        ) / 1_000_000;
+      if (ids.length === 0 || amountUsd < cfg.minPayoutUsd) {
+        return {
+          ok: false,
+          error: `Unpaid balance ($${amountUsd.toFixed(2)}) has not reached the $${cfg.minPayoutUsd.toFixed(2)} minimum payout threshold.`,
+          code: "BELOW_MIN_PAYOUT",
+        };
+      }
+      if (
+        typeof params.expectedAmountUsd === "number" &&
+        Math.abs(params.expectedAmountUsd - amountUsd) > 0.005
+      ) {
+        return {
+          ok: false,
+          error: `The unpaid balance is now $${amountUsd.toFixed(2)}, not the $${params.expectedAmountUsd.toFixed(2)} you exported. Reload and export again.`,
+          code: "AMOUNT_CHANGED",
+        };
+      }
+      await client.query(
+        `INSERT INTO affiliate_payouts (
+          id, affiliate_user_id, amount_usd, payout_chain, payout_token,
+          payout_address, tx_hash, status, paid_by_admin_id, notes, created_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'completed', $8, $9, $10)`,
+        [
+          payoutId,
+          user.id,
+          amountUsd,
+          chain,
+          token,
+          payoutAddress,
+          cleanTx,
+          params.adminUserId,
+          cleanNotes,
+          now,
+        ]
+      );
 
-    const upd = await client.query(
-      `UPDATE affiliate_commissions
-       SET status = 'paid', payout_batch_id = $1
-       WHERE referrer_user_id = $2 AND status = 'pending'`,
-      [payoutId, user.id]
-    );
-
-    return upd.rowCount ?? 0;
-  });
+      const upd = await client.query(
+        `UPDATE affiliate_commissions
+         SET status = 'paid', payout_batch_id = $1
+         WHERE id = ANY($2::text[]) AND status = 'pending'`,
+        [payoutId, ids]
+      );
+      return { ok: true, amountUsd, settledCount: upd.rowCount ?? 0 };
+    });
+  } catch (err) {
+    if ((err as { code?: string })?.code === "23505") {
+      return {
+        ok: false,
+        error: "This transaction is already recorded as a payout.",
+        code: "DUPLICATE_TX",
+      };
+    }
+    throw err;
+  }
+  if (!outcome.ok) {
+    return { ok: false, error: outcome.error, code: outcome.code };
+  }
+  const { amountUsd, settledCount } = outcome;
 
   await logAdminAudit({
     adminUserId: params.adminUserId,
