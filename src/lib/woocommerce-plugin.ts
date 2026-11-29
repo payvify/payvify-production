@@ -162,7 +162,7 @@ function payvify_init_wc_gateway() {
                     <label for="payvify_network">Network</label>
                     <select name="payvify_network" id="payvify_network" class="select">
                         <option value="base" <?php selected( $this->default_network, 'base' ); ?>>Base Mainnet (~$0.004 gas)</option>
-                        <option value="solana" <?php selected( $this->default_network, 'solana' ); ?>>Solana Mainnet (~0.4s finality)</option>
+                        <option value="solana" <?php selected( $this->default_network, 'solana' ); ?>>Solana Mainnet (~0.4s block time)</option>
                         <option value="bitcoin" <?php selected( $this->default_network, 'bitcoin' ); ?>>Bitcoin Mainnet (Native BTC)</option>
                         <option value="arbitrum" <?php selected( $this->default_network, 'arbitrum' ); ?>>Arbitrum One (~$0.01 gas)</option>
                         <option value="polygon" <?php selected( $this->default_network, 'polygon' ); ?>>Polygon Mainnet (~$0.008 gas)</option>

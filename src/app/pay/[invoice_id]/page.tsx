@@ -51,7 +51,7 @@ export default async function HostedCheckoutPage({
 
   const initialData: CheckoutInvoiceData = await serializeInvoicePublic(
     invoice,
-    merchant?.name || "Verified Merchant"
+    merchant?.name || "Merchant"
   );
 
   return (

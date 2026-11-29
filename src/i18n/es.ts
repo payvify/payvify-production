@@ -72,11 +72,11 @@ export const es: TranslationDictionary = {
     custodyHeldLabel: "Saldo Custodiado por Payvify",
     noKycTitle: "Alta Sin KYC / Sin KYB + Higiene AML en Tiempo Real",
     noKycDesc:
-      "Active su cuenta comercial en 60 segundos sin esperas documentales mientras el filtrado automático <1ms protege su tesorería.",
+      "Active su cuenta comercial en 60 segundos sin esperas documentales mientras el filtrado automático de sanciones revisa las billeteras implicadas.",
     noKycPill1: "Alta en 60 Segundos",
-    noKycPill2: "Filtrado OFAC <1ms",
+    noKycPill2: "Filtrado OFAC",
     noKycPill3: "Libros Contables CSV",
-    rpcTitle: "Conmutación Multi-RPC 99.99%",
+    rpcTitle: "Conmutación Multi-RPC",
     rpcDesc:
       "Grupos de nodos RPC cifrados con disyuntores automáticos en Base, Polygon, Arbitrum y BNB Chain.",
     apiTitle: "WooCommerce en 1 Clic y API REST",
@@ -113,7 +113,7 @@ export const es: TranslationDictionary = {
     rowChargebacks: "Contracargos y Reservas",
     rowOps: "Infraestructura y Mantenimiento",
     footnote:
-      "Tarifas estándar públicas verificables (2026); las condiciones exactas de terceros varían según plan comercial, país y divisa.",
+      "Las cifras de otros tipos de proveedor son rangos típicos publicados, no cotizaciones. Las condiciones reales varían según proveedor, plan, país y divisa.",
     ctaGateways: "Guía Completa vs. Pasarelas",
     ctaCustody: "No Custodial vs. Custodial",
   },
@@ -145,7 +145,7 @@ export const es: TranslationDictionary = {
     routerSplitTab: "Billetera Web3 en 1 Clic",
     amountToPay: "Monto Exacto a Pagar",
     networkLabel: "Red de Liquidación",
-    recipientLabel: "Destino Verificado",
+    recipientLabel: "Dirección de destino",
     expiresIn: "Válido Durante",
     copyAddress: "Copiar Dirección",
     copyAmount: "Copiar Monto Exacto",
@@ -299,7 +299,7 @@ export const es: TranslationDictionary = {
     submittingBtn: "Enviando...",
     successTitle: "Consulta Registrada Correctamente",
     successDesc:
-      "Su mensaje ha quedado guardado en nuestra cola de soporte. Responderemos directamente a su correo dentro de nuestro SLA.",
+      "Su mensaje ha quedado guardado en nuestra cola de soporte. Responderemos directamente a su correo.",
     sendAnotherBtn: "Enviar Otra Consulta",
     errorRequiredName: "Ingrese su nombre (al menos 2 caracteres).",
     errorInvalidEmail: "Ingrese un correo electrónico válido (ejemplo@dominio.com).",

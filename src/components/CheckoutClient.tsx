@@ -1076,7 +1076,7 @@ export function CheckoutClient({
                 {isSolana && invoice.currency === "SOL" && (
                   <p className="text-xs font-mono tabular-metric text-cyan-300 mt-1">
                     USD Equivalent: ${invoice.base_amount.toFixed(2)} &middot;
-                    ~0.4s Solana Finality
+                    ~0.4s Solana Block Time
                   </p>
                 )}
                 {isEvmNetwork(invoice.network) &&
@@ -1295,7 +1295,7 @@ export function CheckoutClient({
                     <div className="space-y-2 text-xs text-slate-300">
                       <div className="flex justify-between py-1.5 border-b border-slate-800/70">
                         <span className="text-slate-400">
-                          Verified Merchant ({(100 - invoice.fee_percent).toFixed(1)}%):
+                          Merchant wallet ({(100 - invoice.fee_percent).toFixed(1)}%):
                         </span>
                         <span className="font-mono text-white">
                           {invoice.merchant_wallet.slice(0, 8)}...

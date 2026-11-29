@@ -63,7 +63,7 @@ export default async function AboutPage() {
             Engineering Sovereign, Non-Custodial Payment Rails for the Open Internet
           </h1>
           <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-            Payvify.io builds non-custodial stablecoin routing software and audited EVM smart contracts so B2B companies, SaaS founders, e-commerce stores, and independent freelancers can settle global USD-denominated revenue directly into their own wallets—without custodial intermediaries, rolling reserves, or arbitrary account freezes.
+            Payvify.io builds non-custodial stablecoin routing software and EVM smart contracts so B2B companies, SaaS founders, e-commerce stores, and independent freelancers can settle global USD-denominated revenue directly into their own wallets—without custodial intermediaries, rolling reserves, or arbitrary account freezes.
           </p>
         </header>
 
@@ -109,7 +109,7 @@ export default async function AboutPage() {
             </h2>
           </div>
           <p className="text-sm text-slate-300 leading-relaxed">
-            Traditional crypto payment processors operate like unregulated shadow banks: they collect 100% of your customer&apos;s payment into an omnibus hot wallet, deduct opaque exchange-rate markups and withdrawal fees, and require you to request a manual payout. Payvify replaces custodial accounting with deterministic on-chain math:
+            Custodial crypto payment processors collect your customer&apos;s payment into a wallet they control, take their fees and any conversion spread, and pay you out afterwards. Payvify replaces that with on-chain math:
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs sm:text-sm text-slate-300">
             <div className="p-4 rounded-xl bg-carbon-950 border border-slate-800 space-y-1.5">

@@ -153,22 +153,6 @@ export function Footer({ dict }: FooterProps) {
               </li>
               <li>
                 <Link
-                  href="/accept/eurc"
-                  className="hover:text-emerald-400 transition-colors"
-                >
-                  Accept EURC (Euro Coin)
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/accept/eth"
-                  className="hover:text-emerald-400 transition-colors"
-                >
-                  Accept ETH &amp; WETH
-                </Link>
-              </li>
-              <li>
-                <Link
                   href="/accept/sol"
                   className="hover:text-emerald-400 transition-colors"
                 >

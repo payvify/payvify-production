@@ -48,12 +48,12 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
     metaTitle:
       "Crypto Payment Links for Freelancers (0.5% Fee) | No-KYC USDC & USDT Invoicing",
     metaDescription:
-      "Generate shareable USDC & USDT payment links, /@username public pages, and print-ready PDF QR invoices in 10 seconds. Keep 99.5% with zero Payoneer/PayPal holds.",
+      "Generate shareable USDC & USDT payment links, /@username public pages, and print-ready PDF QR invoices in 10 seconds. Keep 99.5% with no processor holds.",
     heroSubtitle:
       "Stop losing 4%–6% of your hard-earned client invoices to cross-border platform fees, FX spreads, and 5-day withdrawal holds. Switch to Freelancer Mode in one click and receive digital dollars straight to your wallet in 2 seconds.",
     painPointsSolved: [
       {
-        problem: "4.4% + FX spread on international PayPal/Payoneer client invoices",
+        problem: "Percentage fees plus FX spread on international client invoices",
         solution:
           "Flat 0.5% routing fee on USDC/USDT with 1:1 dollar parity and zero currency-conversion markups.",
       },
@@ -131,7 +131,7 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
       "AI, cloud, and developer SaaS products lose up to 28% of international signups to false cross-border card declines—and get hit with stolen-card testing attacks. Accept deterministic USDC & USDT top-ups and annual plans at 0.5%.",
     painPointsSolved: [
       {
-        problem: "Card-testing bot attacks triggering $15 dispute penalties & Stripe warnings",
+        problem: "Card-testing bot attacks triggering dispute fees and processor warnings",
         solution:
           "On-chain push payments cannot be card-tested or charged back—eliminating dispute ratios completely.",
       },
@@ -209,7 +209,7 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
       "High-growth WooCommerce stores routinely face sudden 10% rolling reserves or de-platforming from legacy processors. Install our lightweight, dependency-free PHP gateway plugin and settle stablecoin orders directly to your wallet.",
     painPointsSolved: [
       {
-        problem: "Sudden Stripe/PayPal holds & 10% rolling reserves freezing inventory cashflow",
+        problem: "Sudden processor holds and rolling reserves freezing inventory cashflow",
         solution:
           "99.5% of every WooCommerce order settles directly to your wallet on-chain before you ship a single item.",
       },

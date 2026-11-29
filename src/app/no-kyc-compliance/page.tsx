@@ -39,7 +39,7 @@ const NO_KYC_FAQS = [
     question:
       "Why does Payvify not require KYC or KYB document uploads at merchant signup?",
     answer:
-      "Custodial payment processors collect KYC/KYB documentation because they take legal and technical possession of merchant funds inside omnibus bank accounts or pooled hot wallets—acting as financial intermediaries or money transmitters. Payvify is strictly non-custodial software and an immutable smart-contract/protocol interface: buyers pay directly into your own EVM (0x), Solana (Base58), or Bitcoin (bc1q/bc1p) wallet address, and Payvify never holds, pools, freezes, or controls customer or merchant private keys.",
+      "Custodial payment processors collect KYC/KYB documentation because they take possession of merchant funds in accounts or wallets they control. Payvify is non-custodial software: buyers pay directly into your own EVM (0x), Solana (Base58), or Bitcoin (bc1q/bc1p) wallet address, and Payvify never holds customer or merchant funds or private keys. This describes how the product works; it is not legal advice, and the rules that apply to your own business depend on your jurisdiction and activity.",
   },
   {
     question:
@@ -51,7 +51,7 @@ const NO_KYC_FAQS = [
     question:
       "Can Payvify freeze, hold, or place rolling reserves on my settled revenue?",
     answer:
-      "Technically impossible. Every invoice settles directly on-chain from the buyer's wallet to your self-custodied hardware wallet or Safe multisig in ~2 seconds. PayvifyRouter.sol holds $0.00 token balance between blocks and contains zero pause-withdrawal or asset-seizure functions.",
+      "No. Settled funds are in your own wallet, which Payvify cannot access. Every invoice settles on-chain from the buyer's wallet to yours, and the router contract takes no custody of a payment and has no function to seize a merchant's funds. What Payvify can do is stop serving an account: pause new invoice creation, suspend an account that breaks the Terms, and refuse to confirm payments from sanctioned addresses.",
   },
   {
     question:

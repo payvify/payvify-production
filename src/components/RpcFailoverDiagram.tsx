@@ -325,7 +325,7 @@ export function RpcFailoverDiagram() {
                 fontSize="11"
                 fontFamily="ui-monospace, monospace"
               >
-                100% Checkout Uptime
+                Checkout Stays Available
               </text>
               <text
                 x="16"

@@ -23,7 +23,7 @@ export function generateMetadata(): Metadata {
     title:
       "Contact Payvify Engineering, Merchant Support & Security Desk",
     description:
-      "Reach Payvify's technical integration team, responsible vulnerability disclosure desk, or GDPR privacy officer. Guaranteed local ticket persistence and priority engineering SLA.",
+      "Reach Payvify's technical integration team, responsible vulnerability disclosure desk, or GDPR privacy officer. Every message is stored in our support queue.",
     path: "/contact",
     keywords: [
       "contact Payvify",
@@ -55,7 +55,7 @@ const FALLBACK_CONTACT_LABELS: ContactFormLabels = {
   submittingBtn: "Sending...",
   successTitle: "Inquiry Logged Successfully",
   successDesc:
-    "Your message has been recorded in our support queue. Our team will respond directly to your email address within our published SLA window.",
+    "Your message has been recorded in our support queue. Our team will reply to your email address.",
   sendAnotherBtn: "Send Another Inquiry",
   errorRequiredName: "Please enter your name (at least 2 characters).",
   errorInvalidEmail: "Enter a valid email address in the format you@example.com.",
@@ -138,7 +138,7 @@ export default async function ContactPage() {
               </p>
               <div className="inline-flex items-center gap-1.5 text-[11px] font-mono tabular-metric text-slate-300 pt-1">
                 <Clock className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-                <span>Target SLA: &lt; 12 Business Hours</span>
+                <span>Target response: within 12 business hours</span>
               </div>
             </article>
 
@@ -151,11 +151,11 @@ export default async function ContactPage() {
                 security@payvify.io
               </div>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Smart contract audit reports, cryptographic disclosures, and urgent sanctions/exploit alerts.
+                Vulnerability reports, cryptographic disclosures, and urgent sanctions/exploit alerts.
               </p>
               <div className="inline-flex items-center gap-1.5 text-[11px] font-mono tabular-metric text-amber-200 pt-1">
                 <Clock className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
-                <span>Critical Triage SLA: &lt; 24 Hours</span>
+                <span>Target first response: within 24 hours</span>
               </div>
             </article>
 

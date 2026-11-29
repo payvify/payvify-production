@@ -49,12 +49,12 @@ const SECURITY_FAQS = [
   {
     question: "How does Payvify prevent transaction hash replay attacks across invoices?",
     answer:
-      "Replay protection operates at two independent layers: on-chain, PayvifyRouter.sol records processedInvoices[invoiceId] = true before external token calls so an invoice digest can never execute twice; off-chain, /api/verify-payment enforces uniqueness on tx_hash across all invoices (TX_REPLAY_REJECTED), verifies chain alignment (WRONG_NETWORK), and blocks duplicate settlements (INVOICE_ALREADY_PAID).",
+      "Replay protection operates at two independent layers. On-chain, PayvifyRouter.sol marks a payment as processed before any token call, so the same payment cannot execute twice. Off-chain, a transaction can settle only one invoice (enforced by a unique database index and reported as TX_REPLAY_REJECTED), the network must match the invoice (WRONG_NETWORK), and an invoice that is already paid cannot be settled again (INVOICE_ALREADY_PAID).",
   },
   {
     question: "What happens if an attacker compromises a merchant's session cookie?",
     answer:
-      "Even with an active session, payout wallet addresses, fee configurations, and treasury wallets are protected by 2FA Wallet-Lock step-up verification requiring a fresh single-use verification code before any address mutation commits to PostgreSQL.",
+      "When 2FA is enabled on an account, changing payout wallets requires a fresh one-time code, and changing where codes are delivered requires a code from the current channel. Platform fee, treasury and router settings always require step-up verification (master PIN or a current 2FA code). Without 2FA, a stolen merchant session can change that merchant's payout wallets, so enabling 2FA is strongly recommended.",
   },
 ];
 
@@ -97,7 +97,7 @@ export default function SecurityPage() {
               1. Stateless Atomic Smart Contract Router
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              <code className="font-mono text-emerald-300">PayvifyRouter.sol</code> (Solidity ^0.8.20) is non-upgradeable and holds zero token balances across blocks. Using OpenZeppelin <code className="font-mono">ReentrancyGuard</code> and <code className="font-mono">SafeERC20</code>, it executes merchant and treasury transfers atomically inside the payer&apos;s transaction and enforces an immutable <code className="font-mono">MAX_FEE_BPS = 500</code> (5.00%) ceiling.
+              <code className="font-mono text-emerald-300">PayvifyRouter.sol</code> (Solidity ^0.8.20) is non-upgradeable and never takes custody of a payment: tokens move from the payer to the merchant and treasury inside the payer&apos;s own transaction. Using OpenZeppelin <code className="font-mono">ReentrancyGuard</code> and <code className="font-mono">SafeERC20</code>, it executes merchant and treasury transfers atomically inside the payer&apos;s transaction and enforces an immutable <code className="font-mono">MAX_FEE_BPS = 500</code> (5.00%) ceiling. The contract owner can change the fee up to that ceiling, the treasury address and the token whitelist. The contract has not had a third-party audit.
             </p>
           </div>
 
@@ -117,7 +117,7 @@ export default function SecurityPage() {
               3. Triple-Credential Auth &amp; 2FA Wallet Locks
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              Sign-in requires Username, bcrypt cost-12 Password, AND a 256-bit Personal Access Key (<code className="font-mono">pvf_user_...</code>). Modifying store payout wallets, treasury wallets, or fee settings requires step-up 6-digit OTP verification.
+              Sign-in requires Username, bcrypt cost-12 Password, AND a 256-bit Personal Access Key (<code className="font-mono">pvf_user_...</code>). With 2FA enabled, modifying store payout wallets requires a one-time code. Treasury, router and fee settings always require step-up verification.
             </p>
           </div>
 
@@ -147,7 +147,7 @@ export default function SecurityPage() {
               6. Masked Multi-RPC Circuit Breakers
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              Custom RPC endpoints never expose API keys to client browsers or error logs. Rate-limited or degraded RPC providers are isolated in exponential cooldowns while verification seamlessly fails over to secondary nodes.
+              Custom RPC endpoints are stored encrypted and are never sent to client browsers; the checkout uses public RPC endpoints for wallet network setup. Rate-limited or degraded RPC providers are isolated in exponential cooldowns while verification seamlessly fails over to secondary nodes.
             </p>
           </div>
         </div>
@@ -221,7 +221,7 @@ export default function SecurityPage() {
               <strong>Safe Testing Rules:</strong> Perform all exploit reproduction strictly on local Hardhat forks or <strong>Base Sepolia Testnet</strong>. Never attempt denial-of-service floods, social engineering, or unauthorized modification of third-party merchant data.
             </li>
             <li>
-              <strong>Reporting &amp; Remediation SLA:</strong> Submit reproducible Proof-of-Concept reports to <code className="font-mono text-emerald-300">security@payvify.io</code>. Critical findings receive triage acknowledgment within 24 hours and coordinated patch remediation within 72 hours.
+              <strong>Reporting:</strong> Submit reproducible Proof-of-Concept reports to <code className="font-mono text-emerald-300">security@payvify.io</code>. We aim to acknowledge critical findings within 24 hours and to coordinate a fix as quickly as the issue allows.
             </li>
           </ul>
         </section>

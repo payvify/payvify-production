@@ -275,7 +275,7 @@ export function buildSchemaGraph(options: SchemaGraphOptions = {}): {
       provider: { "@id": orgId },
       featureList: [
         "Atomic Smart Contract Payment Splitting (PayvifyRouter.sol on EVM)",
-        "Native Solana SPL USDC, USDT & SOL Atomic Transfers (~0.4s Finality)",
+        "Native Solana SPL USDC, USDT & SOL Atomic Transfers (~0.4s Block Time)",
         "Native Bitcoin SegWit & Taproot BIP-21 UTXO Settlement",
         "Multi-RPC & Esplora Failover Pool across Base, Solana, Bitcoin, Polygon, Arbitrum One, and BNB Smart Chain",
         "HMAC-SHA256 Signed Merchant Webhooks",

@@ -72,11 +72,11 @@ export const de: TranslationDictionary = {
     custodyHeldLabel: "Von Payvify Verwahrter Kontostand",
     noKycTitle: "Start Ohne KYC / KYB + Echtzeit-AML-Schutz",
     noKycDesc:
-      "Starten Sie Ihr Händlerkonto in 60 Sekunden ohne Dokumentenprüfung bei automatischem Sanktions-Screening in unter 1 ms.",
+      "Starten Sie Ihr Händlerkonto in 60 Sekunden ohne Dokumentenprüfung bei automatischem Sanktions-Screening der beteiligten Wallets.",
     noKycPill1: "60s Sofort-Registrierung",
-    noKycPill2: "<1 ms OFAC-Screening",
+    noKycPill2: "OFAC-Screening",
     noKycPill3: "Steuerfertige CSV-Exporte",
-    rpcTitle: "Multi-RPC 99,99 % Failover",
+    rpcTitle: "Multi-RPC-Failover",
     rpcDesc:
       "Verschlüsselte RPC-Knotenpools mit automatischem Circuit-Breaker auf Base, Polygon, Arbitrum und BNB Chain.",
     apiTitle: "1-Klick WooCommerce & REST-API",
@@ -113,7 +113,7 @@ export const de: TranslationDictionary = {
     rowChargebacks: "Rückbuchungen & Einbehalte",
     rowOps: "Betrieb & Infrastruktur",
     footnote:
-      "Öffentliche Standardtarife (Stand 2026); tatsächliche Drittanbieter-Konditionen variieren je nach Tarif, Region und Währungsumrechnung.",
+      "Angaben zu anderen Anbietertypen sind typische veröffentlichte Spannen, keine Angebote. Tatsächliche Konditionen variieren je nach Anbieter, Tarif, Region und Währung.",
     ctaGateways: "Detailvergleich Gateways",
     ctaCustody: "Non-Custodial vs. Custodial",
   },
@@ -145,7 +145,7 @@ export const de: TranslationDictionary = {
     routerSplitTab: "1-Klick Web3-Wallet",
     amountToPay: "Exakter Zahlbetrag",
     networkLabel: "Abwicklungsnetzwerk",
-    recipientLabel: "Verifizierter Empfänger",
+    recipientLabel: "Empfängeradresse",
     expiresIn: "Rechnung Gültig Für",
     copyAddress: "Adresse Kopieren",
     copyAmount: "Exakten Betrag Kopieren",
@@ -299,7 +299,7 @@ export const de: TranslationDictionary = {
     submittingBtn: "Wird gesendet...",
     successTitle: "Anfrage Erfolgreich Erfasst",
     successDesc:
-      "Ihre Nachricht wurde in unserer Support-Warteschlange gespeichert. Unser Team antwortet innerhalb unseres SLA-Zeitraums per E-Mail.",
+      "Ihre Nachricht wurde in unserer Support-Warteschlange gespeichert. Unser Team antwortet Ihnen per E-Mail.",
     sendAnotherBtn: "Weitere Anfrage Senden",
     errorRequiredName: "Bitte geben Sie Ihren Namen ein (mindestens 2 Zeichen).",
     errorInvalidEmail: "Bitte geben Sie eine gültige E-Mail-Adresse ein (sie@beispiel.de).",

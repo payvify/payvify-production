@@ -9,7 +9,7 @@ export interface SupportedAssetNetworkRow {
 }
 
 export interface AcceptTokenEntry {
-  slug: "usdc" | "usdt" | "eurc" | "eth" | "sol" | "btc";
+  slug: "usdc" | "usdt" | "sol" | "btc";
   symbol: string;
   name: string;
   badge: string;
@@ -243,187 +243,13 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
       },
     ],
   },
-  eurc: {
-    slug: "eurc",
-    symbol: "EURC",
-    name: "Euro Coin",
-    badge: "MiCA-Aligned Euro Stablecoin · Zero EUR-to-USD FX Conversion Drag",
-    heroTitle:
-      "Accept EURC (Euro Stablecoin) Payments — 0.5% Non-Custodial EVM Routing",
-    metaTitle:
-      "Accept EURC (Euro Coin) Payments | 0.5% Non-Custodial Euro Crypto Gateway",
-    metaDescription:
-      "Eliminate EUR/USD foreign exchange spreads for European B2B SaaS, agencies, and e-commerce with non-custodial EURC EVM settlement on Base and Layer-2 rollups.",
-    heroSubtitle:
-      "Built for European merchants, SaaS vendors, and agencies invoicing in Euros. Settle 1:1 Euro-denominated stablecoin value on sub-cent EVM Layer-2 rails without SEPA cut-off hours or 3% card FX fees.",
-    pegAndVolatilityProfile:
-      "1:1 Euro-backed ERC-20 stablecoin issued by Circle under European regulatory reserve standards, eliminating USD/EUR exchange-rate slippage for Eurozone treasuries.",
-    settlementSpeed: "~2.0 seconds on Base Layer-2",
-    typicalGasRange: "<$0.005",
-    whyMerchantsChoose: [
-      {
-        title: "Zero EUR/USD Double-Conversion Loss",
-        description:
-          "European merchants with EUR operating expenses avoid losing 1.5%–2.5% converting Euro invoices into USD stablecoins and back into EUR.",
-      },
-      {
-        title: "24/7/365 Instant Settlement Beyond SEPA Hours",
-        description:
-          "Unlike cross-border bank transfers that pause over weekends and bank holidays, Layer-2 EURC settles deterministically in 2 seconds any day of the year.",
-      },
-      {
-        title: "ERC-20 Compatible With PayvifyRouter.sol",
-        description:
-          "PayvifyRouter.sol is token-agnostic across audited standard ERC-20 contracts, enabling atomic 99.5% / 0.5% split routing on Base (0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42).",
-      },
-    ],
-    supportedNetworks: [
-      {
-        network: "Base Mainnet",
-        chainSlug: "base",
-        chainId: 8453,
-        decimals: 6,
-        finality: "~2 sec",
-        avgGas: "<$0.005",
-        contractNote: "0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42 (Native Circle EURC)",
-      },
-      {
-        network: "Polygon / EVM Custom Store Token",
-        chainSlug: "polygon",
-        chainId: 137,
-        decimals: 6,
-        finality: "~2.2 sec",
-        avgGas: "<$0.01",
-        contractNote: "ERC-20 Router Compatible + Instant USDC/USDT Dual Option",
-      },
-      {
-        network: "Arbitrum One",
-        chainSlug: "arbitrum",
-        chainId: 42161,
-        decimals: 6,
-        finality: "~1.5 sec",
-        avgGas: "<$0.01",
-        contractNote: "EVM Router Ready + Canonical USDC/USDT Live Settlement",
-      },
-    ],
-    sampleMonthlyVolumeUsd: 30000,
-    faqs: [
-      {
-        question: "What is EURC and how is it backed?",
-        answer:
-          "EURC (Euro Coin) is a 1:1 Euro-backed ERC-20 stablecoin issued by Circle, backed 100% by Euro reserves held at regulated financial institutions in the European Economic Area.",
-      },
-      {
-        question: "Why accept EURC on Base instead of Ethereum Mainnet?",
-        answer:
-          "Base Mainnet hosts official native Circle EURC with ~2-second finality and <$0.005 gas costs, compared to $1–$5+ ERC-20 transfer fees on Ethereum L1.",
-      },
-      {
-        question: "Does Payvify comply with GDPR and ePrivacy for European visitors?",
-        answer:
-          "Yes. Payvify includes a 5-language GDPR Privacy Policy, Cookie Policy, zero-dark-pattern Cookie Consent Engine, and zero identity-document storage.",
-      },
-      {
-        question: "Can I accept both USDC/USDT and Euro-denominated invoices?",
-        answer:
-          "Yes. Payvify's hosted checkout supports immediate USDC and USDT billing out of the box while PayvifyRouter.sol natively routes any whitelisted 6-decimal ERC-20 stablecoin.",
-      },
-    ],
-  },
-  eth: {
-    slug: "eth",
-    symbol: "ETH",
-    name: "Ethereum & Wrapped ETH",
-    badge: "Native EVM Settlement Asset · DeFi & Web3-Native Buyer Preferred",
-    heroTitle:
-      "Accept ETH & Layer-2 WETH Payments — Non-Custodial & Zero Chargebacks",
-    metaTitle:
-      "Accept Ethereum (ETH / WETH) Payments | 0.5% Non-Custodial Web3 Gateway",
-    metaDescription:
-      "Accept ETH and Wrapped ETH (WETH) payments across Base and Arbitrum One with non-custodial wallet settlement, zero chargebacks, and instant Stablecoin/ETH options.",
-    heroSubtitle:
-      "Serve Web3-native protocols, developer toolkits, NFT/gaming communities, and crypto-treasury clients who hold ETH natively on Base and Arbitrum One—with zero custodial intermediary.",
-    pegAndVolatilityProfile:
-      "Market-priced native asset of the Ethereum & Layer-2 rollup ecosystem. Ideal for Web3 treasuries accumulating ETH or converting via Wrapped ETH (WETH) ERC-20 routing.",
-    settlementSpeed: "~1.5 – 2.0 seconds on Base & Arbitrum",
-    typicalGasRange: "<$0.005",
-    whyMerchantsChoose: [
-      {
-        title: "Zero-Friction Checkout for Web3-Native Buyers",
-        description:
-          "Crypto-native customers already hold ETH on Base and Arbitrum for gas and DeFi—allowing instant checkout without swapping into fiat rails first.",
-      },
-      {
-        title: "18-Decimal BigInt Precision & WETH ERC-20 Parity",
-        description:
-          "Canonical WETH9 (0x4200...0006 on OP-Stack Base and 0x82aF...Bab1 on Arbitrum) follows standard 18-decimal ERC-20 semantics for deterministic atomic router splits.",
-      },
-      {
-        title: "Pair With Stablecoin Default to Eliminate Volatility",
-        description:
-          "Merchants who want zero price fluctuation can default invoices to USDC/USDT while keeping WETH/ETH routing available for treasury accumulation.",
-      },
-    ],
-    supportedNetworks: [
-      {
-        network: "Base Mainnet",
-        chainSlug: "base",
-        chainId: 8453,
-        decimals: 18,
-        finality: "~2 sec",
-        avgGas: "<$0.005",
-        contractNote: "Native ETH Gas + Canonical WETH (0x4200000000000000000000000000000000000006)",
-      },
-      {
-        network: "Arbitrum One",
-        chainSlug: "arbitrum",
-        chainId: 42161,
-        decimals: 18,
-        finality: "~1.5 sec",
-        avgGas: "<$0.01",
-        contractNote: "Native ETH Gas + Canonical WETH (0x82aF49447D8a07e3bd95BD0d56f35241523fBab1)",
-      },
-      {
-        network: "Polygon Mainnet",
-        chainSlug: "polygon",
-        chainId: 137,
-        decimals: 18,
-        finality: "~2.2 sec",
-        avgGas: "<$0.01",
-        contractNote: "Bridged PoS WETH (0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619)",
-      },
-    ],
-    sampleMonthlyVolumeUsd: 20000,
-    faqs: [
-      {
-        question: "Should my business accept ETH or USDC/USDT for fixed-price products?",
-        answer:
-          "For fixed-USD SaaS subscriptions or low-margin physical goods, USDC and USDT eliminate exchange-rate volatility completely. Accepting ETH/WETH is popular among Web3 developer tools and agencies that hold ETH in long-term treasury.",
-      },
-      {
-        question: "Why settle ETH/WETH on Layer-2 (Base or Arbitrum) instead of Ethereum L1?",
-        answer:
-          "Base and Arbitrum inherit Ethereum's cryptographic security via Layer-2 rollups while reducing buyer gas fees from several dollars down to less than $0.01 and cutting block confirmation times to ~2 seconds.",
-      },
-      {
-        question: "Can an ETH or WETH payment ever be charged back?",
-        answer:
-          "No. Once confirmed on-chain, EVM settlements are cryptographically final, eliminating friendly fraud and $25 card dispute fees.",
-      },
-      {
-        question: "Does Payvify ever hold my settled ETH or stablecoins?",
-        answer:
-          "Never. All settlements route directly into your self-custodied 0x wallet address.",
-      },
-    ],
-  },
   sol: {
     slug: "sol",
     symbol: "SOL",
     name: "Solana",
     badge: "Native Solana Layer-1 Settlement Asset · ~400ms Slot Finality",
     heroTitle:
-      "Accept SOL Payments With 0.5% Flat Fee — Non-Custodial & Instant Finality",
+      "Accept SOL Payments With 0.5% Flat Fee — Non-Custodial, Settled in Seconds",
     metaTitle:
       "Accept Solana (SOL) Payments | 0.5% Non-Custodial Gateway — No KYC",
     metaDescription:

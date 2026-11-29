@@ -490,11 +490,11 @@ export const en: TranslationDictionary = {
     custodyHeldLabel: "Custodial Balance Held by Payvify",
     noKycTitle: "No-KYC / No-KYB Onboarding + Real AML Hygiene",
     noKycDesc:
-      "Deploy your merchant account in 60 seconds without invasive document queues while automated <1ms sanctions and exploit screening protects your treasury.",
+      "Open your merchant account in about a minute without document queues, while automated sanctions and exploit screening checks the wallets involved.",
     noKycPill1: "60s Self-Serve Signup",
-    noKycPill2: "<1ms OFAC & Exploit Screening",
+    noKycPill2: "OFAC & Exploit Screening",
     noKycPill3: "CPA-Ready CSV Tax Ledgers",
-    rpcTitle: "Multi-RPC 99.99% Failover",
+    rpcTitle: "Multi-RPC Failover",
     rpcDesc:
       "Encrypted primary and secondary RPC node pools with automatic circuit breakers across Base, Solana, Bitcoin, Polygon, Arbitrum, and BNB Chain.",
     apiTitle: "1-Click WooCommerce & REST API",
@@ -531,7 +531,7 @@ export const en: TranslationDictionary = {
     rowChargebacks: "Chargebacks & Reserves",
     rowOps: "Infrastructure & Ops",
     footnote:
-      "Standard public rates verified as of 2026; exact third-party pricing, FX spreads, and settlement terms vary by merchant tier, jurisdiction, and payout currency.",
+      "Figures for other provider types are typical published ranges, not quotes. Actual pricing, FX spreads and settlement terms vary by provider, plan, jurisdiction and payout currency.",
     ctaGateways: "Full Gateway Comparison",
     ctaCustody: "Non-Custodial vs. Custodial",
   },
@@ -563,7 +563,7 @@ export const en: TranslationDictionary = {
     routerSplitTab: "1-Click Web3 Wallet",
     amountToPay: "Exact Amount Due",
     networkLabel: "Settlement Network",
-    recipientLabel: "Verified Destination",
+    recipientLabel: "Recipient Address",
     expiresIn: "Rate & Invoice Valid For",
     copyAddress: "Copy Address",
     copyAmount: "Copy Exact Amount",
@@ -717,7 +717,7 @@ export const en: TranslationDictionary = {
     submittingBtn: "Sending...",
     successTitle: "Inquiry Logged Successfully",
     successDesc:
-      "Your message has been recorded in our support queue. Our team will respond directly to your email address within our published SLA window.",
+      "Your message has been recorded in our support queue. Our team will reply to your email address.",
     sendAnotherBtn: "Send Another Inquiry",
     errorRequiredName: "Please enter your name (at least 2 characters).",
     errorInvalidEmail: "Enter a valid email address in the format you@example.com.",

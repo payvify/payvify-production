@@ -443,6 +443,20 @@ export const ALL_SUPPORTED_NETWORKS: Record<NetworkKey, UnifiedNetworkConfig> = 
   },
 };
 
+/**
+ * RPC endpoints handed to payers' browsers (for `wallet_addEthereumChain` and for
+ * waiting on a receipt). These are always the networks' public endpoints. The
+ * endpoints the server itself uses may carry provider API keys and must never
+ * be serialized into a response.
+ */
+export const PUBLIC_WALLET_RPC_URLS: Record<EvmNetworkKey, string> = {
+  base: "https://mainnet.base.org",
+  polygon: "https://polygon-rpc.com",
+  arbitrum: "https://arb1.arbitrum.io/rpc",
+  bsc: "https://bsc-dataseed.binance.org",
+  base_sepolia: "https://sepolia.base.org",
+};
+
 export function isEvmNetwork(network: string): network is EvmNetworkKey {
   return (
     network === "base" ||

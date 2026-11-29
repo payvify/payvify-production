@@ -8,6 +8,7 @@ import {
 } from "@/lib/db";
 import { filterLiveBlogPosts, filterLiveGuides } from "@/lib/content-visibility";
 import { SITE_BASE_URL } from "@/lib/schema";
+import { getRuntimeConfig } from "@/lib/runtime-config";
 
 export const dynamic = "force-dynamic";
 
@@ -16,8 +17,11 @@ const LLMS_HEADERS = {
   "Cache-Control": "public, max-age=3600, s-maxage=86400",
 };
 
+type EvmRouterKey = "base" | "polygon" | "arbitrum" | "bsc";
+
 export async function GET() {
   let activeFee = 0.5;
+  let routers: Partial<Record<EvmRouterKey, string>> = {};
   let guides: Array<
     Pick<
       GuideRow,
@@ -48,6 +52,7 @@ export async function GET() {
       queryOne<{ db_now: string }>("SELECT NOW()::text AS db_now"),
     ]);
     activeFee = getEffectiveFeePercent(settings);
+    routers = (await getRuntimeConfig()).routers;
 
     const refNow = clockRow?.db_now ? new Date(clockRow.db_now) : new Date();
     const nowIso = refNow.toISOString();
@@ -107,6 +112,15 @@ export async function GET() {
     // Graceful static fallback when database is unreachable
   }
 
+  // Router addresses come from the live configuration, never from this file: a
+  // redeploy changes them, and a stale address here would mislead integrators.
+  const routerText = (key: EvmRouterKey): string => {
+    const address = (routers[key] || "").trim();
+    return address
+      ? `\`${address}\``
+      : "not configured (direct transfers)";
+  };
+
   const netMerchantPct = (100 - activeFee).toFixed(2);
   const feeBps = Math.round(activeFee * 100);
 
@@ -151,18 +165,16 @@ Payvify (${SITE_BASE_URL}) routes ERC-20 USDC and USDT payments through immutabl
 
 ## Supported Blockchain Networks
 
-- [Base Mainnet Payment Gateway (Chain ID 8453)](${SITE_BASE_URL}/networks/base): Verified \`PayvifyRouter\` at \`0xA5ca40a5bee07f125210BbC7ABC36197A8b2fE03\` settling native USDC and USDT in ~2 seconds.
-- [Polygon Mainnet Payment Gateway (Chain ID 137)](${SITE_BASE_URL}/networks/polygon): Verified \`PayvifyRouter\` at \`0x15797c0f262bA4f191BD05E83398C00c7FA37893\` settling native USDC and USDT with sub-cent gas costs.
-- [Arbitrum One Payment Gateway (Chain ID 42161)](${SITE_BASE_URL}/networks/arbitrum): Verified \`PayvifyRouter\` at \`0x15797c0f262bA4f191BD05E83398C00c7FA37893\` settling Arbitrum USDC and USDT atomically.
-- [BNB Smart Chain Payment Gateway (Chain ID 56)](${SITE_BASE_URL}/networks/bnb-chain): Verified \`PayvifyRouter\` at \`0x15797c0f262bA4f191BD05E83398C00c7FA37893\` settling 18-decimal Binance-Peg USDC and USDT.
-- [Solana Mainnet Payment Gateway](${SITE_BASE_URL}/networks/solana): Sub-second atomic SPL USDC, SPL USDT, and native SOL settlement with ~0.4s confirmation finality.
+- [Base Mainnet Payment Gateway (Chain ID 8453)](${SITE_BASE_URL}/networks/base): \`PayvifyRouter\` at ${routerText("base")} settling native USDC and USDT in ~2 seconds.
+- [Polygon Mainnet Payment Gateway (Chain ID 137)](${SITE_BASE_URL}/networks/polygon): \`PayvifyRouter\` at ${routerText("polygon")} settling native USDC and USDT with sub-cent gas costs.
+- [Arbitrum One Payment Gateway (Chain ID 42161)](${SITE_BASE_URL}/networks/arbitrum): \`PayvifyRouter\` at ${routerText("arbitrum")} settling Arbitrum USDC and USDT atomically.
+- [BNB Smart Chain Payment Gateway (Chain ID 56)](${SITE_BASE_URL}/networks/bnb-chain): \`PayvifyRouter\` at ${routerText("bsc")} settling 18-decimal Binance-Peg USDC and USDT.
+- [Solana Mainnet Payment Gateway](${SITE_BASE_URL}/networks/solana): Sub-second atomic SPL USDC, SPL USDT, and native SOL settlement confirmed in about a second.
 - [Bitcoin Mainnet Payment Gateway](${SITE_BASE_URL}/networks/bitcoin): Direct BIP-21 SegWit (\`bc1q\`) and Taproot (\`bc1p\`) BTC UTXO settlement verified via redundant Esplora indexers.
 - [Accept USDC Payments](${SITE_BASE_URL}/accept/usdc): Multi-chain Circle USDC acceptance across Base, Solana, Polygon, Arbitrum One, and BNB Smart Chain.
 - [Accept USDT Payments](${SITE_BASE_URL}/accept/usdt): Multi-chain Tether USDT acceptance with atomic non-custodial settlement.
 - [Accept Solana (SOL) Payments](${SITE_BASE_URL}/accept/sol): Native SOL checkout with real-time USD conversion and instant wallet settlement.
 - [Accept Bitcoin (BTC) Payments](${SITE_BASE_URL}/accept/btc): Sovereign L1 Bitcoin checkout with zero intermediary custody.
-- [Accept EURC Payments](${SITE_BASE_URL}/accept/eurc): Euro-denominated stablecoin payment acceptance architecture.
-- [Accept ETH Payments](${SITE_BASE_URL}/accept/eth): Layer-2 Ethereum ecosystem payment acceptance overview.
 
 ## Guides & Technical Resources
 

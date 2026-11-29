@@ -102,7 +102,7 @@ export default async function StatusPage() {
               <div className="text-xs text-slate-300 mt-0.5">
                 {isMaintenance
                   ? sysMap.maintenance_message
-                  : "EVM smart contract routing, Solana atomic SPL/SOL verification, Bitcoin UTXO indexing, and HMAC-SHA256 webhook dispatchers are online."}
+                  : "Based on live checks of the RPC and indexer endpoints listed below."}
               </div>
             </div>
           </div>

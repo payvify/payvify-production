@@ -10,6 +10,7 @@ import {
 import {
   ALL_SUPPORTED_NETWORKS,
   BITCOIN_DUST_LIMIT_SATS,
+  PUBLIC_WALLET_RPC_URLS,
   SEED_PLACEHOLDER_EVM_TREASURY,
   computeAtomicSplitUnits,
   fromTokenSmallestUnits,
@@ -803,7 +804,10 @@ export async function serializeInvoicePublic(
     chain_id: netConfig.chainId,
     chain_id_hex: netConfig.chainIdHex,
     chain_label: netConfig.chainLabel,
-    rpc_url: isEvmNetwork(invoice.network) ? netConfig.rpcUrl : "",
+    // Public endpoint only: the server's own RPC URLs may carry provider keys.
+    rpc_url: isEvmNetwork(invoice.network)
+      ? PUBLIC_WALLET_RPC_URLS[invoice.network]
+      : "",
     explorer_url: netConfig.explorerUrl,
     is_testnet: netConfig.isTestnet,
     confirmations_required: confirmationsRequired,

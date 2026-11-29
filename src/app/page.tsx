@@ -74,7 +74,7 @@ const HOME_FAQS = [
   {
     question: "Which blockchains and digital assets are supported out of the box?",
     answer:
-      "Payvify supports Base Mainnet, Solana Mainnet, Bitcoin Mainnet, Polygon Mainnet, Arbitrum One, and BNB Smart Chain (BSC) across canonical USDC, USDT, native SOL, native BTC, EURC, and ETH—plus Base Sepolia Testnet enabled by default for local sandbox testing.",
+      "Payvify supports Base Mainnet, Solana Mainnet, Bitcoin Mainnet, Polygon Mainnet, Arbitrum One, and BNB Smart Chain (BSC) across canonical USDC, USDT, native SOL, and native BTC.",
   },
   {
     question: "Do customers or merchants need to pass KYC or open custodial accounts?",
@@ -230,8 +230,6 @@ export default async function HomePage() {
                 { label: "USDT", href: "/accept/usdt" },
                 { label: "SOL", href: "/accept/sol" },
                 { label: "BTC", href: "/accept/btc" },
-                { label: "EURC", href: "/accept/eurc" },
-                { label: "ETH", href: "/accept/eth" },
               ].map((asset) => (
                 <Link
                   key={asset.href}

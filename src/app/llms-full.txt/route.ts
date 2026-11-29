@@ -11,6 +11,7 @@ import {
 } from "@/lib/db";
 import { filterLiveBlogPosts, filterLiveGuides } from "@/lib/content-visibility";
 import { SITE_BASE_URL } from "@/lib/schema";
+import { getRuntimeConfig } from "@/lib/runtime-config";
 
 export const dynamic = "force-dynamic";
 
@@ -19,8 +20,11 @@ const LLMS_FULL_HEADERS = {
   "Cache-Control": "public, max-age=3600, s-maxage=86400",
 };
 
+type EvmRouterKey = "base" | "polygon" | "arbitrum" | "bsc";
+
 export async function GET() {
   let activeFee = 0.5;
+  let routers: Partial<Record<EvmRouterKey, string>> = {};
   let termsVersion = "1.0";
   let privacyVersion = "1.0";
   let cookieVersion = "1.0";
@@ -34,6 +38,7 @@ export async function GET() {
       queryOne<{ db_now: string }>("SELECT NOW()::text AS db_now"),
     ]);
     activeFee = getEffectiveFeePercent(settings);
+    routers = (await getRuntimeConfig()).routers;
     termsVersion = sysSettings.terms_version || "1.0";
     privacyVersion = sysSettings.privacy_version || "1.0";
     cookieVersion = sysSettings.cookie_policy_version || "1.0";
@@ -67,6 +72,15 @@ export async function GET() {
   } catch {
     // Graceful fallback when database is unreachable
   }
+
+  // Router addresses come from the live configuration, never from this file: a
+  // redeploy changes them, and a stale address here would mislead integrators.
+  const routerText = (key: EvmRouterKey): string => {
+    const address = (routers[key] || "").trim();
+    return address
+      ? `\`${address}\``
+      : "not configured (direct transfers)";
+  };
 
   const netMerchantPct = (100 - activeFee).toFixed(2);
   const feeBps = Math.round(activeFee * 100);
@@ -216,14 +230,14 @@ Payvify eliminates custodial intermediary risk, rolling reserves, withdrawal del
    - \`MAX_FEE_BPS = 500\` (5.00%) is a compile-time \`constant\` in Solidity, guaranteeing mathematically that the protocol fee can never exceed 5.00% and that the contract holds zero token balances between transactions.
    - If a merchant or chain operates without a router contract, Payvify supports \`direct_p2p\` micro-decimal verification mode sending 100% directly to the merchant's wallet.
 
-2. **Solana Mainnet Native Atomic Settlement (~0.4s Finality):**
+2. **Solana Mainnet Native Atomic Settlement (~0.4s block time):**
    - Constructs a single atomic Solana transaction transferring ${netMerchantPct}% to the merchant's Associated Token Account (or native SOL pubkey) and ${activeFee.toFixed(2)}% to the treasury for canonical SPL USDC, SPL USDT, or native SOL, verified via \`getTransaction\` at \`confirmed\` commitment.
 
 3. **Bitcoin Mainnet Native BIP-21 UTXO Settlement:**
    - Generates standard BIP-21 payment URIs for SegWit (\`bc1q...\`), Taproot (\`bc1p...\`), and Base58Check addresses with a strict 546-satoshi dust floor, verified deterministically via redundant Esplora indexers (\`mempool.space\` and \`blockstream.info\`).
 
 4. **Why No-KYC / No-KYB Applies:**
-   - Under FinCEN FIN-2019-G001 and FATF non-custodial software principles, Payvify operates strictly as unhosted software infrastructure and immutable smart contract code: Payvify never takes possession or independent control of customer or merchant funds. At the same time, Payvify enforces automated real-time OFAC SDN and exploit address screening before invoice generation and during transaction verification.
+   - Payvify is non-custodial software: it never takes possession or control of customer or merchant funds, which is why it does not collect KYC/KYB documents at signup. This describes how the product works and is not a legal opinion; merchants remain responsible for the rules that apply to them. Payvify screens addresses against published OFAC SDN and known exploit lists when a payout wallet is saved and when a payment is verified.
 
 5. **Fee Comparison ($10,000 Monthly Volume, $100 Average Order):**
    - Traditional Card Processors (2.9% + $0.30): $320.00 fees + rolling reserves + $15-$25 chargeback penalties -> $9,680.00 net.
@@ -231,17 +245,17 @@ Payvify eliminates custodial intermediary risk, rolling reserves, withdrawal del
    - Payvify Non-Custodial Router (${activeFee.toFixed(2)}% + $0 fixed): $${(10000 * (activeFee / 100)).toFixed(2)} protocol fee, $0 reserves, $0 chargebacks -> $${(10000 * (1 - activeFee / 100)).toFixed(2)} instant direct-to-wallet net.
 
 ================================================================================
-2. VERIFIED PRODUCTION SMART CONTRACTS & SETTLEMENT RAILS
+2. PRODUCTION SMART CONTRACTS & SETTLEMENT RAILS
 ================================================================================
 
-All 4 EVM \`PayvifyRouter.sol\` contracts are deployed and verified on mainnet with \`feeBps = 50\` (0.50%), \`MAX_FEE_BPS = 500\` (5.00%), and production EVM Treasury \`0x57e21b318a999FD055Fd7419187F6420cf291b6B\`:
+The \`PayvifyRouter.sol\` contract is deployed on each EVM mainnet listed below. The fee is stored in each contract and capped by \`MAX_FEE_BPS = 500\` (5.00%). Router addresses are shown as currently configured:
 
-| Network | Chain ID | Verified PayvifyRouter Contract | Supported Assets & Canonical Token Contracts | Block Explorer |
+| Network | Chain ID | PayvifyRouter Contract | Supported Assets & Canonical Token Contracts | Block Explorer |
 | :--- | :--- | :--- | :--- | :--- |
-| **Base Mainnet** | \`8453\` | \`0xA5ca40a5bee07f125210BbC7ABC36197A8b2fE03\` | USDC: \`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913\` (6 dec), USDT: \`0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2\` (6 dec) | https://basescan.org/address/0xA5ca40a5bee07f125210BbC7ABC36197A8b2fE03 |
-| **Polygon Mainnet** | \`137\` | \`0x15797c0f262bA4f191BD05E83398C00c7FA37893\` | USDC: \`0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359\` (6 dec), USDT: \`0xc2132D05D31c914a87C6611C10748AEb04B58e8F\` (6 dec) | https://polygonscan.com/address/0x15797c0f262bA4f191BD05E83398C00c7FA37893 |
-| **Arbitrum One** | \`42161\` | \`0x15797c0f262bA4f191BD05E83398C00c7FA37893\` | USDC: \`0xaf88d065e77c8cC2239327C5EDb3A432268e5831\` (6 dec), USDT: \`0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9\` (6 dec) | https://arbiscan.io/address/0x15797c0f262bA4f191BD05E83398C00c7FA37893 |
-| **BNB Smart Chain** | \`56\` | \`0x15797c0f262bA4f191BD05E83398C00c7FA37893\` | USDC: \`0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d\` (18 dec), USDT: \`0x55d398326f99059fF775485246999027B3197955\` (18 dec) | https://bscscan.com/address/0x15797c0f262bA4f191BD05E83398C00c7FA37893 |
+| **Base Mainnet** | \`8453\` | ${routerText("base")} | USDC: \`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913\` (6 dec), USDT: \`0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2\` (6 dec) | https://basescan.org |
+| **Polygon Mainnet** | \`137\` | ${routerText("polygon")} | USDC: \`0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359\` (6 dec), USDT: \`0xc2132D05D31c914a87C6611C10748AEb04B58e8F\` (6 dec) | https://polygonscan.com |
+| **Arbitrum One** | \`42161\` | ${routerText("arbitrum")} | USDC: \`0xaf88d065e77c8cC2239327C5EDb3A432268e5831\` (6 dec), USDT: \`0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9\` (6 dec) | https://arbiscan.io |
+| **BNB Smart Chain** | \`56\` | ${routerText("bsc")} | USDC: \`0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d\` (18 dec), USDT: \`0x55d398326f99059fF775485246999027B3197955\` (18 dec) | https://bscscan.com |
 | **Solana Mainnet** | Mainnet-Beta | Native SPL / SOL Atomic Split | USDC Mint: \`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\` (6 dec), USDT Mint: \`Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB\` (6 dec), Native \`SOL\` (9 dec) | https://solscan.io |
 | **Bitcoin Mainnet** | Bitcoin L1 | Native BIP-21 UTXO Settlement | Native \`BTC\` (8 dec / satoshis, SegWit \`bc1q\` & Taproot \`bc1p\`, 546-sat dust guard) | https://mempool.space |
 
@@ -291,7 +305,7 @@ Merchants compute \`HMAC_SHA256(raw_request_body, webhook_secret)\` using their 
 - About Payvify: ${SITE_BASE_URL}/about
 - Editorial Policy: ${SITE_BASE_URL}/editorial-policy
 - Contact Support & Security: ${SITE_BASE_URL}/contact
-- Accept Assets: ${SITE_BASE_URL}/accept/usdc | ${SITE_BASE_URL}/accept/usdt | ${SITE_BASE_URL}/accept/sol | ${SITE_BASE_URL}/accept/btc | ${SITE_BASE_URL}/accept/eurc | ${SITE_BASE_URL}/accept/eth
+- Accept Assets: ${SITE_BASE_URL}/accept/usdc | ${SITE_BASE_URL}/accept/usdt | ${SITE_BASE_URL}/accept/sol | ${SITE_BASE_URL}/accept/btc
 - Blockchain Networks: ${SITE_BASE_URL}/networks/base | ${SITE_BASE_URL}/networks/polygon | ${SITE_BASE_URL}/networks/arbitrum | ${SITE_BASE_URL}/networks/bnb-chain | ${SITE_BASE_URL}/networks/solana | ${SITE_BASE_URL}/networks/bitcoin
 - Industry Solutions: ${SITE_BASE_URL}/solutions/freelancers | ${SITE_BASE_URL}/solutions/saas | ${SITE_BASE_URL}/solutions/woocommerce | ${SITE_BASE_URL}/solutions/digital-products | ${SITE_BASE_URL}/solutions/agencies | ${SITE_BASE_URL}/solutions/creators
 - Comparisons: ${SITE_BASE_URL}/compare/non-custodial-vs-custodial | ${SITE_BASE_URL}/compare/crypto-vs-cards-and-wires | ${SITE_BASE_URL}/compare/payvify-vs-traditional-gateways

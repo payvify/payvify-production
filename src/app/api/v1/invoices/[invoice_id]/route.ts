@@ -43,7 +43,7 @@ async function loadMerchantName(merchantId: string): Promise<string> {
     "SELECT name FROM merchants WHERE id = $1",
     [merchantId]
   );
-  return merchant?.name || "Verified Merchant";
+  return merchant?.name || "Merchant";
 }
 
 /**

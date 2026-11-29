@@ -72,11 +72,11 @@ export const fr: TranslationDictionary = {
     custodyHeldLabel: "Solde Détenu par Payvify",
     noKycTitle: "Accès Sans KYC / KYB + Hygiène AML Temps Réel",
     noKycDesc:
-      "Ouvrez votre compte marchand en 60 secondes sans file d'attente documentaire tout en filtrant les adresses sanctionnées en <1 ms.",
+      "Ouvrez votre compte marchand en 60 secondes sans file d'attente documentaire tout en filtrant automatiquement les adresses sanctionnées.",
     noKycPill1: "Inscription en 60s",
-    noKycPill2: "Filtrage AML <1 ms",
+    noKycPill2: "Filtrage AML",
     noKycPill3: "Journaux Comptables CSV",
-    rpcTitle: "Résilience Multi-RPC 99,99 %",
+    rpcTitle: "Résilience Multi-RPC",
     rpcDesc:
       "Pools de nœuds RPC chiffrés avec coupe-circuit automatique sur Base, Polygon, Arbitrum et BNB Chain.",
     apiTitle: "WooCommerce 1-Clic & API REST",
@@ -113,7 +113,7 @@ export const fr: TranslationDictionary = {
     rowChargebacks: "Rétrofacturations & Réserves",
     rowOps: "Exploitation & Hébergement",
     footnote:
-      "Tarifs publics standards constatés en 2026 ; les conditions exactes varient selon le forfait, la région et les options de change.",
+      "Les chiffres des autres types de prestataires sont des fourchettes publiées typiques, pas des devis. Les conditions réelles varient selon le prestataire, le forfait, la région et la devise.",
     ctaGateways: "Comparatif Complet Passerelles",
     ctaCustody: "Non-Custodial vs Custodial",
   },
@@ -145,7 +145,7 @@ export const fr: TranslationDictionary = {
     routerSplitTab: "Portefeuille Web3 en 1 Clic",
     amountToPay: "Montant Exact à Payer",
     networkLabel: "Réseau de Règlement",
-    recipientLabel: "Destinataire Vérifié",
+    recipientLabel: "Adresse du destinataire",
     expiresIn: "Facture Valide Pendant",
     copyAddress: "Copier l'Adresse",
     copyAmount: "Copier le Montant Exact",
@@ -299,7 +299,7 @@ export const fr: TranslationDictionary = {
     submittingBtn: "Envoi en cours...",
     successTitle: "Demande Enregistrée avec Succès",
     successDesc:
-      "Votre message a bien été enregistré dans notre file de support. Notre équipe vous répondra par email dans le délai SLA annoncé.",
+      "Votre message a bien été enregistré dans notre file de support. Notre équipe vous répondra par email.",
     sendAnotherBtn: "Envoyer un Autre Message",
     errorRequiredName: "Veuillez saisir votre nom (au moins 2 caractères).",
     errorInvalidEmail: "Veuillez saisir une adresse email valide (vous@exemple.com).",

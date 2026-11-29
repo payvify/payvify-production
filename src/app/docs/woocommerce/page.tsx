@@ -84,7 +84,7 @@ export default function WooCommerceDocsPage() {
               Official Payvify WooCommerce Gateway Plugin
             </h1>
             <p className="text-sm text-slate-300 leading-relaxed">
-              Zero external Composer dependencies. Single-file audited PHP gateway class with customer network/token selectors, server-to-server invoice creation, and constant-time{" "}
+              Zero external Composer dependencies. Single-file PHP gateway class with customer network/token selectors, server-to-server invoice creation, and constant-time{" "}
               <code className="font-mono text-emerald-300">hash_equals()</code> HMAC-SHA256 webhook verification.
             </p>
             <p className="text-xs text-amber-200/90 leading-relaxed">

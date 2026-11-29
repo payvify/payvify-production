@@ -88,7 +88,7 @@ export const COMPARE_PAGES_DATA: Record<
       },
       {
         criterion: "Account Freeze / Reserve Exposure",
-        optionAValue: "Technically impossible — funds never sit on Payvify",
+        optionAValue: "None — settled funds never sit on Payvify",
         optionBValue: "Subject to sudden compliance holds & withdrawal locks",
         advantage: "payvify",
       },
@@ -106,7 +106,7 @@ export const COMPARE_PAGES_DATA: Record<
       },
       {
         criterion: "Built-In Auto-Fiat Bank Off-Ramp",
-        optionAValue: "Settles pure USDC/USDT/EURC on-chain (off-ramp at will)",
+        optionAValue: "Settles USDC/USDT on-chain (off-ramp at will)",
         optionBValue: "Often bundles automatic SEPA/ACH bank conversion",
         advantage: "alternative",
       },
@@ -195,7 +195,7 @@ export const COMPARE_PAGES_DATA: Record<
       },
       {
         criterion: "Settlement Time to Usable Cash/Stablecoin",
-        optionAValue: "~2 seconds (24/7/365 instant finality)",
+        optionAValue: "Seconds, any day of the week",
         optionBValue: "T+2 to T+7 business days (closed weekends/holidays)",
         advantage: "payvify",
       },
@@ -384,7 +384,7 @@ export const COMPARE_PAGES_DATA: Record<
       points: [
         "One unified account powers public /@username tipping, PDF QR invoices, WooCommerce stores, and custom REST API v1 microservices.",
         "Cryptographic guarantees at every layer: non-upgradeable Solidity router, AES-256-GCM secret storage, 2FA wallet locks, and constant-time HMAC webhooks.",
-        "Transparent public /status telemetry, zero tracking cookies by default, and instant CSV accounting exports.",
+        "Transparent public /status telemetry, no third-party tracking cookies by default, and instant CSV accounting exports.",
       ],
     },
     whenToChooseAlternative: {

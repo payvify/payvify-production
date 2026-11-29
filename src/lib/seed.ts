@@ -569,7 +569,7 @@ export async function seedDatabaseIfNeeded(options?: {
           headline:
             "Integrate Non-Custodial Stablecoin Invoices with 12 Lines of Code",
           subtext:
-            "REST API, HMAC-SHA256 webhooks, Base Sepolia sandbox, and audited Solidity router included.",
+            "REST API, HMAC-SHA256 webhooks, Base Sepolia sandbox, and open-source Solidity router included.",
           cta: "View API Reference",
           href: "/docs",
           compact: true,

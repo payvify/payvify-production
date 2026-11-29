@@ -502,7 +502,7 @@ export async function POST(request: Request) {
     confirmations: resolvedConfirmations,
     invoice: await serializeInvoicePublic(
       invoice,
-      merchant?.name || "Verified Merchant"
+      merchant?.name || "Merchant"
     ),
   });
 }
