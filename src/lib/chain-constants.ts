@@ -158,7 +158,9 @@ export const SUPPORTED_EVM_NETWORKS: Record<EvmNetworkKey, EvmNetworkConfig> = {
     chainIdHex: "0x89",
     isTestnet: false,
     nativeSymbol: "POL",
-    rpcUrl: process.env.RPC_POLYGON_MAINNET || "https://polygon-rpc.com",
+    rpcUrl:
+      process.env.RPC_POLYGON_MAINNET ||
+      "https://polygon-bor-rpc.publicnode.com",
     explorerUrl: "https://polygonscan.com",
     avgBlockTimeSec: 2,
     avgGasUsd: "$0.008",
@@ -449,12 +451,40 @@ export const ALL_SUPPORTED_NETWORKS: Record<NetworkKey, UnifiedNetworkConfig> = 
  * endpoints the server itself uses may carry provider API keys and must never
  * be serialized into a response.
  */
+export const PUBLIC_WALLET_RPC_LISTS: Record<EvmNetworkKey, readonly string[]> = {
+  base: [
+    "https://mainnet.base.org",
+    "https://base-rpc.publicnode.com",
+    "https://base.drpc.org",
+  ],
+  polygon: [
+    "https://polygon-bor-rpc.publicnode.com",
+    "https://polygon.drpc.org",
+    "https://1rpc.io/matic",
+  ],
+  arbitrum: [
+    "https://arb1.arbitrum.io/rpc",
+    "https://arbitrum-one-rpc.publicnode.com",
+    "https://arbitrum.drpc.org",
+  ],
+  bsc: ["https://bsc-dataseed.binance.org", "https://bsc-rpc.publicnode.com"],
+  base_sepolia: [
+    "https://sepolia.base.org",
+    "https://base-sepolia-rpc.publicnode.com",
+  ],
+};
+
+/**
+ * The first endpoint of each list. A public endpoint can be withdrawn by its
+ * operator without notice (Polygon's long-standing one was), which is why the
+ * checkout is given the whole list and falls back through it.
+ */
 export const PUBLIC_WALLET_RPC_URLS: Record<EvmNetworkKey, string> = {
-  base: "https://mainnet.base.org",
-  polygon: "https://polygon-rpc.com",
-  arbitrum: "https://arb1.arbitrum.io/rpc",
-  bsc: "https://bsc-dataseed.binance.org",
-  base_sepolia: "https://sepolia.base.org",
+  base: PUBLIC_WALLET_RPC_LISTS.base[0],
+  polygon: PUBLIC_WALLET_RPC_LISTS.polygon[0],
+  arbitrum: PUBLIC_WALLET_RPC_LISTS.arbitrum[0],
+  bsc: PUBLIC_WALLET_RPC_LISTS.bsc[0],
+  base_sepolia: PUBLIC_WALLET_RPC_LISTS.base_sepolia[0],
 };
 
 export function isEvmNetwork(network: string): network is EvmNetworkKey {

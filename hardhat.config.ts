@@ -42,7 +42,9 @@ const config: HardhatUserConfig = {
       accounts: DEPLOYER_PRIVATE_KEY,
     },
     polygon: {
-      url: process.env.RPC_POLYGON_MAINNET || "https://polygon-rpc.com",
+      url:
+        process.env.RPC_POLYGON_MAINNET ||
+        "https://polygon-bor-rpc.publicnode.com",
       chainId: 137,
       accounts: DEPLOYER_PRIVATE_KEY,
     },

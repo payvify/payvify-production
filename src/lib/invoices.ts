@@ -10,6 +10,7 @@ import {
 import {
   ALL_SUPPORTED_NETWORKS,
   BITCOIN_DUST_LIMIT_SATS,
+  PUBLIC_WALLET_RPC_LISTS,
   PUBLIC_WALLET_RPC_URLS,
   SEED_PLACEHOLDER_EVM_TREASURY,
   computeAtomicSplitUnits,
@@ -917,6 +918,9 @@ export async function serializeInvoicePublic(
     rpc_url: isEvmNetwork(invoice.network)
       ? PUBLIC_WALLET_RPC_URLS[invoice.network]
       : "",
+    rpc_urls: isEvmNetwork(invoice.network)
+      ? [...PUBLIC_WALLET_RPC_LISTS[invoice.network]]
+      : [],
     explorer_url: netConfig.explorerUrl,
     is_testnet: netConfig.isTestnet,
     confirmations_required: confirmationsRequired,

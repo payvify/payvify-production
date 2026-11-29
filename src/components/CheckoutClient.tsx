@@ -4,6 +4,7 @@ import React, { useEffect, useState, useCallback } from "react";
 import {
   encodeFunctionData,
   createPublicClient,
+  fallback,
   http,
   type Address,
 } from "viem";
@@ -66,6 +67,8 @@ export interface CheckoutInvoiceData {
   chain_id_hex: string;
   chain_label?: string;
   rpc_url: string;
+  /** Public endpoints for this network, in order of preference. */
+  rpc_urls?: string[];
   explorer_url: string;
   is_testnet: boolean;
   confirmations_required: number;
@@ -356,7 +359,9 @@ export function CheckoutClient({
             {
               chainId: invoice.chain_id_hex,
               chainName: invoice.network_name,
-              rpcUrls: [invoice.rpc_url],
+              rpcUrls: invoice.rpc_urls?.length
+                ? invoice.rpc_urls
+                : [invoice.rpc_url],
               blockExplorerUrls: [invoice.explorer_url],
               nativeCurrency: {
                 name:
@@ -646,8 +651,13 @@ export function CheckoutClient({
         invoice.settlement_mode === "router_split" &&
         invoice.router_address
       ) {
+        // Reads go through the public endpoints in turn, so one of them being
+        // down or withdrawn does not stop a payment.
+        const readUrls = invoice.rpc_urls?.length
+          ? invoice.rpc_urls
+          : [invoice.rpc_url];
         const publicClient = createPublicClient({
-          transport: http(invoice.rpc_url),
+          transport: fallback(readUrls.map((url) => http(url))),
         });
 
         const currentAllowance = await publicClient.readContract({

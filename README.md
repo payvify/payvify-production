@@ -115,6 +115,8 @@ These run the application's real code against real chains without spending anyth
 | `npm run e2e:evm` | A payment encoded with the checkout's ABI goes through the deployed router, and the server's verifier finds it, accepts it once, and rejects it for any other invoice |
 | `npm run e2e:flow` | Invoice, payment, settlement, fee owed on a real Bitcoin transaction and a hand-sent Solana transfer, refusal at the $5 limit, paying the balance, Bitcoin available again |
 | `npm run e2e:solana` | The Solana Pay endpoint returns a transaction with both transfers for USDC, USDT and SOL, and Solana mainnet accepts each in simulation |
+| `npm run e2e:scan` | A real transfer made about 650 blocks ago is found by the verifier on Base, Polygon, Arbitrum and BSC, using only the configured RPC providers |
+| `npm run check:chains` | Token addresses, decimals and chain ids match the chains, and the public endpoints the checkout gives to a payer's browser answer with CORS |
 
 ## How the platform fee is collected
 

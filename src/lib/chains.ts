@@ -7,6 +7,7 @@ import {
 } from "./chain-constants";
 import { getRuntimeConfig } from "./runtime-config";
 import { withRpcFailover } from "./rpc-manager";
+import { isLogRangeRefusal, scanInWindows } from "./log-scan";
 import {
   ERC20_TRANSFER_EVENT,
   PAYMENT_ROUTED_EVENT,
@@ -198,17 +199,21 @@ export async function verifyInvoiceOnChain(params: {
 
       const found: EvmPaymentCandidate[] = [];
 
+      // The range is scanned in windows: providers cap how many blocks one log
+      // query may cover, and a single query for the whole range is refused.
       if (useRouter) {
-        const logs = await client.getLogs({
-          address: params.routerAddress as Address,
-          event: PAYMENT_ROUTED_EVENT,
-          args: {
-            invoiceId: params.invoiceBytes32 as `0x${string}`,
-            merchant: params.merchantWallet as Address,
-          },
-          fromBlock,
-          toBlock: latestBlock,
-        });
+        const logs = await scanInWindows(fromBlock, latestBlock, (window) =>
+          client.getLogs({
+            address: params.routerAddress as Address,
+            event: PAYMENT_ROUTED_EVENT,
+            args: {
+              invoiceId: params.invoiceBytes32 as `0x${string}`,
+              merchant: params.merchantWallet as Address,
+            },
+            fromBlock: window.fromBlock,
+            toBlock: window.toBlock,
+          })
+        );
 
         const merchantLower = params.merchantWallet.toLowerCase();
         const tokenLower = params.tokenAddress.toLowerCase();
@@ -233,15 +238,17 @@ export async function verifyInvoiceOnChain(params: {
           }
         }
       } else {
-        const logs = await client.getLogs({
-          address: params.tokenAddress as Address,
-          event: ERC20_TRANSFER_EVENT,
-          args: {
-            to: params.merchantWallet as Address,
-          },
-          fromBlock,
-          toBlock: latestBlock,
-        });
+        const logs = await scanInWindows(fromBlock, latestBlock, (window) =>
+          client.getLogs({
+            address: params.tokenAddress as Address,
+            event: ERC20_TRANSFER_EVENT,
+            args: {
+              to: params.merchantWallet as Address,
+            },
+            fromBlock: window.fromBlock,
+            toBlock: window.toBlock,
+          })
+        );
 
         for (const log of logs) {
           const value = log.args.value ?? 0n;
@@ -259,6 +266,10 @@ export async function verifyInvoiceOnChain(params: {
       }
 
       return found;
+    }, {
+      // A provider refusing a log query on its plan still serves receipts and
+      // blocks; it must not be put on cooldown for that.
+      shouldPenalize: (err) => !isLogRangeRefusal(err),
     });
 
   const firstAvailable = async (

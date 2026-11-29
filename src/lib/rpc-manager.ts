@@ -69,8 +69,8 @@ const ENV_RPC_KEYS: Record<NetworkKey, string[]> = {
 const PUBLIC_FALLBACK_URLS: Record<NetworkKey, string[]> = {
   base: ["https://mainnet.base.org", "https://base-rpc.publicnode.com"],
   polygon: [
-    "https://polygon-rpc.com",
     "https://polygon-bor-rpc.publicnode.com",
+    "https://polygon.drpc.org",
   ],
   arbitrum: [
     "https://arb1.arbitrum.io/rpc",
@@ -410,7 +410,15 @@ export type ViemPublicClientInstance = ReturnType<typeof createTimedViemClient>;
  */
 export async function withRpcFailover<T>(
   chainKey: EvmNetworkKey,
-  operation: (client: ViemPublicClientInstance) => Promise<T>
+  operation: (client: ViemPublicClientInstance) => Promise<T>,
+  options?: {
+    /**
+     * Return false for an error that says nothing about the endpoint's health
+     * (a plan limit on one kind of query, for instance). The next endpoint is
+     * still tried, but this one is not put on cooldown.
+     */
+    shouldPenalize?: (err: unknown) => boolean;
+  }
 ): Promise<T> {
   const candidates = await loadCandidatesForChain(chainKey);
   if (candidates.length === 0) {
@@ -435,7 +443,7 @@ export async function withRpcFailover<T>(
       return result;
     } catch (err) {
       lastErr = err;
-      if (candidate.id) {
+      if (candidate.id && (options?.shouldPenalize?.(err) ?? true)) {
         const safeErr = sanitizeRpcErrorMessage(err, candidate.url);
         await recordEndpointFailure(
           chainKey,

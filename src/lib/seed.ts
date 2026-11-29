@@ -324,17 +324,17 @@ export async function seedDatabaseIfNeeded(options?: {
       },
       {
         chain_key: "polygon",
-        label: "Polygon Official Aggregator Primary",
+        label: "Polygon PublicNode Primary",
         url:
           process.env.POLYGON_RPC_URL ||
           process.env.RPC_POLYGON_MAINNET ||
-          "https://polygon-rpc.com",
+          "https://polygon-bor-rpc.publicnode.com",
         priority: 1,
       },
       {
         chain_key: "polygon",
-        label: "Polygon PublicNode Secondary",
-        url: "https://polygon-bor-rpc.publicnode.com",
+        label: "Polygon dRPC Secondary",
+        url: "https://polygon.drpc.org",
         priority: 2,
       },
       {
