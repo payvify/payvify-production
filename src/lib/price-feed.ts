@@ -4,14 +4,57 @@ import { getRuntimeConfig } from "./runtime-config";
 
 interface PriceCacheEntry {
   usdPrice: number;
-  expiresAt: number;
+  /** When this price was fetched from a live source. */
+  fetchedAt: number;
 }
 
+/** A fetched price is reused for this long before asking the feeds again. */
 const PRICE_TTL_MS = 60_000;
-const FALLBACK_USD_PRICES: Record<"SOL" | "BTC", number> = {
-  SOL: 185.0,
-  BTC: 95000.0,
-};
+
+/**
+ * If every feed is unreachable, the last price actually fetched may still be
+ * used for this long. Beyond that there is no price: an invoice must never be
+ * denominated at an invented or badly outdated rate.
+ */
+const MAX_STALE_PRICE_MS = 10 * 60_000;
+
+/**
+ * Thrown when no live USD price can be obtained for SOL or BTC. Callers must
+ * refuse to create the invoice rather than guess.
+ */
+export class PriceFeedUnavailableError extends Error {
+  public readonly currency: "SOL" | "BTC";
+
+  constructor(currency: "SOL" | "BTC") {
+    super(
+      `Live ${currency}/USD price is temporarily unavailable. Try again in a moment or pay with a stablecoin.`
+    );
+    this.name = "PriceFeedUnavailableError";
+    this.currency = currency;
+  }
+}
+
+/**
+ * Decides which price to use given the cache and the result of a live fetch.
+ * Pure, so the rule can be unit-tested.
+ */
+export function resolveSpotPrice(params: {
+  cached: PriceCacheEntry | undefined;
+  /** Result of asking the live feeds now; null when all of them failed. */
+  live: number | null;
+  now: number;
+}): { usdPrice: number; fetchedAt: number } | null {
+  if (params.live !== null && Number.isFinite(params.live) && params.live > 0) {
+    return { usdPrice: params.live, fetchedAt: params.now };
+  }
+  if (
+    params.cached &&
+    params.now - params.cached.fetchedAt <= MAX_STALE_PRICE_MS
+  ) {
+    return params.cached;
+  }
+  return null;
+}
 
 declare global {
   // eslint-disable-next-line no-var
@@ -55,7 +98,7 @@ async function fetchCoinGeckoSpotUsd(
   return null;
 }
 
-async function fetchLiveSpotUsd(symbol: "SOL" | "BTC"): Promise<number> {
+async function fetchLiveSpotUsd(symbol: "SOL" | "BTC"): Promise<number | null> {
   // Primary: Coinbase public spot endpoint
   try {
     const res = await fetch(
@@ -119,10 +162,10 @@ async function fetchLiveSpotUsd(symbol: "SOL" | "BTC"): Promise<number> {
       }
     }
   } catch {
-    // Use resilient offline fallback
+    // Every feed failed
   }
 
-  return FALLBACK_USD_PRICES[symbol];
+  return null;
 }
 
 export async function testPriceFeedConnection(): Promise<{
@@ -155,6 +198,15 @@ export async function testPriceFeedConnection(): Promise<{
       fetchLiveSpotUsd("BTC"),
       fetchLiveSpotUsd("SOL"),
     ]);
+    if (btc === null || sol === null) {
+      return {
+        ok: false,
+        btcUsd: btc,
+        solUsd: sol,
+        usedCoinGeckoKey: false,
+        error: "No live price source answered for BTC and/or SOL.",
+      };
+    }
     return { ok: true, btcUsd: btc, solUsd: sol, usedCoinGeckoKey: false };
   } catch (err) {
     return {
@@ -177,16 +229,20 @@ export async function getAssetUsdSpotPrice(
   const cache = getPriceCache();
   const now = Date.now();
   const cached = cache.get(currency);
-  if (cached && cached.expiresAt > now) {
+  if (cached && now - cached.fetchedAt < PRICE_TTL_MS) {
     return cached.usdPrice;
   }
 
-  const live = await fetchLiveSpotUsd(currency);
-  cache.set(currency, {
-    usdPrice: live,
-    expiresAt: now + PRICE_TTL_MS,
+  const resolved = resolveSpotPrice({
+    cached,
+    live: await fetchLiveSpotUsd(currency),
+    now,
   });
-  return live;
+  if (!resolved) {
+    throw new PriceFeedUnavailableError(currency);
+  }
+  cache.set(currency, resolved);
+  return resolved.usdPrice;
 }
 
 /**

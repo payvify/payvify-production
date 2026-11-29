@@ -1,0 +1,104 @@
+import { parseAbi, type Address } from "viem";
+import { isValidEvmAddress, type EvmNetworkKey } from "./chain-constants";
+import { withRpcFailover } from "./rpc-manager";
+
+/**
+ * Reads the settings that actually govern a PayvifyRouter payment.
+ *
+ * The router contract holds its own fee rate and treasury address, changeable
+ * only by the contract owner's wallet. The values in the admin panel are a copy
+ * kept for display and for the non-EVM chains; they do not reach the contract.
+ * Reading the contract is the only way to know what a router payment will do.
+ */
+
+const ROUTER_READ_ABI = parseAbi([
+  "function feeBps() view returns (uint256)",
+  "function treasuryWallet() view returns (address)",
+  "function owner() view returns (address)",
+]);
+
+export interface RouterOnChainConfig {
+  feeBps: number;
+  treasuryWallet: string;
+  owner: string;
+}
+
+const ROUTER_CONFIG_TTL_MS = 60_000;
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __payvifyRouterConfigCache:
+    | Map<string, { fetchedAt: number; config: RouterOnChainConfig }>
+    | undefined;
+}
+
+function getCache() {
+  if (!globalThis.__payvifyRouterConfigCache) {
+    globalThis.__payvifyRouterConfigCache = new Map();
+  }
+  return globalThis.__payvifyRouterConfigCache;
+}
+
+/**
+ * Returns the router's on-chain fee, treasury and owner, or null when the
+ * address is not a readable PayvifyRouter (no contract there, wrong contract,
+ * or every RPC endpoint failed).
+ */
+export async function readRouterOnChainConfig(
+  network: EvmNetworkKey,
+  routerAddress: string,
+  options?: { bypassCache?: boolean }
+): Promise<RouterOnChainConfig | null> {
+  const address = (routerAddress || "").trim();
+  if (!isValidEvmAddress(address)) return null;
+
+  const cacheKey = `${network}:${address.toLowerCase()}`;
+  const cache = getCache();
+  const cached = cache.get(cacheKey);
+  if (
+    !options?.bypassCache &&
+    cached &&
+    Date.now() - cached.fetchedAt < ROUTER_CONFIG_TTL_MS
+  ) {
+    return cached.config;
+  }
+
+  try {
+    const config = await withRpcFailover(network, async (client) => {
+      const contract = { address: address as Address, abi: ROUTER_READ_ABI };
+      const [feeBps, treasuryWallet, owner] = await Promise.all([
+        client.readContract({ ...contract, functionName: "feeBps" }),
+        client.readContract({ ...contract, functionName: "treasuryWallet" }),
+        client.readContract({ ...contract, functionName: "owner" }),
+      ]);
+      return {
+        feeBps: Number(feeBps),
+        treasuryWallet: String(treasuryWallet),
+        owner: String(owner),
+      };
+    });
+
+    // The contract caps the fee at 500 bps; anything else is not this contract.
+    if (
+      !Number.isInteger(config.feeBps) ||
+      config.feeBps < 0 ||
+      config.feeBps > 500
+    ) {
+      return null;
+    }
+
+    cache.set(cacheKey, { fetchedAt: Date.now(), config });
+    return config;
+  } catch {
+    return null;
+  }
+}
+
+/** The router's fee as a percentage (50 bps -> 0.5), or null when unreadable. */
+export async function getRouterOnChainFeePercent(
+  network: EvmNetworkKey,
+  routerAddress: string
+): Promise<number | null> {
+  const config = await readRouterOnChainConfig(network, routerAddress);
+  return config ? config.feeBps / 100 : null;
+}

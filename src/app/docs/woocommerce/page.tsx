@@ -87,6 +87,11 @@ export default function WooCommerceDocsPage() {
               Zero external Composer dependencies. Single-file audited PHP gateway class with customer network/token selectors, server-to-server invoice creation, and constant-time{" "}
               <code className="font-mono text-emerald-300">hash_equals()</code> HMAC-SHA256 webhook verification.
             </p>
+            <p className="text-xs text-amber-200/90 leading-relaxed">
+              Requires a store priced in US dollars. Payvify invoices are
+              denominated in USD, so the gateway hides itself at checkout when
+              the WooCommerce store currency is anything else.
+            </p>
           </div>
 
           <a

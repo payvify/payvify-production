@@ -351,6 +351,15 @@ export function AdminSettingsClient({
               <span>250 bps</span>
               <span>500 bps (Max)</span>
             </div>
+            <p className="text-[11px] leading-relaxed text-amber-200/90 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25">
+              This setting sets the fee on Solana and Bitcoin. On Base, Polygon,
+              Arbitrum and BSC the fee is charged by each PayvifyRouter
+              contract at the rate stored in the contract, and invoices there
+              are priced with that rate. To change it, the contract owner wallet
+              must call <code className="font-mono">setFeeBps</code> on each
+              router. Wallets &rarr; On-Chain Inspection shows what every
+              contract charges right now.
+            </p>
           </div>
 
           <label className="p-5 rounded-xl bg-carbon-950 border border-slate-800 flex items-start gap-3 cursor-pointer">

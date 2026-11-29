@@ -31,6 +31,7 @@ import {
   withRpcFailover,
 } from "@/lib/rpc-manager";
 import { extractClientIp } from "@/lib/security";
+import { readRouterOnChainConfig } from "@/lib/router-onchain";
 
 export const maxDuration = 60;
 
@@ -58,6 +59,14 @@ export interface ChainWalletInspectionResult {
   router_bytecode_bytes: number;
   rpc_ok: boolean;
   error: string | null;
+  /** Fee the router contract actually charges, in basis points. EVM only. */
+  router_onchain_fee_bps?: number | null;
+  /** Address the router contract actually pays the fee to. EVM only. */
+  router_onchain_treasury?: string | null;
+  /** Wallet that can change the router's fee and treasury. EVM only. */
+  router_onchain_owner?: string | null;
+  /** Differences between the contract and the admin settings, in plain words. */
+  router_config_mismatches?: string[];
 }
 
 const EVM_CHAINS_META: Array<{
@@ -149,6 +158,35 @@ export async function POST(request: Request) {
           }
         }
 
+        // What the contract itself says. This, not the admin setting, is what
+        // a router payment is charged and where the fee goes.
+        const onChain =
+          normRouter && routerStatus === "DEPLOYED"
+            ? await readRouterOnChainConfig(meta.key, normRouter, {
+                bypassCache: true,
+              })
+            : null;
+        const mismatches: string[] = [];
+        if (onChain) {
+          if (
+            !runtime.promoZeroFee &&
+            onChain.feeBps !== runtime.platformFeeBps
+          ) {
+            mismatches.push(
+              `Contract charges ${onChain.feeBps} bps; the admin fee setting is ${runtime.platformFeeBps} bps. Router payments use the contract value.`
+            );
+          }
+          if (onChain.treasuryWallet.toLowerCase() !== normTreasury.toLowerCase()) {
+            mismatches.push(
+              `Contract sends fees to ${onChain.treasuryWallet}, not to the treasury configured here.`
+            );
+          }
+        } else if (normRouter && routerStatus === "DEPLOYED") {
+          mismatches.push(
+            "The address has bytecode but did not answer as a PayvifyRouter (feeBps / treasuryWallet / owner)."
+          );
+        }
+
         return {
           chain_key: meta.key,
           chain_name: meta.name,
@@ -162,6 +200,10 @@ export async function POST(request: Request) {
           router_bytecode_bytes: codeBytes,
           rpc_ok: true,
           error: null,
+          router_onchain_fee_bps: onChain ? onChain.feeBps : null,
+          router_onchain_treasury: onChain ? onChain.treasuryWallet : null,
+          router_onchain_owner: onChain ? onChain.owner : null,
+          router_config_mismatches: mismatches,
         };
       } catch (err) {
         return {

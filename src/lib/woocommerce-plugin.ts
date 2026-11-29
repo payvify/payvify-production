@@ -3,7 +3,7 @@ export const WOOCOMMERCE_PLUGIN_PHP = `<?php
  * Plugin Name: Payvify Non-Custodial Crypto Payment Gateway for WooCommerce
  * Plugin URI: https://payvify.io/docs/woocommerce
  * Description: Accept non-custodial USDC, USDT, SOL, and BTC payments across Base, Solana, Bitcoin, Polygon, Arbitrum One, and BNB Smart Chain with 0.5% atomic settlement and HMAC-SHA256 verified webhooks.
- * Version: 1.1.0
+ * Version: 1.2.0
  * Author: Payvify Engineering
  * Author URI: https://payvify.io
  * License: MIT
@@ -15,6 +15,14 @@ export const WOOCOMMERCE_PLUGIN_PHP = `<?php
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
+
+// Orders are read and written only through the WC_Order API, so the gateway
+// works with High-Performance Order Storage.
+add_action( 'before_woocommerce_init', function() {
+    if ( class_exists( '\\Automattic\\WooCommerce\\Utilities\\FeaturesUtil' ) ) {
+        \\Automattic\\WooCommerce\\Utilities\\FeaturesUtil::declare_compatibility( 'custom_order_tables', __FILE__, true );
+    }
+} );
 
 add_action( 'plugins_loaded', 'payvify_init_wc_gateway', 11 );
 
@@ -53,6 +61,28 @@ function payvify_init_wc_gateway() {
 
             add_action( 'woocommerce_update_options_payment_gateways_' . $this->id, array( $this, 'process_admin_options' ) );
             add_action( 'woocommerce_api_wc_payvify_gateway', array( $this, 'handle_webhook' ) );
+        }
+
+        /**
+         * Payvify invoices are denominated in US dollars. Sending another
+         * currency's order total as if it were dollars would charge the wrong
+         * amount, so the gateway is offered only when the store sells in USD.
+         */
+        public function is_available() {
+            if ( ! parent::is_available() ) {
+                return false;
+            }
+            return 'USD' === get_woocommerce_currency();
+        }
+
+        public function admin_options() {
+            $store_currency = get_woocommerce_currency();
+            if ( 'USD' !== $store_currency ) {
+                echo '<div class="notice notice-error inline"><p><strong>Payvify is hidden at checkout.</strong> '
+                    . esc_html( 'Your store currency is ' . $store_currency . '. Payvify invoices are denominated in USD, so this gateway is only offered when the store currency is USD.' )
+                    . '</p></div>';
+            }
+            parent::admin_options();
         }
 
         public function init_form_fields() {
@@ -180,6 +210,12 @@ function payvify_init_wc_gateway() {
                 return array( 'result' => 'fail' );
             }
 
+            // The invoice amount below is in USD. Never send another currency's total as dollars.
+            if ( 'USD' !== $order->get_currency() ) {
+                wc_add_notice( 'Crypto checkout is only available for orders priced in US dollars.', 'error' );
+                return array( 'result' => 'fail' );
+            }
+
             $selected_network  = isset( $_POST['payvify_network'] ) ? sanitize_text_field( wp_unslash( $_POST['payvify_network'] ) ) : $this->default_network;
             $selected_currency = isset( $_POST['payvify_currency'] ) ? sanitize_text_field( wp_unslash( $_POST['payvify_currency'] ) ) : $this->default_currency;
 
@@ -280,6 +316,15 @@ function payvify_init_wc_gateway() {
                 exit( 'Malformed JSON' );
             }
 
+            // A correctly signed request captured in transit must not be usable
+            // later. Payvify stamps every delivery, including retries, with the
+            // time it was sent.
+            $sent_at = isset( $data['timestamp'] ) ? strtotime( (string) $data['timestamp'] ) : false;
+            if ( false === $sent_at || abs( time() - $sent_at ) > 15 * MINUTE_IN_SECONDS ) {
+                status_header( 400 );
+                exit( 'Stale or missing timestamp' );
+            }
+
             if ( ( $data['status'] ?? '' ) !== 'paid' ) {
                 status_header( 200 );
                 exit( 'Non-final invoice status acknowledged' );
@@ -316,6 +361,47 @@ function payvify_init_wc_gateway() {
             $network  = sanitize_text_field( $data['network'] ?? '' );
             $currency = sanitize_text_field( $data['currency'] ?? '' );
             $amount   = sanitize_text_field( $data['pay_amount'] ?? '' );
+
+            // The invoice must be for this order's total, in USD. If the order
+            // changed after the invoice was created, a person has to look at it.
+            $invoice_usd = isset( $data['base_amount'] ) ? (float) $data['base_amount'] : -1.0;
+            $order_total = (float) $order->get_total();
+            if ( 'USD' !== $order->get_currency() || abs( $invoice_usd - $order_total ) > 0.01 ) {
+                if ( $order->get_meta( '_payvify_review_tx' ) !== $tx_hash ) {
+                    $order->update_meta_data( '_payvify_review_tx', $tx_hash );
+                    $order->add_order_note(
+                        sprintf(
+                            'Payvify payment needs manual review: the invoice was for %s USD but the order total is %s %s. TxHash: %s',
+                            wc_format_decimal( $invoice_usd, 2 ),
+                            wc_format_decimal( $order_total, 2 ),
+                            $order->get_currency(),
+                            $tx_hash
+                        )
+                    );
+                    $order->save();
+                }
+                // Acknowledged so it is not retried; the order is left as it is.
+                status_header( 200 );
+                exit( 'Amount or currency mismatch recorded for manual review' );
+            }
+
+            // Only an order still waiting for payment may be completed. A payment
+            // for a cancelled or refunded order is recorded, never auto-applied.
+            if ( ! $order->has_status( array( 'pending', 'on-hold', 'failed' ) ) ) {
+                if ( $order->get_meta( '_payvify_review_tx' ) !== $tx_hash ) {
+                    $order->update_meta_data( '_payvify_review_tx', $tx_hash );
+                    $order->add_order_note(
+                        sprintf(
+                            'Payvify payment received while the order status was "%s". The order was not changed; review it manually. TxHash: %s',
+                            $order->get_status(),
+                            $tx_hash
+                        )
+                    );
+                    $order->save();
+                }
+                status_header( 200 );
+                exit( 'Order is not awaiting payment; recorded for manual review' );
+            }
 
             $order->update_meta_data( '_payvify_tx_hash', $tx_hash );
             $order->update_meta_data( '_payvify_network', $network );

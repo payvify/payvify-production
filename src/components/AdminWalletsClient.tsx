@@ -590,6 +590,35 @@ export function AdminWalletsClient({
                           Native Protocol Rail (No Contract Needed)
                         </span>
                       )}
+                      {typeof row.router_onchain_fee_bps === "number" && (
+                        <div className="mt-2 space-y-0.5 font-mono text-[11px] text-slate-300">
+                          <div>
+                            Contract fee:{" "}
+                            <span className="text-white font-bold">
+                              {row.router_onchain_fee_bps} bps (
+                              {(row.router_onchain_fee_bps / 100).toFixed(2)}%)
+                            </span>
+                          </div>
+                          {row.router_onchain_treasury && (
+                            <div className="break-all">
+                              Pays fees to: {row.router_onchain_treasury}
+                            </div>
+                          )}
+                          {row.router_onchain_owner && (
+                            <div className="break-all text-slate-400">
+                              Owner: {row.router_onchain_owner}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      {(row.router_config_mismatches || []).map((msg) => (
+                        <div
+                          key={msg}
+                          className="mt-2 p-2 rounded-lg bg-amber-500/15 border border-amber-500/30 text-[11px] text-amber-200 leading-relaxed"
+                        >
+                          {msg}
+                        </div>
+                      ))}
                     </td>
                   </tr>
                 ))}

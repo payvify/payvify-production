@@ -29,7 +29,11 @@ import {
   type SupportedCurrency,
 } from "./chains";
 import { getRuntimeConfig } from "./runtime-config";
-import { convertUsdToNativeAssetUnits } from "./price-feed";
+import {
+  PriceFeedUnavailableError,
+  convertUsdToNativeAssetUnits,
+} from "./price-feed";
+import { getRouterOnChainFeePercent } from "./router-onchain";
 import { generateId, sanitizePlainText } from "./security";
 import {
   buildSolanaPaymentMemo,
@@ -38,11 +42,14 @@ import {
 
 export class CheckoutPausedError extends Error {
   public readonly statusCode = 503;
-  public readonly code: "CHECKOUT_PAUSED" | "CHAIN_PAUSED";
+  public readonly code: "CHECKOUT_PAUSED" | "CHAIN_PAUSED" | "PRICE_UNAVAILABLE";
 
   constructor(
     message: string,
-    code: "CHECKOUT_PAUSED" | "CHAIN_PAUSED" = "CHECKOUT_PAUSED"
+    code:
+      | "CHECKOUT_PAUSED"
+      | "CHAIN_PAUSED"
+      | "PRICE_UNAVAILABLE" = "CHECKOUT_PAUSED"
   ) {
     super(message);
     this.name = "CheckoutPausedError";
@@ -170,12 +177,29 @@ export async function getPlatformChainConfig(network: NetworkKey) {
 
   const evmKey = network as EvmNetworkKey;
   const rawTreasury = runtime.treasuries[evmKey];
+  const routerAddress = runtime.routers[evmKey].trim();
+
+  // On EVM the fee is taken by the router contract, at the rate stored in the
+  // contract. The admin setting cannot change that, so an invoice that will
+  // settle through the router is priced with the contract's own rate. If the
+  // contract cannot be read, the configured rate is used as before.
+  let evmFeePercent = feePercent;
+  if (feePercent > 0 && isValidEvmAddress(routerAddress)) {
+    const onChainFeePercent = await getRouterOnChainFeePercent(
+      evmKey,
+      routerAddress
+    );
+    if (onChainFeePercent !== null) {
+      evmFeePercent = onChainFeePercent;
+    }
+  }
+
   return {
-    feePercent,
+    feePercent: evmFeePercent,
     treasuryWallet: isConfiguredNonPlaceholderEvmTreasury(rawTreasury)
       ? normalizeAddress(rawTreasury)
       : "",
-    routerAddress: runtime.routers[evmKey].trim(),
+    routerAddress,
   };
 }
 
@@ -255,10 +279,19 @@ async function computeLockedAmountsForChain(params: {
   let payAmountUnits = "0";
 
   if (params.currency === "SOL" || params.currency === "BTC") {
-    const converted = await convertUsdToNativeAssetUnits({
-      usdAmount: params.baseAmountUsd,
-      currency: params.currency,
-    });
+    // No live price means no invoice: the amount is never guessed.
+    let converted: Awaited<ReturnType<typeof convertUsdToNativeAssetUnits>>;
+    try {
+      converted = await convertUsdToNativeAssetUnits({
+        usdAmount: params.baseAmountUsd,
+        currency: params.currency,
+      });
+    } catch (err) {
+      if (err instanceof PriceFeedUnavailableError) {
+        throw new CheckoutPausedError(err.message, "PRICE_UNAVAILABLE");
+      }
+      throw err;
+    }
     payAmount = converted.payAmountFormatted;
     payAmountUnits = converted.payAmountUnits.toString();
   } else if (
