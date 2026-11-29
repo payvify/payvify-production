@@ -31,6 +31,10 @@ import {
 import { getRuntimeConfig } from "./runtime-config";
 import { convertUsdToNativeAssetUnits } from "./price-feed";
 import { generateId, sanitizePlainText } from "./security";
+import {
+  buildSolanaPaymentMemo,
+  deriveSolanaReference,
+} from "./solana-binding";
 
 export class CheckoutPausedError extends Error {
   public readonly statusCode = 503;
@@ -594,6 +598,8 @@ export async function createInvoiceForMerchant(
         treasury_wallet: publicSerialized.treasury_wallet,
         router_address: createdRow.router_address,
         invoice_bytes32: createdRow.invoice_bytes32,
+        solana_reference: publicSerialized.solana_reference,
+        payment_memo: publicSerialized.payment_memo,
       },
     },
   };
@@ -781,6 +787,11 @@ export async function serializeInvoicePublic(
     settlement_mode: invoice.settlement_mode,
     merchant_wallet: invoice.merchant_wallet,
     treasury_wallet: family === "evm" ? "" : treasuryClean,
+    // Solana Pay markers that tie a payment to this invoice (see solana-binding.ts)
+    solana_reference:
+      family === "solana" ? deriveSolanaReference(invoice.id) : null,
+    payment_memo:
+      family === "solana" ? buildSolanaPaymentMemo(invoice.id) : null,
     btc_fee_mode: btcFeeMode,
     router_address: invoice.router_address,
     invoice_bytes32: invoice.invoice_bytes32,

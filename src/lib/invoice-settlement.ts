@@ -98,9 +98,24 @@ export async function settleInvoiceAsPaid(params: {
   payerWallet?: string | null;
   confirmations: number;
   metadataJson: string | null;
+  /**
+   * Pass `false` when the verifier matched a payment in which the merchant
+   * received the whole amount and the protocol fee was not paid (a Solana Pay QR
+   * or manual transfer cannot split). The invoice is then recorded as a direct
+   * payment with no fee, so the ledger, the webhook and affiliate commissions
+   * all reflect what actually happened on-chain.
+   */
+  feeCollected?: boolean;
 }): Promise<{ outcome: SettlementOutcome; invoice: InvoiceRow }> {
   const { invoice } = params;
   const txHash = params.txHash.trim();
+  const recordWithoutFee =
+    params.feeCollected === false && invoice.settlement_mode === "router_split";
+  const fullMerchantAmount =
+    Number(invoice.base_amount)
+      .toFixed(6)
+      .replace(/0+$/, "")
+      .replace(/\.$/, "") || "0";
 
   if (
     await isTxHashSettledOnAnotherInvoice({
@@ -121,7 +136,12 @@ export async function settleInvoiceAsPaid(params: {
            payer_wallet = COALESCE($2, payer_wallet),
            confirmations = $3,
            metadata_json = $4,
-           paid_at = $5
+           paid_at = $5,
+           settlement_mode = CASE WHEN $7::boolean THEN 'direct_p2p' ELSE settlement_mode END,
+           fee_percent = CASE WHEN $7::boolean THEN 0 ELSE fee_percent END,
+           fee_amount = CASE WHEN $7::boolean THEN '0.00' ELSE fee_amount END,
+           merchant_amount = CASE WHEN $7::boolean THEN $8 ELSE merchant_amount END,
+           treasury_wallet = CASE WHEN $7::boolean THEN '' ELSE treasury_wallet END
        WHERE id = $6 AND status != 'paid'`,
       [
         txHash,
@@ -130,6 +150,8 @@ export async function settleInvoiceAsPaid(params: {
         params.metadataJson,
         new Date().toISOString(),
         invoice.id,
+        recordWithoutFee,
+        fullMerchantAmount,
       ]
     );
     rowCount = res.rowCount;

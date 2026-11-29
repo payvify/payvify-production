@@ -17,7 +17,10 @@ import {
   verifyInvoiceOnChain,
 } from "@/lib/chains";
 import { isValidAddressForScope } from "@/lib/address-validation";
-import { verifySolanaPayment } from "@/lib/solana-verifier";
+import {
+  findSolanaSignaturesForInvoice,
+  verifySolanaPayment,
+} from "@/lib/solana-verifier";
 import {
   verifyBitcoinPayment,
   type BitcoinFeeMode,
@@ -99,26 +102,43 @@ export async function GET(
       }));
 
     if (invoice.network === "solana") {
-      // Solana has no address scan: verification needs the signature the payer
-      // submitted through `submit_tx`.
       if (
-        invoice.tx_hash &&
-        (invoice.currency === "SOL" ||
-          invoice.currency === "USDC" ||
-          invoice.currency === "USDT")
+        invoice.currency === "SOL" ||
+        invoice.currency === "USDC" ||
+        invoice.currency === "USDT"
       ) {
-        const solRes = await verifySolanaPayment({
-          signature: invoice.tx_hash,
-          currency: invoice.currency,
-          expectedTotalUnits: invoice.pay_amount_units,
-          feePercent: Number(invoice.fee_percent),
-          merchantSolanaAddress: invoice.merchant_wallet,
-          treasurySolanaAddress: invoice.treasury_wallet,
-          invoiceId: invoice.id,
-          createdAtIso: invoice.created_at,
-        });
+        const currency = invoice.currency;
+        const hintedSignature = invoice.tx_hash;
 
-        if (solRes.matched && !solRes.amlBlocked) {
+        // Candidates: the signature the payer submitted (browser wallet or manual
+        // paste), then any transaction carrying this invoice's Solana Pay
+        // reference key. The second is how a QR payment from a phone is found.
+        const candidates: string[] = hintedSignature ? [hintedSignature] : [];
+        for (const sig of await findSolanaSignaturesForInvoice(invoice.id, 5)) {
+          if (!candidates.includes(sig)) candidates.push(sig);
+        }
+
+        for (const signature of candidates) {
+          if (!(await isTxAvailable(signature))) {
+            if (signature === hintedSignature) {
+              invoice = await releaseRejectedTxHint(invoice);
+            }
+            continue;
+          }
+
+          const solRes = await verifySolanaPayment({
+            signature,
+            currency,
+            expectedTotalUnits: invoice.pay_amount_units,
+            feePercent: Number(invoice.fee_percent),
+            merchantSolanaAddress: invoice.merchant_wallet,
+            treasurySolanaAddress: invoice.treasury_wallet,
+            invoiceId: invoice.id,
+            createdAtIso: invoice.created_at,
+          });
+
+          if (!solRes.matched || solRes.amlBlocked) continue;
+
           const metaJson = solRes.amlFlagged
             ? appendAmlFlagToInvoiceMetadata(
                 invoice.metadata_json,
@@ -129,15 +149,16 @@ export async function GET(
 
           const settlement = await settleInvoiceAsPaid({
             invoice,
-            txHash: solRes.txHash ?? invoice.tx_hash,
+            txHash: solRes.txHash ?? signature,
             payerWallet: solRes.payerWallet ?? null,
             confirmations: solRes.confirmations ?? 1,
             metadataJson: metaJson,
+            feeCollected: solRes.feeCollected,
           });
-          invoice =
-            settlement.outcome === "tx_already_used"
-              ? await releaseRejectedTxHint(invoice)
-              : settlement.invoice;
+          if (settlement.outcome !== "tx_already_used") {
+            invoice = settlement.invoice;
+            break;
+          }
         }
       }
     } else if (invoice.network === "bitcoin") {

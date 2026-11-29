@@ -74,6 +74,9 @@ export interface CheckoutInvoiceData {
   settlement_mode: "router_split" | "direct_p2p";
   merchant_wallet: string;
   treasury_wallet?: string;
+  /** Solana Pay markers that tie a payment to this invoice. */
+  solana_reference?: string | null;
+  payment_memo?: string | null;
   btc_fee_mode?: "atomic_multi_output" | "direct_merchant_verified";
   router_address: string | null;
   invoice_bytes32: string;
@@ -121,6 +124,7 @@ const SPL_TOKEN_PROGRAM_ID_STR =
   "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const ASSOCIATED_TOKEN_PROGRAM_ID_STR =
   "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+const SPL_MEMO_PROGRAM_ID_STR = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
 
 function encodeU64Le(val: bigint): Uint8Array {
   const buf = new Uint8Array(8);
@@ -141,6 +145,11 @@ export function CheckoutClient({
   const [invoice, setInvoice] = useState<CheckoutInvoiceData>(initialInvoice);
   const isSolana = invoice.network === "solana";
   const isBitcoin = invoice.network === "bitcoin";
+  const isEvmRouterInvoice =
+    !isSolana &&
+    !isBitcoin &&
+    invoice.settlement_mode === "router_split" &&
+    Boolean(invoice.router_address);
   const [activeTab, setActiveTab] = useState<"wallet" | "qr">(
     initialInvoice.network === "bitcoin"
       ? "qr"
@@ -176,17 +185,27 @@ export function CheckoutClient({
       if (invoice.currency === "USDC" || invoice.currency === "USDT") {
         params.set("spl-token", invoice.token_address);
       }
+      // The reference key lets the server find this payment on-chain without the
+      // payer reporting anything; the memo ties it to this invoice only.
+      if (invoice.solana_reference) {
+        params.set("reference", invoice.solana_reference);
+      }
+      if (invoice.payment_memo) {
+        params.set("memo", invoice.payment_memo);
+      }
       params.set("label", invoice.merchant_name);
       params.set("message", `Order ${invoice.order_id}`);
       paymentUri = `solana:${invoice.merchant_wallet}?${params.toString()}`;
     } else if (invoice.network === "bitcoin") {
       paymentUri = `bitcoin:${invoice.merchant_wallet}?amount=${invoice.pay_amount}&label=${encodeURIComponent(invoice.merchant_name)}`;
+    } else if (isEvmRouterInvoice) {
+      // A router invoice settles through approve + processPayment. A QR cannot
+      // express that, and a plain token transfer to the router contract would be
+      // locked there for good. The QR therefore only opens this checkout page in
+      // a mobile wallet's browser, where the wallet flow runs normally.
+      paymentUri = window.location.href;
     } else {
-      const targetAddr =
-        invoice.settlement_mode === "router_split" && invoice.router_address
-          ? invoice.router_address
-          : invoice.merchant_wallet;
-      paymentUri = `ethereum:${invoice.token_address}@${invoice.chain_id}/transfer?address=${targetAddr}&uint256=${invoice.pay_amount_units}`;
+      paymentUri = `ethereum:${invoice.token_address}@${invoice.chain_id}/transfer?address=${invoice.merchant_wallet}&uint256=${invoice.pay_amount_units}`;
     }
 
     QRCode.toDataURL(paymentUri, {
@@ -212,6 +231,9 @@ export function CheckoutClient({
     invoice.settlement_mode,
     invoice.pay_amount,
     invoice.pay_amount_units,
+    invoice.solana_reference,
+    invoice.payment_memo,
+    isEvmRouterInvoice,
   ]);
 
   // Countdown timer
@@ -410,13 +432,52 @@ export function CheckoutClient({
         feePayer: payerPubkey,
       });
 
+      // Solana Pay markers: the reference key rides on the merchant transfer as
+      // a read-only account, and the memo names the invoice. Together they make
+      // this transaction usable for this invoice only.
+      const referencePubkey = invoice.solana_reference
+        ? new PublicKey(invoice.solana_reference)
+        : null;
+      const withReference = <
+        T extends {
+          keys: Array<{
+            pubkey: InstanceType<typeof PublicKey>;
+            isSigner: boolean;
+            isWritable: boolean;
+          }>;
+        },
+      >(
+        ix: T
+      ): T => {
+        if (referencePubkey) {
+          ix.keys.push({
+            pubkey: referencePubkey,
+            isSigner: false,
+            isWritable: false,
+          });
+        }
+        return ix;
+      };
+
+      if (invoice.payment_memo) {
+        tx.add(
+          new TransactionInstruction({
+            programId: new PublicKey(SPL_MEMO_PROGRAM_ID_STR),
+            keys: [],
+            data: new TextEncoder().encode(invoice.payment_memo),
+          })
+        );
+      }
+
       if (invoice.currency === "SOL") {
         tx.add(
-          SystemProgram.transfer({
-            fromPubkey: payerPubkey,
-            toPubkey: merchantPubkey,
-            lamports: hasSplit ? merchantUnits : totalUnits,
-          })
+          withReference(
+            SystemProgram.transfer({
+              fromPubkey: payerPubkey,
+              toPubkey: merchantPubkey,
+              lamports: hasSplit ? merchantUnits : totalUnits,
+            })
+          )
         );
         if (hasSplit) {
           tx.add(
@@ -488,10 +549,12 @@ export function CheckoutClient({
 
         tx.add(buildCreateIdempotentAtaIx(merchantAta, merchantPubkey));
         tx.add(
-          buildTransferCheckedIx(
-            payerAta,
-            merchantAta,
-            hasSplit ? merchantUnits : totalUnits
+          withReference(
+            buildTransferCheckedIx(
+              payerAta,
+              merchantAta,
+              hasSplit ? merchantUnits : totalUnits
+            )
           )
         );
 
@@ -1182,7 +1245,9 @@ export function CheckoutClient({
                       <QrCode className="w-4 h-4" />
                       {isSolana
                         ? "Solana Pay QR / Tx"
-                        : dict.checkout.directTransferTab}
+                        : isEvmRouterInvoice
+                          ? "Open on Mobile Wallet"
+                          : dict.checkout.directTransferTab}
                     </button>
                   </div>
                 )}
@@ -1271,7 +1336,9 @@ export function CheckoutClient({
                                 ? "Bitcoin BIP-21 Payment QR Code"
                                 : isSolana
                                   ? "Solana Pay QR Code"
-                                  : "Payment QR Code"
+                                  : isEvmRouterInvoice
+                                    ? "QR code that opens this checkout page on your phone"
+                                    : "Payment QR Code"
                             }
                             width={180}
                             height={180}
@@ -1280,6 +1347,31 @@ export function CheckoutClient({
                         </div>
                       )}
 
+                      {isEvmRouterInvoice ? (
+                        <div className="flex-1 w-full space-y-3 text-xs text-slate-300 leading-relaxed">
+                          <div className="text-sm font-semibold text-white">
+                            Scan to open this checkout in your mobile wallet
+                          </div>
+                          <p>
+                            This invoice settles through the PayvifyRouter
+                            contract, which pays the merchant and the protocol
+                            fee in one transaction. Scan the code with your
+                            phone, open the page in your wallet&apos;s browser
+                            (MetaMask, Rabby, Coinbase Wallet) and use{" "}
+                            <strong className="text-emerald-300">
+                              {dict.checkout.payWithWallet}
+                            </strong>
+                            .
+                          </p>
+                          <p className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200">
+                            Do not send {invoice.currency} directly to the
+                            merchant or to the router address for this invoice.
+                            A plain transfer cannot be matched to it, and
+                            tokens sent to the router contract cannot be
+                            recovered.
+                          </p>
+                        </div>
+                      ) : (
                       <div className="flex-1 w-full space-y-4">
                         <div>
                           <div className="text-xs text-slate-400 mb-1">
@@ -1338,6 +1430,7 @@ export function CheckoutClient({
                           </div>
                         </div>
                       </div>
+                      )}
                     </div>
 
                     {showBtcMultiOutputBreakdown && (

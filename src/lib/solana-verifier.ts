@@ -11,6 +11,23 @@ import {
   SOLANA_BLOCK_TIME_SKEW_SECONDS,
   checkTransactionRecency,
 } from "./payment-recency";
+import {
+  classifySolanaReceipts,
+  deriveSolanaReference,
+  evaluateSolanaInvoiceBinding,
+} from "./solana-binding";
+
+/**
+ * Highest transaction version this verifier understands. Mainnet produces
+ * version 1 transactions; asking the RPC for "at most 0" makes it refuse them,
+ * which would leave a genuine payment unverifiable.
+ */
+const SOLANA_MAX_SUPPORTED_TRANSACTION_VERSION = 1;
+
+const SPL_MEMO_PROGRAM_IDS = new Set([
+  "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+  "Memo1UhkJRfHyvLMcVucJwxXeuD728EV4Xzr8D2JuK",
+]);
 
 export interface SolanaParsedAccountKey {
   pubkey: string;
@@ -19,24 +36,29 @@ export interface SolanaParsedAccountKey {
   source?: string;
 }
 
+export interface SolanaParsedInstructionInfo {
+  source?: string;
+  destination?: string;
+  lamports?: number | string;
+  authority?: string;
+  mint?: string;
+  tokenAmount?: {
+    amount: string;
+    decimals: number;
+  };
+  amount?: string;
+}
+
 export interface SolanaParsedInstruction {
   program?: string;
   programId?: string;
-  parsed?: {
-    type?: string;
-    info?: {
-      source?: string;
-      destination?: string;
-      lamports?: number | string;
-      authority?: string;
-      mint?: string;
-      tokenAmount?: {
-        amount: string;
-        decimals: number;
+  /** An object for most programs; a plain string for the SPL Memo program. */
+  parsed?:
+    | string
+    | {
+        type?: string;
+        info?: SolanaParsedInstructionInfo;
       };
-      amount?: string;
-    };
-  };
 }
 
 export interface SolanaTokenBalanceEntry {
@@ -81,6 +103,12 @@ export interface SolanaVerificationOutcome {
   payerWallet?: string;
   confirmations?: number;
   reason?: string;
+  /**
+   * False when the merchant received the whole amount and the configured
+   * protocol fee was not paid (Solana Pay QR or manual transfer). The invoice
+   * must then be recorded without a fee.
+   */
+  feeCollected?: boolean;
   amlBlocked?: boolean;
   amlRiskCategory?: AmlRiskCategory;
   amlFlagged?: {
@@ -89,43 +117,32 @@ export interface SolanaVerificationOutcome {
   } | null;
 }
 
-async function fetchSolanaTransactionJsonParsed(
-  signature: string
-): Promise<SolanaRpcTransactionResult | null> {
+async function solanaJsonRpc<T>(
+  method: string,
+  params: unknown[]
+): Promise<T | null> {
   return await withEndpointUrlFailover(
     "solana",
     async (endpointUrl, signal) => {
       const res = await fetch(endpointUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: 1,
-          method: "getTransaction",
-          params: [
-            signature,
-            {
-              encoding: "jsonParsed",
-              commitment: "confirmed",
-              maxSupportedTransactionVersion: 0,
-            },
-          ],
-        }),
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
         signal,
       });
 
       if (!res.ok) {
-        throw new Error(`Solana getTransaction HTTP ${res.status}`);
+        throw new Error(`Solana ${method} HTTP ${res.status}`);
       }
 
       const payload = (await res.json()) as {
-        result?: SolanaRpcTransactionResult | null;
+        result?: T | null;
         error?: { code?: number; message?: string };
       };
 
       if (payload.error) {
         throw new Error(
-          payload.error.message || "Solana JSON-RPC getTransaction error"
+          payload.error.message || `Solana JSON-RPC ${method} error`
         );
       }
 
@@ -134,45 +151,56 @@ async function fetchSolanaTransactionJsonParsed(
   );
 }
 
+async function fetchSolanaTransactionJsonParsed(
+  signature: string
+): Promise<SolanaRpcTransactionResult | null> {
+  return await solanaJsonRpc<SolanaRpcTransactionResult>("getTransaction", [
+    signature,
+    {
+      encoding: "jsonParsed",
+      commitment: "confirmed",
+      maxSupportedTransactionVersion: SOLANA_MAX_SUPPORTED_TRANSACTION_VERSION,
+    },
+  ]);
+}
+
+/**
+ * Finds successful transactions that include an invoice's reference key, newest
+ * first. This is how a Solana Pay QR payment is detected: the payer's phone
+ * never reports a signature to the checkout page.
+ */
+export async function findSolanaSignaturesForInvoice(
+  invoiceId: string,
+  limit = 10
+): Promise<string[]> {
+  try {
+    const rows = await solanaJsonRpc<
+      Array<{ signature?: string; err?: unknown | null }>
+    >("getSignaturesForAddress", [
+      deriveSolanaReference(invoiceId),
+      { limit, commitment: "confirmed" },
+    ]);
+    return (rows || [])
+      .filter((row) => row && !row.err && typeof row.signature === "string")
+      .map((row) => row.signature as string)
+      .filter((sig) => isValidSolanaSignature(sig));
+  } catch {
+    return [];
+  }
+}
+
 export async function getLatestSolanaBlockhash(): Promise<{
   blockhash: string;
   lastValidBlockHeight: number;
 }> {
-  return await withEndpointUrlFailover(
-    "solana",
-    async (endpointUrl, signal) => {
-      const res = await fetch(endpointUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: 1,
-          method: "getLatestBlockhash",
-          params: [{ commitment: "confirmed" }],
-        }),
-        signal,
-      });
+  const result = await solanaJsonRpc<{
+    value?: { blockhash: string; lastValidBlockHeight: number };
+  }>("getLatestBlockhash", [{ commitment: "confirmed" }]);
 
-      if (!res.ok) {
-        throw new Error(`Solana getLatestBlockhash HTTP ${res.status}`);
-      }
-
-      const json = (await res.json()) as {
-        result?: {
-          value?: { blockhash: string; lastValidBlockHeight: number };
-        };
-        error?: { message?: string };
-      };
-
-      if (json.error || !json.result?.value?.blockhash) {
-        throw new Error(
-          json.error?.message || "Failed to fetch Solana blockhash"
-        );
-      }
-
-      return json.result.value;
-    }
-  );
+  if (!result?.value?.blockhash) {
+    throw new Error("Failed to fetch Solana blockhash");
+  }
+  return result.value;
 }
 
 function sumOwnerSplTokenUnits(
@@ -199,24 +227,44 @@ function sumOwnerSplTokenUnits(
   return total;
 }
 
-function sumSystemTransferLamportsToDestination(
-  tx: SolanaRpcTransactionResult,
-  destinationAddress: string
-): { foundSystemInstructions: boolean; lamports: bigint } {
-  const allInstructions: SolanaParsedInstruction[] = [
+function collectAllInstructions(
+  tx: SolanaRpcTransactionResult
+): SolanaParsedInstruction[] {
+  return [
     ...(tx.transaction.message.instructions || []),
     ...(tx.meta?.innerInstructions || []).flatMap(
       (inner) => inner.instructions || []
     ),
   ];
+}
 
+function collectMemos(tx: SolanaRpcTransactionResult): string[] {
+  const memos: string[] = [];
+  for (const ix of collectAllInstructions(tx)) {
+    const isMemo =
+      ix.program === "spl-memo" ||
+      (typeof ix.programId === "string" &&
+        SPL_MEMO_PROGRAM_IDS.has(ix.programId));
+    if (isMemo && typeof ix.parsed === "string") {
+      memos.push(ix.parsed);
+    }
+  }
+  return memos;
+}
+
+function sumSystemTransferLamportsToDestination(
+  tx: SolanaRpcTransactionResult,
+  destinationAddress: string
+): { foundSystemInstructions: boolean; lamports: bigint } {
   let foundSystemInstructions = false;
   let totalLamports = 0n;
 
-  for (const ix of allInstructions) {
+  for (const ix of collectAllInstructions(tx)) {
     if (
       ix.program === "system" &&
-      ix.parsed?.type === "transfer" &&
+      typeof ix.parsed === "object" &&
+      ix.parsed !== null &&
+      ix.parsed.type === "transfer" &&
       ix.parsed.info
     ) {
       foundSystemInstructions = true;
@@ -230,6 +278,19 @@ function sumSystemTransferLamportsToDestination(
   }
 
   return { foundSystemInstructions, lamports: totalLamports };
+}
+
+function lamportDelta(
+  tx: SolanaRpcTransactionResult,
+  pubkeyList: string[],
+  address: string
+): bigint | null {
+  const idx = pubkeyList.indexOf(address);
+  if (idx === -1 || !tx.meta) return null;
+  return (
+    BigInt(tx.meta.postBalances[idx] ?? 0) -
+    BigInt(tx.meta.preBalances[idx] ?? 0)
+  );
 }
 
 /**
@@ -305,8 +366,7 @@ export async function verifySolanaPayment(params: {
     };
   }
 
-  // 1b. A payment cannot precede its invoice. Solana invoices carry no on-chain
-  // identifier, so without this any earlier transfer to the merchant would qualify.
+  // 1b. A payment cannot precede its invoice.
   const recency = checkTransactionRecency({
     blockTimeUnixSeconds: tx.blockTime,
     invoiceCreatedAtIso: params.createdAtIso,
@@ -323,7 +383,7 @@ export async function verifySolanaPayment(params: {
     };
   }
 
-  // 2. Extract account keys and fee-payer / signers for AML screening
+  // 2. Extract account keys and fee-payer / signers
   const rawKeys = tx.transaction.message.accountKeys || [];
   const pubkeyList: string[] = rawKeys.map((k) =>
     typeof k === "string" ? k : k.pubkey
@@ -337,6 +397,133 @@ export async function verifySolanaPayment(params: {
   }
   const primaryFeePayer = signers[0] || pubkeyList[0] || "";
 
+  // 2b. A transaction the checkout built for a different invoice is never this
+  // invoice's payment, whoever submits its signature.
+  if (params.invoiceId) {
+    const binding = evaluateSolanaInvoiceBinding({
+      accountKeys: pubkeyList,
+      memos: collectMemos(tx),
+      invoiceId: params.invoiceId,
+    });
+    if (binding === "other_invoice") {
+      return {
+        matched: false,
+        status: "pending",
+        reason: "TX_BELONGS_TO_ANOTHER_INVOICE",
+      };
+    }
+  }
+
+  // 3. Compute exact BigInt atomic split shares
+  const totalUnits =
+    typeof params.expectedTotalUnits === "bigint"
+      ? params.expectedTotalUnits
+      : BigInt(params.expectedTotalUnits);
+
+  if (totalUnits <= 0n) {
+    return {
+      matched: false,
+      status: "pending",
+      reason: "INVALID_EXPECTED_UNITS",
+    };
+  }
+
+  const { merchantUnits: expectedMerchantUnits, feeUnits: expectedFeeUnits } =
+    computeAtomicSplitUnits(
+      totalUnits,
+      hasDistinctTreasury ? params.feePercent : 0
+    );
+  const splitConfigured = hasDistinctTreasury && expectedFeeUnits > 0n;
+
+  // 4. Measure what the merchant and the treasury actually received
+  let merchantDelta: bigint;
+  let treasuryDelta = 0n;
+
+  if (params.currency === "SOL") {
+    const merchantLamports = lamportDelta(tx, pubkeyList, merchantAddr);
+    if (merchantLamports === null) {
+      return {
+        matched: false,
+        status: "pending",
+        reason: "MERCHANT_ACCOUNT_MISSING",
+      };
+    }
+    // A balance delta can be inflated by unrelated credits in the same
+    // transaction, so it is capped by the explicit System transfers when present.
+    const sysMerchant = sumSystemTransferLamportsToDestination(tx, merchantAddr);
+    merchantDelta =
+      sysMerchant.foundSystemInstructions &&
+      sysMerchant.lamports < merchantLamports
+        ? sysMerchant.lamports
+        : merchantLamports;
+
+    if (splitConfigured) {
+      const treasuryLamports = lamportDelta(tx, pubkeyList, treasuryAddrRaw);
+      if (treasuryLamports !== null) {
+        const sysTreasury = sumSystemTransferLamportsToDestination(
+          tx,
+          treasuryAddrRaw
+        );
+        treasuryDelta =
+          sysTreasury.foundSystemInstructions &&
+          sysTreasury.lamports < treasuryLamports
+            ? sysTreasury.lamports
+            : treasuryLamports;
+      }
+    }
+  } else {
+    // SPL USDC / USDT (6 decimals): exact canonical mint and owner match
+    const expectedCanonicalMint =
+      params.currency === "USDC" ? SOLANA_USDC_MINT : SOLANA_USDT_MINT;
+
+    merchantDelta =
+      sumOwnerSplTokenUnits(
+        tx.meta.postTokenBalances,
+        merchantAddr,
+        expectedCanonicalMint
+      ) -
+      sumOwnerSplTokenUnits(
+        tx.meta.preTokenBalances,
+        merchantAddr,
+        expectedCanonicalMint
+      );
+
+    if (splitConfigured) {
+      treasuryDelta =
+        sumOwnerSplTokenUnits(
+          tx.meta.postTokenBalances,
+          treasuryAddrRaw,
+          expectedCanonicalMint
+        ) -
+        sumOwnerSplTokenUnits(
+          tx.meta.preTokenBalances,
+          treasuryAddrRaw,
+          expectedCanonicalMint
+        );
+    }
+  }
+
+  const receipts = classifySolanaReceipts({
+    merchantDelta,
+    treasuryDelta,
+    totalUnits,
+    merchantUnits: expectedMerchantUnits,
+    feeUnits: expectedFeeUnits,
+    splitConfigured,
+  });
+
+  if (!receipts.matched) {
+    return {
+      matched: false,
+      status: "pending",
+      reason:
+        params.currency === "SOL"
+          ? "INSUFFICIENT_MERCHANT_LAMPORTS"
+          : "INSUFFICIENT_OR_SPOOFED_SPL_MINT",
+    };
+  }
+
+  // 5. Screen the signers only once the transaction is known to pay this invoice
   let amlFlagged: SolanaVerificationOutcome["amlFlagged"] = null;
   for (const signer of signers) {
     const aml = await checkAddressAmlRisk(signer, {
@@ -362,160 +549,13 @@ export async function verifySolanaPayment(params: {
     }
   }
 
-  // 3. Compute exact BigInt atomic split shares
-  const totalUnits =
-    typeof params.expectedTotalUnits === "bigint"
-      ? params.expectedTotalUnits
-      : BigInt(params.expectedTotalUnits);
-
-  if (totalUnits <= 0n) {
-    return {
-      matched: false,
-      status: "pending",
-      reason: "INVALID_EXPECTED_UNITS",
-    };
-  }
-
-  const { merchantUnits: expectedMerchantUnits, feeUnits: expectedFeeUnits } =
-    computeAtomicSplitUnits(
-      totalUnits,
-      hasDistinctTreasury ? params.feePercent : 0
-    );
-
-  // 4. Native SOL (9 decimals / lamports) verification
-  if (params.currency === "SOL") {
-    const merchantIdx = pubkeyList.indexOf(merchantAddr);
-    if (merchantIdx === -1) {
-      return {
-        matched: false,
-        status: "pending",
-        reason: "MERCHANT_ACCOUNT_MISSING",
-      };
-    }
-
-    const preMerchant = BigInt(tx.meta.preBalances[merchantIdx] ?? 0);
-    const postMerchant = BigInt(tx.meta.postBalances[merchantIdx] ?? 0);
-    const merchantLamportDelta = postMerchant - preMerchant;
-
-    if (merchantLamportDelta < expectedMerchantUnits) {
-      return {
-        matched: false,
-        status: "pending",
-        reason: "INSUFFICIENT_MERCHANT_LAMPORTS",
-      };
-    }
-
-    const sysMerchant = sumSystemTransferLamportsToDestination(tx, merchantAddr);
-    if (
-      sysMerchant.foundSystemInstructions &&
-      sysMerchant.lamports < expectedMerchantUnits
-    ) {
-      return {
-        matched: false,
-        status: "pending",
-        reason: "INSUFFICIENT_SYSTEM_TRANSFER_MERCHANT",
-      };
-    }
-
-    if (hasDistinctTreasury && expectedFeeUnits > 0n) {
-      const treasuryIdx = pubkeyList.indexOf(treasuryAddrRaw);
-      if (treasuryIdx === -1) {
-        return {
-          matched: false,
-          status: "pending",
-          reason: "TREASURY_ACCOUNT_MISSING",
-        };
-      }
-      const preTreasury = BigInt(tx.meta.preBalances[treasuryIdx] ?? 0);
-      const postTreasury = BigInt(tx.meta.postBalances[treasuryIdx] ?? 0);
-      const treasuryLamportDelta = postTreasury - preTreasury;
-
-      if (treasuryLamportDelta < expectedFeeUnits) {
-        return {
-          matched: false,
-          status: "pending",
-          reason: "INSUFFICIENT_TREASURY_LAMPORTS",
-        };
-      }
-
-      const sysTreasury = sumSystemTransferLamportsToDestination(
-        tx,
-        treasuryAddrRaw
-      );
-      if (
-        sysTreasury.foundSystemInstructions &&
-        sysTreasury.lamports < expectedFeeUnits
-      ) {
-        return {
-          matched: false,
-          status: "pending",
-          reason: "INSUFFICIENT_SYSTEM_TRANSFER_TREASURY",
-        };
-      }
-    }
-
-    return {
-      matched: true,
-      status: "paid",
-      txHash: cleanSig,
-      payerWallet: primaryFeePayer || undefined,
-      confirmations: 1,
-      amlFlagged,
-    };
-  }
-
-  // 5. SPL USDC / USDT (6 decimals) exact canonical mint verification
-  const expectedCanonicalMint =
-    params.currency === "USDC" ? SOLANA_USDC_MINT : SOLANA_USDT_MINT;
-
-  const preMerchantTokens = sumOwnerSplTokenUnits(
-    tx.meta.preTokenBalances,
-    merchantAddr,
-    expectedCanonicalMint
-  );
-  const postMerchantTokens = sumOwnerSplTokenUnits(
-    tx.meta.postTokenBalances,
-    merchantAddr,
-    expectedCanonicalMint
-  );
-  const merchantTokenDelta = postMerchantTokens - preMerchantTokens;
-
-  if (merchantTokenDelta < expectedMerchantUnits) {
-    return {
-      matched: false,
-      status: "pending",
-      reason: "INSUFFICIENT_OR_SPOOFED_SPL_MINT",
-    };
-  }
-
-  if (hasDistinctTreasury && expectedFeeUnits > 0n) {
-    const preTreasuryTokens = sumOwnerSplTokenUnits(
-      tx.meta.preTokenBalances,
-      treasuryAddrRaw,
-      expectedCanonicalMint
-    );
-    const postTreasuryTokens = sumOwnerSplTokenUnits(
-      tx.meta.postTokenBalances,
-      treasuryAddrRaw,
-      expectedCanonicalMint
-    );
-    const treasuryTokenDelta = postTreasuryTokens - preTreasuryTokens;
-
-    if (treasuryTokenDelta < expectedFeeUnits) {
-      return {
-        matched: false,
-        status: "pending",
-        reason: "INSUFFICIENT_TREASURY_SPL_FEE",
-      };
-    }
-  }
-
   return {
     matched: true,
     status: "paid",
     txHash: cleanSig,
     payerWallet: primaryFeePayer || undefined,
     confirmations: 1,
+    feeCollected: receipts.feeCollected,
     amlFlagged,
   };
 }

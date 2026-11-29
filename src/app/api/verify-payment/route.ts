@@ -247,6 +247,7 @@ export async function POST(request: Request) {
   let resolvedPayerWallet: string | null =
     parsed.data.payer_wallet?.trim() || null;
   let resolvedConfirmations = 1;
+  let resolvedFeeCollected: boolean | undefined;
   let updatedMetadataJson = invoice.metadata_json;
 
   if (invoice.network === "solana") {
@@ -310,6 +311,7 @@ export async function POST(request: Request) {
     }
 
     finalStatus = "paid";
+    resolvedFeeCollected = solRes.feeCollected;
     resolvedTxHash = solRes.txHash || cleanTxHash;
     resolvedPayerWallet = solRes.payerWallet ?? resolvedPayerWallet;
     resolvedConfirmations = solRes.confirmations ?? 1;
@@ -469,6 +471,7 @@ export async function POST(request: Request) {
           payerWallet: resolvedPayerWallet,
           confirmations: resolvedConfirmations,
           metadataJson: updatedMetadataJson,
+          feeCollected: resolvedFeeCollected,
         })
       : await markInvoiceConfirming({
           invoice,
