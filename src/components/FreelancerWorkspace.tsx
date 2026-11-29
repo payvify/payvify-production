@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { toCsvCell } from "@/lib/csv";
+import { DEFAULT_INVOICE_NETWORK, isTestnetEnabled } from "@/lib/testnet";
 import {
   Zap,
   QrCode,
@@ -64,7 +65,7 @@ export function FreelancerWorkspace({
   const [pricingType, setPricingType] = useState<"fixed" | "open">("fixed");
   const [amount, setAmount] = useState<string>("150.00");
   const [currency, setCurrency] = useState<SupportedCurrency>("USDC");
-  const [network, setNetwork] = useState<NetworkKey>("base_sepolia");
+  const [network, setNetwork] = useState<NetworkKey>(DEFAULT_INVOICE_NETWORK);
   const [memo, setMemo] = useState<string>("");
   const [creating, setCreating] = useState(false);
 
@@ -686,9 +687,11 @@ export function FreelancerWorkspace({
                   <option value="polygon">Polygon Mainnet (~$0.008 gas, 2s)</option>
                   <option value="arbitrum">Arbitrum One (~$0.01 gas, 1s)</option>
                   <option value="bsc">BNB Smart Chain / BSC</option>
-                  <option value="base_sepolia">
-                    Base Sepolia Testnet (Free Local Sandbox)
-                  </option>
+                  {isTestnetEnabled() && (
+                    <option value="base_sepolia">
+                      Base Sepolia Testnet (Free Local Sandbox)
+                    </option>
+                  )}
                 </select>
                 {network === "solana" &&
                   !primaryStore?.solana_payout_address?.trim() && (

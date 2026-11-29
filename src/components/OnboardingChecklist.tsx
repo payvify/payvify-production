@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import type { InvoiceRow, MerchantRow } from "@/lib/db";
+import { DEFAULT_INVOICE_NETWORK } from "@/lib/testnet";
 import type { TranslationDictionary } from "@/i18n/en";
 import {
   UI_PREFS_STORAGE_KEY,
@@ -159,7 +160,7 @@ export function OnboardingChecklist({
           merchant_id: primaryStore.id,
           amount: 10,
           currency: "USDC",
-          network: "base_sepolia",
+          network: DEFAULT_INVOICE_NETWORK,
           order_id: `QUICKSTART-${Date.now().toString().slice(-5)}`,
           description: "Quick Start Test Checkout",
         }),

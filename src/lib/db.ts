@@ -1,6 +1,6 @@
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
 import { generateId } from "./security";
-import { seedDatabaseIfNeeded } from "./seed";
+import { CONTENT_SEED_MARKER_KEY, seedDatabaseIfNeeded } from "./seed";
 
 export interface PlatformSettingsRow {
   id: number;
@@ -1077,28 +1077,28 @@ async function applyMarkedSchemaMigrations(): Promise<void> {
 async function runBootstrap(forceFullSeed: boolean): Promise<void> {
   if (!forceFullSeed) {
     try {
+      // Ready means: every schema migration and the content seed have been
+      // recorded. Row counts are deliberately not part of this, so removing
+      // content never sends a cold start back through DDL and seeding.
       const probe = await rawQueryOne<{
-        g: number;
-        b: number;
         s: number;
         s9: number;
         txu: number;
+        seeded: number;
       }>(
         `SELECT
-          (SELECT COUNT(*)::int FROM guides) AS g,
-          (SELECT COUNT(*)::int FROM blog_posts) AS b,
           (SELECT COUNT(*)::int FROM system_settings WHERE key = 'affiliate_enabled') AS s,
           (SELECT COUNT(*)::int FROM system_settings WHERE key = 'sprint9_schema_v1') AS s9,
-          (SELECT COUNT(*)::int FROM system_settings WHERE key = ANY($1::text[])) AS txu`,
-        [MARKED_SCHEMA_MIGRATIONS.map((m) => m.key)]
+          (SELECT COUNT(*)::int FROM system_settings WHERE key = ANY($1::text[])) AS txu,
+          (SELECT COUNT(*)::int FROM system_settings WHERE key = $2) AS seeded`,
+        [MARKED_SCHEMA_MIGRATIONS.map((m) => m.key), CONTENT_SEED_MARKER_KEY]
       );
       if (
         probe &&
-        Number(probe.g) >= 20 &&
-        Number(probe.b) >= 40 &&
         Number(probe.s) >= 1 &&
         Number(probe.s9) >= 1 &&
-        Number(probe.txu) >= MARKED_SCHEMA_MIGRATIONS.length
+        Number(probe.txu) >= MARKED_SCHEMA_MIGRATIONS.length &&
+        Number(probe.seeded) >= 1
       ) {
         globalThis.__payvifyDbReady = true;
         return;
@@ -1114,6 +1114,12 @@ async function runBootstrap(forceFullSeed: boolean): Promise<void> {
   await applyMarkedSchemaMigrations();
   await backfillMissingReferralCodes();
   await seedDatabaseIfNeeded({ force: forceFullSeed });
+  await rawExecute(
+    `INSERT INTO system_settings (key, value, updated_at)
+     VALUES ($1, 'applied', $2)
+     ON CONFLICT (key) DO NOTHING`,
+    [CONTENT_SEED_MARKER_KEY, new Date().toISOString()]
+  );
   globalThis.__payvifyDbReady = true;
 }
 

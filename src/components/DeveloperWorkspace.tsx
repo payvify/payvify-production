@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { DEFAULT_INVOICE_NETWORK, isTestnetEnabled } from "@/lib/testnet";
 import {
   Store,
   Plus,
@@ -139,7 +140,9 @@ export function DeveloperWorkspace({
   // API Sandbox Invoice Creator
   const [invAmount, setInvAmount] = useState<string>("49.95");
   const [invCurrency, setInvCurrency] = useState<SupportedCurrency>("USDC");
-  const [invNetwork, setInvNetwork] = useState<NetworkKey>("base_sepolia");
+  const [invNetwork, setInvNetwork] = useState<NetworkKey>(
+    DEFAULT_INVOICE_NETWORK
+  );
   const [invOrderId, setInvOrderId] = useState<string>(
     `ORD-${Math.floor(1000 + Math.random() * 9000)}`
   );
@@ -1196,7 +1199,9 @@ export function DeveloperWorkspace({
                   }}
                   className="flex-1 px-2 py-2 rounded-xl bg-carbon-950 border border-slate-800 text-xs text-white"
                 >
-                  <option value="base_sepolia">base_sepolia</option>
+                  {isTestnetEnabled() && (
+                    <option value="base_sepolia">base_sepolia</option>
+                  )}
                   <option value="base">base</option>
                   <option value="arbitrum">arbitrum</option>
                   <option value="polygon">polygon</option>

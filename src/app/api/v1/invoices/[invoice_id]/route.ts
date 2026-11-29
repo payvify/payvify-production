@@ -22,6 +22,7 @@ import {
 } from "@/lib/invoice-settlement";
 import { verifyAndSettleInvoice } from "@/lib/invoice-verification";
 import { extractClientIp } from "@/lib/security";
+import { isTestnetEnabled } from "@/lib/testnet";
 
 export const maxDuration = 60;
 
@@ -225,10 +226,7 @@ export async function POST(
       invoice = await verifyAndSettleInvoice(invoice);
     }
   } else if (parsed.data.action === "simulate_testnet_payment") {
-    const enableTestnet =
-      (process.env.NEXT_PUBLIC_ENABLE_TESTNET ?? "true").toLowerCase() ===
-      "true";
-    if (invoice.network !== "base_sepolia" || !enableTestnet) {
+    if (invoice.network !== "base_sepolia" || !isTestnetEnabled()) {
       return NextResponse.json(
         {
           error:

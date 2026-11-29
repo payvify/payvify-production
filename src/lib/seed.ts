@@ -48,6 +48,17 @@ function buildDefaultAdHtml(params: {
 </div>`;
 }
 
+/**
+ * Recorded in `system_settings` once the starter content has been seeded.
+ *
+ * "Already seeded" used to be inferred from row counts (at least 40 articles and
+ * 20 guides). Deleting a single starter article dropped the count below the
+ * threshold, so every later cold start re-ran the seed, put the article back and
+ * overwrote edited content. The marker records the fact itself: content an
+ * operator removes stays removed. Bump the version to ship new starter content.
+ */
+export const CONTENT_SEED_MARKER_KEY = "content_seed_v1";
+
 export async function seedDatabaseIfNeeded(options?: {
   force?: boolean;
 }): Promise<void> {
@@ -57,13 +68,20 @@ export async function seedDatabaseIfNeeded(options?: {
       b: number;
       s: number;
       s9: number;
+      seeded: number;
     }>(
       `SELECT
         (SELECT COUNT(*)::int FROM guides) AS g,
         (SELECT COUNT(*)::int FROM blog_posts) AS b,
         (SELECT COUNT(*)::int FROM system_settings WHERE key = 'affiliate_enabled') AS s,
-        (SELECT COUNT(*)::int FROM system_settings WHERE key = 'sprint9_schema_v1') AS s9`
+        (SELECT COUNT(*)::int FROM system_settings WHERE key = 'sprint9_schema_v1') AS s9,
+        (SELECT COUNT(*)::int FROM system_settings WHERE key = $1) AS seeded`,
+      [CONTENT_SEED_MARKER_KEY]
     );
+    if (counts && Number(counts.seeded) >= 1) {
+      return;
+    }
+    // Databases seeded before the marker existed: full content means done.
     if (
       counts &&
       Number(counts.g) >= 20 &&

@@ -11,6 +11,7 @@ import {
   Loader2,
 } from "lucide-react";
 import Link from "next/link";
+import { DEFAULT_INVOICE_NETWORK, isTestnetEnabled } from "@/lib/testnet";
 import { CheckoutClient, type CheckoutInvoiceData } from "./CheckoutClient";
 import {
   ALL_SUPPORTED_NETWORKS,
@@ -40,7 +41,7 @@ export function PublicProfileClient({
 }: PublicProfileClientProps) {
   const [amount, setAmount] = useState<string>("50.00");
   const [currency, setCurrency] = useState<SupportedCurrency>("USDC");
-  const [network, setNetwork] = useState<NetworkKey>("base_sepolia");
+  const [network, setNetwork] = useState<NetworkKey>(DEFAULT_INVOICE_NETWORK);
   const [note, setNote] = useState<string>("");
 
   const [submitting, setSubmitting] = useState(false);
@@ -273,9 +274,11 @@ export function PublicProfileClient({
                 <option value="polygon">Polygon Mainnet (~$0.008 gas)</option>
                 <option value="arbitrum">Arbitrum One (~$0.01 gas)</option>
                 <option value="bsc">BNB Smart Chain (BSC)</option>
-                <option value="base_sepolia">
-                  Base Sepolia Testnet (Sandbox)
-                </option>
+                {isTestnetEnabled() && (
+                  <option value="base_sepolia">
+                    Base Sepolia Testnet (Sandbox)
+                  </option>
+                )}
               </select>
             </div>
           </div>

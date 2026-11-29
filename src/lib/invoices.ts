@@ -35,6 +35,7 @@ import {
 } from "./price-feed";
 import { getRouterOnChainFeePercent } from "./router-onchain";
 import { optionalCallbackUrl } from "./callback-url-schema";
+import { isTestnetEnabled } from "./testnet";
 import { generateId, sanitizePlainText } from "./security";
 import {
   buildSolanaPaymentMemo,
@@ -387,9 +388,7 @@ export async function createInvoiceForMerchant(
     }
   }
 
-  const enableTestnet =
-    (process.env.NEXT_PUBLIC_ENABLE_TESTNET ?? "true").toLowerCase() === "true";
-  if (netConfig.isTestnet && !enableTestnet) {
+  if (netConfig.isTestnet && !isTestnetEnabled()) {
     throw new Error("Testnet invoices are disabled in current configuration.");
   }
 

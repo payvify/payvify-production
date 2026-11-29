@@ -1,134 +1,109 @@
-# Payvify.io — Non-Custodial Crypto Payment Processor & Smart Contract Router (Carbon Local Edition)
+# Payvify
 
-Payvify Carbon is a complete, 100% local (`http://localhost:3000`), non-custodial stablecoin payment gateway, Solidity atomic payment router (`PayvifyRouter.sol`), and multi-chain merchant orchestration platform built with **Next.js App Router**, **SQLite WAL (`better-sqlite3`)**, **`viem`**, **Hardhat**, and **OpenZeppelin**.
+Non-custodial crypto payment gateway. Merchants create invoices, payers pay from their own wallet straight to the merchant's wallet, and Payvify verifies the payment on-chain and notifies the merchant with a signed webhook. Payvify never holds funds.
 
-No external cloud databases, no Vercel CLI pipelines, and no third-party SaaS indexers are required. On first boot, Payvify automatically initializes `./data/payvify.db` in Write-Ahead Logging (WAL) mode and seeds default platform settings (`0.50%` routing fee), all 6 crypto ad monetization slots, and 6 long-form (1,000+ word) technical research articles.
+Supported: USDC and USDT on Base, Polygon, Arbitrum and BNB Smart Chain; USDC, USDT and SOL on Solana; BTC on Bitcoin. Base Sepolia is available as a sandbox when explicitly enabled.
 
----
+## Stack
 
-## 1. Quick Start (Windows PowerShell)
+- Next.js 15 (App Router) and React 19, deployed on Vercel
+- PostgreSQL through `pg` (Supabase transaction pooler in production)
+- `viem` for EVM, JSON-RPC for Solana, Esplora for Bitcoin
+- `PayvifyRouter.sol` (Solidity 0.8.20, OpenZeppelin) built with Hardhat
 
-Open **Windows PowerShell** and run:
+## Layout
+
+| Path | What lives there |
+|---|---|
+| `src/app` | Pages and API routes |
+| `src/app/api/v1/invoices` | Public merchant API: create an invoice, read its status |
+| `src/app/api/verify-payment` | Explicit verification of a submitted transaction |
+| `src/app/api/admin` | Admin API, every route guarded by `verifySuperAdminRequest` |
+| `src/app/api/cron/maintenance` | Expiry, payment sweep, webhook retries |
+| `src/lib` | Domain logic (see below) |
+| `src/components` | Client components |
+| `contracts/PayvifyRouter.sol` | The on-chain payment splitter |
+| `tests` | Unit tests (`npm test`) |
+
+Modules worth knowing before changing payment code:
+
+- `evm-payment-logs.ts`, `solana-binding.ts`, `payment-recency.ts`: the rules that decide whether a transaction pays an invoice. Pure and unit-tested.
+- `chains.ts`, `solana-verifier.ts`, `bitcoin-verifier.ts`: fetch chain data and apply those rules.
+- `invoice-verification.ts`: "check this invoice now", shared by polling, `submit_tx` and the cron sweep.
+- `invoice-settlement.ts`: the only place an invoice becomes `confirming` or `paid`. One transaction settles one invoice.
+- `admin-access.ts`, `admin-guard.ts`: the single rule for Super Admin access, used by admin routes and by every admin page.
+- `safe-outbound.ts`: webhook delivery to merchant URLs (public hosts only, no redirects).
+
+## Environment
+
+Copy `.env.example` to `.env.local` and fill it in. Never commit real values.
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection string |
+| `DATABASE_CA_CERT` | Optional. PEM of the database provider's CA. When set, the server certificate and host name are verified |
+| `NEXT_PUBLIC_APP_URL` | Canonical origin, used for payment links, sitemap and metadata |
+| `NEXT_PUBLIC_ENABLE_TESTNET` | `true` enables the Base Sepolia sandbox. Anything else, or unset, disables it |
+| `MASTER_ENCRYPTION_KEY` | 64 hex characters. Encrypts stored API keys, webhook secrets and RPC URLs |
+| `JWT_SECRET` | Signs session cookies |
+| `ADMIN_MASTER_PIN` | Second unlock for the admin area. Choose your own; there is no default |
+| `CRON_SECRET` | Required in production for the maintenance cron to run |
+| `RPC_*`, `*_RPC_URL`, `BITCOIN_API_URL` | Optional fallback endpoints. Primary endpoints are managed in Admin, encrypted in the database |
+
+In production the app refuses to start without `MASTER_ENCRYPTION_KEY`, `JWT_SECRET` and `ADMIN_MASTER_PIN`.
+
+`DEPLOYER_PRIVATE_KEY` is read only by Hardhat when deploying the contract. It must never be set in Vercel. The wallet it belongs to owns the router contracts and can change their fee and treasury, so keep it in a hardware wallet or a multisig rather than in a file.
+
+## Running locally
 
 ```powershell
-cd "C:\Users\butuc\Desktop\Payvify Project CARBON"
 npm install
 npm run dev
 ```
 
-Open **`http://localhost:3000`** in your browser.
+**Use a development database.** On its first query the app creates its tables, applies schema migrations and seeds starter content, and normal use writes to the database (invoice expiry, rate limits, logs). Do not point `DATABASE_URL` in `.env.local` at the production database.
 
-> **Pre-Configured Environment:** `.env.local` is already pre-configured with freshly generated 256-bit hex secrets (`MASTER_ENCRYPTION_KEY` and `JWT_SECRET`), `NEXT_PUBLIC_ENABLE_TESTNET=true`, and default `ADMIN_MASTER_PIN=849204`.
+### First admin account
 
----
+1. Register at `/register`. Save the Personal Access Key shown once; it is required at every login together with the username and password.
+2. Promote the account: `npm run admin:promote -- <username>`.
+3. Sign in at `/login`, open `/admin`, enter `ADMIN_MASTER_PIN`, and enrol an authenticator app under Security. Store the recovery codes.
 
-## 2. Registering a Merchant Account & Promoting to Super Admin
+## Commands
 
-### Step A: Register Your First Account
-1. Navigate to **`http://localhost:3000/register`**.
-2. Enter a `username`, `password` (min. 10 characters), and any valid `0x...` EVM payout wallet address (e.g., `0x71C7656EC7ab88b098defB751B7401B5f6d8976F`).
-3. **Save your `Personal Access API Key` (`pvf_user_...`)** shown once on registration. Payvify requires `username` + `password` + `pvf_user_...` at `/login`.
+| Command | What it does |
+|---|---|
+| `npm run dev` | Development server on port 3000 |
+| `npm run build` | Production build |
+| `npm run typecheck` | TypeScript check |
+| `npm test` | Unit tests (Node test runner through `tsx`) |
+| `npm run db:seed` | Force a full re-seed of starter content |
+| `npm run admin:promote -- <username>` | Give an account the `super_admin` role |
+| `npm run aml:seed-ofac` | Load the sanctions screening list |
+| `npm run compile:contracts` | Compile `PayvifyRouter.sol` |
+| `npm run deploy:<network>` | Deploy the router (`base`, `polygon`, `arbitrum`, `bsc`, `base-sepolia`) |
 
-### Step B: Promote Your Account to `super_admin` (PowerShell)
-In a PowerShell window inside `C:\Users\butuc\Desktop\Payvify Project CARBON`, run:
+## How a payment is recognised
 
-```powershell
-# Promotes the first registered user automatically:
-npm run admin:promote
+1. An invoice is created with a fixed amount, network and merchant wallet. On EVM it settles either through the router contract (`router_split`, fee taken on-chain) or as a direct transfer (`direct_p2p`, no fee, with a small unique amount offset so the transfer can be told apart).
+2. The payer pays from the checkout page with a browser wallet, by QR, or manually.
+3. Verification runs when the checkout page polls, when a transaction is submitted, and from the maintenance cron. It checks the emitting contract, event, recipient, token and amount on EVM; balance changes plus the invoice's reference key or memo on Solana; outputs on Bitcoin.
+4. A matched transaction is recorded once (`invoices.tx_hash` is unique among paid invoices) and the merchant's webhook is sent, signed with HMAC-SHA256 in `X-Payvify-Signature`.
 
-# Or specify an exact username:
-npm run admin:promote -- your_username
-```
+An invoice that was paid shortly after its window closed can still be settled for 26 hours, but only by a transaction submitted for that invoice or carrying its Solana reference key.
 
-### Step C: Sign In & Unlock `/admin`
-1. Go to **`http://localhost:3000/login`** and enter your `username`, `password`, and `Personal Access API Key`.
-2. Because `super_admin` enforces mandatory 2FA, check your PowerShell terminal running `npm run dev` for the **`[LOCAL 2FA OTP]`** banner (also delivered via Telegram if `TELEGRAM_BOT_TOKEN` is set) and enter the 6-digit code.
-3. Open **`http://localhost:3000/admin`** and enter the secondary **`ADMIN_MASTER_PIN`** (`849204` in `.env.local`).
-4. Explore all Super Admin modules:
-   - **`/admin`**: Live GMV, platform fee earnings, merchant verification/ban controls, global invoice explorer, and `security_logs` viewer.
-   - **`/admin/settings`**: Global Platform Fee slider (`0.05%` steps up to `5.00%`), 0% Promo Mode toggle, per-network Treasury Wallets, per-network `PayvifyRouter` addresses, and 2FA Wallet-Lock OTP enforcement.
-   - **`/admin/ads`**: Manage 6 ad slots (`header_banner`, `checkout_top`, `checkout_verifying`, `checkout_bottom`, `blog_sidebar`, `footer_banner`) with safe sandboxed live preview and impression counters.
-   - **`/admin/blog`**: Full Markdown Blog & SEO/GEO CMS with `FAQPage` JSON-LD schema editor.
+## Fees
 
----
+The fee on EVM is charged by each router contract at the rate stored in the contract, and invoices there are priced with that rate. The fee setting in Admin applies to Solana and Bitcoin. Admin, Wallets, On-Chain Inspection shows what every contract charges and flags any difference.
 
-## 3. Unified Dual-Mode Dashboard (`/dashboard`) & Testing Locally
+## Deployment
 
-Every account at **`http://localhost:3000/dashboard`** includes a 1-click **Dual-Mode Switcher** persisted via `PATCH /api/user/mode` in `./data/payvify.db`:
+Pushing to `main` deploys to production on Vercel. Schema migrations in `src/lib/db.ts` (`MARKED_SCHEMA_MIGRATIONS`) are applied on the first request after a deploy.
 
-- **Freelancer Mode (No-Code — Default):**
-  - **10-Second Payment Link & PDF QR Generator:** Generate shareable links with either a **Fixed Price** or **Client Enters Amount** (`allow_open_amount`), plus one-click downloadable high-contrast PNG QR codes for PDF invoices.
-  - **Public Freelancer Profile (`http://localhost:3000/@[username]`):** Rewritten cleanly to `/u/[username]`, displaying your username, bio, verified badge, and an embedded direct USDC/USDT checkout widget routed through the `0.5%` platform fee logic.
-  - **Net Income & Accounting Ledger:** Reconciles gross payments, `0.5%` platform fees, net stablecoins settled in your wallet, clickable block explorer links, and 1-click **Export CSV**.
-- **Developer & Store Mode:**
-  - Multi-store manager, AES-256-GCM encrypted `X-Payvify-Key` (`pvf_live_...`) & `Webhook Secret` (`whsec_...`) reveal/rotation, HTTP Webhook Delivery Logs with a **JSON Payload Inspector** and 1-click **Resend Webhook**, plus direct shortcuts to `/docs` and downloadable `payvify-woocommerce.php`.
+The maintenance cron is defined in `vercel.json`. How quickly an unattended payment is noticed, and how quickly a failed webhook is retried, is the cron interval. Vercel's Hobby plan allows one run per day; a paid plan allows a schedule of minutes.
 
-### End-to-End Local Sandbox Walkthrough
-1. Log in and open **`http://localhost:3000/dashboard`**.
-2. Create either a fixed or open-amount **Base Sepolia Testnet** invoice (or open **`http://localhost:3000/@your_username`**).
-3. Open the generated `http://localhost:3000/pay/inv_...` checkout link:
-   - **Web3 Browser Wallet:** Connect MetaMask/Rabby/Coinbase Wallet to test EIP-1193 automatic chain switching and ERC-20 settlement.
-   - **QR / Direct Transfer:** Inspect the locally generated EIP-681 QR code and deterministic 4-decimal micro-offset (`direct_p2p` mode).
-   - **1-Click Local Testnet Simulator:** Click **Simulate Testnet Payment** on any `base_sepolia` invoice to immediately transition the invoice to `paid` and dispatch a signed HMAC-SHA256 webhook (`X-Payvify-Signature: sha256=...`).
-4. Switch to **Developer & Stores** mode in `/dashboard` -> **Webhook Delivery Logs** to inspect the JSON payload or click **Resend Webhook**, or switch to **Freelancer (No-Code)** mode to click **Export CSV**.
+## Smart contract
 
-### REST API v1 Quick Test (PowerShell)
+`PayvifyRouter.processPayment` pulls the invoiced tokens from the payer and sends the merchant share and the fee in one transaction. The fee is capped at 5% in the contract. The contract has not been audited by a third party.
 
-Decrypt and copy your store's `pvf_live_...` API Key from `/dashboard` -> **Stores & API Keys**, then run:
-
-```powershell
-$headers = @{
-  "Content-Type"  = "application/json"
-  "X-Payvify-Key" = "pvf_live_replace_with_your_store_key"
-}
-
-$body = @{
-  amount       = 25.00
-  currency     = "USDC"
-  network      = "base_sepolia"
-  order_id     = "PS-TEST-1001"
-  callback_url = "http://localhost:3000/api/ads/impression"
-  success_url  = "http://localhost:3000/dashboard"
-} | ConvertTo-Json
-
-Invoke-RestMethod -Method Post -Uri "http://localhost:3000/api/v1/invoices" -Headers $headers -Body $body
-```
-
----
-
-## 4. Compiling & Deploying `PayvifyRouter.sol` (Hardhat)
-
-`contracts/PayvifyRouter.sol` is an audited-style Solidity `^0.8.20` singleton splitter using OpenZeppelin `ReentrancyGuard`, `SafeERC20`, and `Ownable` with a hardcoded `MAX_FEE_BPS = 500` (5.00% maximum cap).
-
-### Compile Smart Contract Locally
-```powershell
-npm run compile:contracts
-```
-
-### Deploy to Base Sepolia or Mainnets
-1. Add your deployer wallet private key (`DEPLOYER_PRIVATE_KEY=0x...`) and verify your `TREASURY_WALLET_*` addresses in `.env.local`.
-2. Run the target deployment script (estimates gas automatically prior to broadcast):
-
-```powershell
-# Deploy to Base Sepolia Testnet
-npm run deploy:base-sepolia
-
-# Deploy to Production Networks
-npm run deploy:base
-npm run deploy:polygon
-npm run deploy:arbitrum
-npm run deploy:bsc
-```
-
-3. Copy the printed `PayvifyRouter` contract address and paste it into **`http://localhost:3000/admin/settings`** for that network to switch invoices on that chain from `direct_p2p` fallback to atomic `router_split` mode.
-
----
-
-## 5. SEO, GEO, AIO & WooCommerce Endpoints
-
-- **WooCommerce Plugin Download:** `http://localhost:3000/docs/woocommerce` (`payvify-woocommerce.php`)
-- **REST API Reference:** `http://localhost:3000/docs`
-- **Technical Research Blog:** `http://localhost:3000/blog`
-- **Dynamic XML Sitemap:** `http://localhost:3000/sitemap.xml`
-- **Crawler & AI Bot Rules:** `http://localhost:3000/robots.txt`
-- **LLM Summary & Full Corpus:** `http://localhost:3000/llms.txt` and `http://localhost:3000/llms-full.txt`
+After deploying, enter the contract address for that network in Admin, Wallets. Until an address is set, invoices on that network use `direct_p2p`.
