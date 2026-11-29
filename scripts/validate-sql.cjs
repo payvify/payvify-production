@@ -1,6 +1,6 @@
 // Validates every static SQL statement in the source against the real schema.
 // Each one is PREPAREd (parsed and resolved against tables and columns, never
-// executed) inside a transaction that is rolled back.
+// executed) and dropped again in the same round trip.
 require("dotenv").config({ path: ".env.local", quiet: true });
 const fs = require("fs");
 const path = require("path");
@@ -16,6 +16,7 @@ function walk(dir, out) {
   return out;
 }
 
+let exitCode = 0;
 const VERB = /^\s*(SELECT|INSERT|UPDATE|DELETE|WITH)\b/i;
 const BT = String.fromCharCode(96);
 
@@ -59,7 +60,6 @@ async function main() {
     // A prepared statement outlives a rollback and, behind a connection pooler,
     // the session too. Names are unique per run and each one is dropped at once.
     const run = "v" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
-    await c.query("BEGIN READ ONLY");
     let n = 0;
     for (const file of files) {
       const source = fs.readFileSync(file, "utf8");
@@ -73,15 +73,13 @@ async function main() {
         total++;
         const line = source.slice(0, item.index).split("\n").length;
         n++;
-        await c.query("SAVEPOINT s");
         try {
           const name = run + "_" + n;
-          await c.query("PREPARE " + name + " AS " + sql);
-          await c.query("DEALLOCATE " + name);
-          await c.query("RELEASE SAVEPOINT s");
+          // One round trip: both commands run in a single implicit transaction, so
+          // a statement that fails to prepare leaves nothing behind.
+          await c.query("PREPARE " + name + " AS " + sql + "; DEALLOCATE " + name);
           ok++;
         } catch (e) {
-          await c.query("ROLLBACK TO SAVEPOINT s");
           const code = e.code || "";
           // Parameter whose type cannot be inferred without a value: says nothing about the schema.
           if (code === "42P18" || code === "42P08") {
@@ -93,15 +91,21 @@ async function main() {
       }
     }
   } finally {
-    await c.query("ROLLBACK");
     c.release();
     await pool.end();
   }
   console.log("files scanned: " + files.length + " | statements checked: " + total + " | valid: " + ok + " | type could not be inferred (inconclusive): " + inconclusive + " | built at run time, not checked: " + skipped);
   console.log("problems: " + problems.length);
+  if (problems.length > 0) exitCode = 1;
   for (const p of problems) {
     console.log("  " + p.file + ":" + p.line + " [" + p.code + "] " + p.message);
     console.log("      " + p.sql);
   }
 }
-main().catch((e) => console.log("ERR", e.message)).finally(() => process.exit(0));
+main()
+  .catch((e) => {
+    exitCode = 1;
+    console.log("ERR", e.message);
+  })
+  // Exit once the output has been written; problems give a failing exit code.
+  .finally(() => process.stdout.write("", () => process.exit(exitCode)));

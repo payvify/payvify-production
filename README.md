@@ -105,6 +105,17 @@ Pushing to `main` deploys to production on Vercel. Schema migrations in `src/lib
 
 The maintenance cron is defined in `vercel.json`. How quickly an unattended payment is noticed, and how quickly a failed webhook is retried, is the cron interval. Vercel's Hobby plan allows one run per day; a paid plan allows a schedule of minutes.
 
+## End-to-end checks
+
+These run the application's real code against real chains without spending anything. They need `DATABASE_URL` and work inside one database transaction that is always rolled back, so nothing they create is kept.
+
+| Command | What it proves |
+| --- | --- |
+| `FORK_URL=<base rpc> npm run e2e:fork` | Starts a local copy of Base on port 8545; leave it running for the next two |
+| `npm run e2e:evm` | A payment encoded with the checkout's ABI goes through the deployed router, and the server's verifier finds it, accepts it once, and rejects it for any other invoice |
+| `npm run e2e:flow` | Invoice, payment, settlement, fee owed on a real Bitcoin transaction and a hand-sent Solana transfer, refusal at the $5 limit, paying the balance, Bitcoin available again |
+| `npm run e2e:solana` | The Solana Pay endpoint returns a transaction with both transfers for USDC, USDT and SOL, and Solana mainnet accepts each in simulation |
+
 ## How the platform fee is collected
 
 The fee is taken on-chain wherever the chain allows it, and recorded as owed where it does not.
