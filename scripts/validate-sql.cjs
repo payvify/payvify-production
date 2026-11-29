@@ -56,6 +56,9 @@ async function main() {
   let skipped = 0;
   const problems = [];
   try {
+    // A prepared statement outlives a rollback and, behind a connection pooler,
+    // the session too. Names are unique per run and each one is dropped at once.
+    const run = "v" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
     await c.query("BEGIN READ ONLY");
     let n = 0;
     for (const file of files) {
@@ -72,7 +75,9 @@ async function main() {
         n++;
         await c.query("SAVEPOINT s");
         try {
-          await c.query("PREPARE v" + n + " AS " + sql);
+          const name = run + "_" + n;
+          await c.query("PREPARE " + name + " AS " + sql);
+          await c.query("DEALLOCATE " + name);
           await c.query("RELEASE SAVEPOINT s");
           ok++;
         } catch (e) {
