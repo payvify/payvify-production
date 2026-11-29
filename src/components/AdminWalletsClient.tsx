@@ -29,6 +29,9 @@ import type {
   DeployerGasInspectionSummary,
 } from "@/app/api/admin/wallets/inspect/route";
 
+/** Shape of a public Solana address. The server does the real validation. */
+const SOLANA_ADDRESS_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
 function inspectEvmChecksum(
   raw: string,
   optional = false
@@ -109,6 +112,9 @@ export function AdminWalletsClient({
   const [deployerWallet, setDeployerWallet] = useState(
     initialMultiChainSettings?.deployer_wallet_address || ""
   );
+  const [solanaGasWallet, setSolanaGasWallet] = useState(
+    initialMultiChainSettings?.solana_gas_wallet_address || ""
+  );
   const [btcFeeMode, setBtcFeeMode] = useState<
     "direct_merchant_verified" | "atomic_multi_output"
   >(initialMultiChainSettings?.btc_fee_mode || "direct_merchant_verified");
@@ -163,6 +169,11 @@ export function AdminWalletsClient({
           deployer_wallet_address: /^0x[a-fA-F0-9]{40}$/.test(cleanDeployer)
             ? cleanDeployer
             : undefined,
+          solana_gas_wallet_address: SOLANA_ADDRESS_PATTERN.test(
+            solanaGasWallet.trim()
+          )
+            ? solanaGasWallet.trim()
+            : undefined,
         }),
       });
       const data = await res.json();
@@ -208,6 +219,22 @@ export function AdminWalletsClient({
       return;
     }
 
+    const cleanSolanaGas = solanaGasWallet.trim();
+    if (cleanSolanaGas && !SOLANA_ADDRESS_PATTERN.test(cleanSolanaGas)) {
+      setBanner({
+        type: "error",
+        text: "Solana Gas Wallet must be empty or a public Solana address (32–44 Base58 characters). Never enter a private key or seed phrase.",
+      });
+      return;
+    }
+    if (cleanSolanaGas && cleanSolanaGas === treasurySolana.trim()) {
+      setBanner({
+        type: "error",
+        text: "The Solana gas wallet must be a different address from the Solana treasury.",
+      });
+      return;
+    }
+
     setSaving(true);
     setBanner(null);
 
@@ -229,6 +256,7 @@ export function AdminWalletsClient({
           deployer_wallet_address: cleanDeployer
             ? getAddress(cleanDeployer)
             : "",
+          solana_gas_wallet_address: cleanSolanaGas,
           treasury_solana_address: treasurySolana,
           treasury_bitcoin_address: treasuryBitcoin,
           btc_fee_mode: btcFeeMode,
@@ -559,7 +587,7 @@ export function AdminWalletsClient({
                           </span>
                           {row.low_rent_warning && (
                             <div className="text-[10px] text-amber-300">
-                              Warning: Below 0.02 SOL recommended rent-exempt reserve
+                              Below the 0.00089 SOL an account needs to exist: small SOL fees are recorded as owed instead of arriving here
                             </div>
                           )}
                         </div>
@@ -708,6 +736,83 @@ export function AdminWalletsClient({
           />
           <p className="text-[11px] text-slate-400 leading-relaxed">
             Public address only (<code className="font-mono">0x...</code>). Never enter a private key here — <code className="font-mono">DEPLOYER_PRIVATE_KEY</code> stays strictly local in <code className="font-mono">.env.local</code> on your deployment workstation and is never stored in PostgreSQL, browser state, or Vercel.
+          </p>
+        </div>
+
+        <div className="p-4 rounded-xl bg-carbon-950 border border-slate-800 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor="solana-gas-wallet-address-input"
+              className="text-xs font-semibold text-slate-300"
+            >
+              Solana Gas Wallet (Public Address Only)
+            </label>
+            {(() => {
+              const clean = solanaGasWallet.trim();
+              const gas = deployerInspection?.solana;
+              if (!clean) {
+                return (
+                  <span className="text-[11px] font-mono text-slate-500">
+                    Not Configured
+                  </span>
+                );
+              }
+              if (!SOLANA_ADDRESS_PATTERN.test(clean)) {
+                return (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-mono text-rose-400">
+                    <AlertCircle className="w-3 h-3" />
+                    Not a public Solana address
+                  </span>
+                );
+              }
+              if (clean === treasurySolana.trim()) {
+                return (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-mono text-rose-400">
+                    <AlertCircle className="w-3 h-3" />
+                    Same as the Solana treasury — use a different wallet
+                  </span>
+                );
+              }
+              if (!gas || gas.address !== clean) {
+                return (
+                  <span className="text-[11px] font-mono text-slate-400">
+                    Refresh gas balances to check it
+                  </span>
+                );
+              }
+              const tone =
+                gas.gas_status === "Normal"
+                  ? "bg-emerald-500/20 text-emerald-300"
+                  : gas.gas_status === "Low"
+                    ? "bg-amber-500/20 text-amber-300"
+                    : "bg-rose-500/20 text-rose-300";
+              return (
+                <span className="inline-flex items-center gap-2 text-[11px] font-mono text-slate-200">
+                  {gas.native_balance !== null
+                    ? `${gas.native_balance} SOL`
+                    : gas.error || "N/A"}
+                  <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${tone}`}>
+                    {gas.gas_status}
+                  </span>
+                </span>
+              );
+            })()}
+          </div>
+          <input
+            id="solana-gas-wallet-address-input"
+            type="text"
+            spellCheck={false}
+            value={solanaGasWallet}
+            onChange={(e) => setSolanaGasWallet(e.target.value)}
+            placeholder="Public Solana address that holds SOL for fees (optional)"
+            className="w-full px-3 py-2 rounded-lg bg-carbon-900 border border-slate-800 text-xs font-mono text-white placeholder:text-slate-600"
+          />
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            The wallet you keep SOL in to pay for your own Solana transactions.
+            It must be different from the Solana treasury, which only receives
+            the platform fee. Public address only: Payvify never holds a key and
+            never spends from either wallet. Normal &ge; 0.02 SOL &middot; Low
+            &ge; 0.002 SOL.
           </p>
         </div>
 

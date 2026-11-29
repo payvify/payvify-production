@@ -194,6 +194,18 @@ export const SOLANA_RENT_EXEMPT_MIN_LAMPORTS = 890_880n;
 
 const rentExemptCache = new Map<string, { at: number; funded: boolean }>();
 
+/** An account's SOL balance in lamports. Throws when no endpoint answers. */
+export async function getSolanaBalanceLamports(address: string): Promise<bigint> {
+  const result = await solanaJsonRpc<{ value?: number }>("getBalance", [
+    address.trim(),
+    { commitment: "confirmed" },
+  ]);
+  if (typeof result?.value !== "number") {
+    throw new Error("Solana balance lookup returned no value.");
+  }
+  return BigInt(Math.max(0, Math.floor(result.value)));
+}
+
 /**
  * Whether an account already holds the rent-exempt minimum, so that any amount
  * can be sent to it. An account that cannot be read counts as not funded: the

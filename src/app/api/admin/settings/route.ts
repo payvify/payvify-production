@@ -172,6 +172,14 @@ const UpdateSettingsSchema = z.object({
         /^0x[a-fA-F0-9]{40}$/.test(v.trim()),
       "Gas / Deployer Wallet must be empty or a valid 0x EVM public address"
     ),
+  solana_gas_wallet_address: z
+    .string()
+    .optional()
+    .refine(
+      (v) =>
+        v === undefined || v.trim() === "" || isValidSolanaAddress(v.trim()),
+      "Solana Gas Wallet must be empty or a valid public Solana address (never a private key)"
+    ),
   treasury_solana_address: z
     .string()
     .optional()
@@ -331,6 +339,24 @@ export async function PUT(request: Request) {
     nextDeployerWallet.toLowerCase() !==
     (currentSys.deployer_wallet_address || "").toLowerCase();
 
+  const nextSolanaGasWallet =
+    parsed.data.solana_gas_wallet_address !== undefined
+      ? parsed.data.solana_gas_wallet_address.trim()
+      : currentSys.solana_gas_wallet_address || "";
+  const solanaGasWalletChanged =
+    nextSolanaGasWallet !== (currentSys.solana_gas_wallet_address || "");
+  // The treasury only receives fees; the gas wallet is the one that pays for
+  // transactions. Keeping them apart is the point of having both.
+  if (nextSolanaGasWallet && nextSolanaGasWallet === nextTreasuries.treasury_solana) {
+    return NextResponse.json(
+      {
+        error:
+          "The Solana gas wallet must be a different address from the Solana treasury.",
+      },
+      { status: 400 }
+    );
+  }
+
   const routerChanged =
     nextRouters.router_base.toLowerCase() !==
       current.router_base.toLowerCase() ||
@@ -342,7 +368,13 @@ export async function PUT(request: Request) {
     nextRouters.router_base_sepolia.toLowerCase() !==
       current.router_base_sepolia.toLowerCase();
 
-  if (feeChanged || treasuryChanged || routerChanged || deployerWalletChanged) {
+  if (
+    feeChanged ||
+    treasuryChanged ||
+    routerChanged ||
+    deployerWalletChanged ||
+    solanaGasWalletChanged
+  ) {
     const stepUp = await verifyAdminStepUp({
       user: guard.auth.user,
       masterPin: parsed.data.master_pin,
@@ -418,6 +450,9 @@ export async function PUT(request: Request) {
   if (parsed.data.deployer_wallet_address !== undefined) {
     await setSystemSetting("deployer_wallet_address", nextDeployerWallet);
   }
+  if (parsed.data.solana_gas_wallet_address !== undefined) {
+    await setSystemSetting("solana_gas_wallet_address", nextSolanaGasWallet);
+  }
   if (parsed.data.treasury_solana_address !== undefined) {
     await setSystemSetting(
       "treasury_solana_address",
@@ -485,7 +520,10 @@ export async function PUT(request: Request) {
   invalidateRuntimeConfigCache();
 
   const auditAction =
-    treasuryChanged || routerChanged || deployerWalletChanged
+    treasuryChanged ||
+    routerChanged ||
+    deployerWalletChanged ||
+    solanaGasWalletChanged
       ? "UPDATE_WALLET_OR_ROUTER"
       : feeChanged
         ? "UPDATE_FEE_POLICY"
@@ -504,6 +542,8 @@ export async function PUT(request: Request) {
       router_changed: routerChanged,
       deployer_wallet_changed: deployerWalletChanged,
       deployer_wallet_address: nextDeployerWallet || null,
+      solana_gas_wallet_changed: solanaGasWalletChanged,
+      solana_gas_wallet_address: nextSolanaGasWallet || null,
       invoice_expiry_minutes: parsed.data.invoice_expiry_minutes,
       min_invoice_usd: parsed.data.min_invoice_usd,
       max_invoice_usd: parsed.data.max_invoice_usd,

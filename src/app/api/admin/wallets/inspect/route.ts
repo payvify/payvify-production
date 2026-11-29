@@ -88,12 +88,19 @@ export async function POST(request: Request) {
   if (!guard.authorized) return guard.response;
 
   let overrideDeployerRaw = "";
+  let overrideSolanaGasRaw = "";
   try {
     const text = await request.text();
     if (text.trim()) {
-      const parsed = JSON.parse(text) as { deployer_wallet_address?: unknown };
+      const parsed = JSON.parse(text) as {
+        deployer_wallet_address?: unknown;
+        solana_gas_wallet_address?: unknown;
+      };
       if (typeof parsed.deployer_wallet_address === "string") {
         overrideDeployerRaw = parsed.deployer_wallet_address.trim();
+      }
+      if (typeof parsed.solana_gas_wallet_address === "string") {
+        overrideSolanaGasRaw = parsed.solana_gas_wallet_address.trim();
       }
     }
   } catch {
@@ -101,7 +108,10 @@ export async function POST(request: Request) {
   }
 
   const runtime = await getRuntimeConfig({ bypassCache: true });
-  const deployerGasPromise = inspectDeployerGasBalances(overrideDeployerRaw);
+  const deployerGasPromise = inspectDeployerGasBalances(
+    overrideDeployerRaw,
+    overrideSolanaGasRaw
+  );
 
   const evmInspectionsPromise = Promise.all(
     EVM_CHAINS_META.map(async (meta): Promise<ChainWalletInspectionResult> => {
@@ -281,7 +291,9 @@ export async function POST(request: Request) {
         treasury_address: solAddr,
         is_placeholder_or_empty: false,
         native_balance: solNum.toFixed(6),
-        low_rent_warning: solNum < 0.02,
+        // The treasury only has to exist on-chain to receive SOL fees of any
+        // size. SOL for paying transactions belongs in the gas wallet.
+        low_rent_warning: solNum < 0.00089088,
         router_address: null,
         router_status: "NATIVE_NON_EVM",
         router_bytecode_bytes: 0,

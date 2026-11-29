@@ -3,6 +3,7 @@ import { decryptAesGcm } from "@/lib/security";
 
 export interface MultiChainAdminSettingsView {
   deployer_wallet_address: string;
+  solana_gas_wallet_address: string;
   treasury_solana_address: string;
   treasury_bitcoin_address: string;
   btc_fee_mode: "direct_merchant_verified" | "atomic_multi_output";
@@ -29,6 +30,7 @@ export async function getMultiChainAdminSettingsView(): Promise<MultiChainAdminS
 
   return {
     deployer_wallet_address: sys.deployer_wallet_address || "",
+    solana_gas_wallet_address: sys.solana_gas_wallet_address || "",
     treasury_solana_address: sys.treasury_solana_address || "",
     treasury_bitcoin_address: sys.treasury_bitcoin_address || "",
     btc_fee_mode:

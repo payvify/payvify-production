@@ -2,6 +2,8 @@ import { formatEther, parseEther } from "viem";
 import { isValidEvmAddress, normalizeAddress } from "./chains";
 import { withRpcFailover } from "./rpc-manager";
 import { getRuntimeConfig } from "./runtime-config";
+import { isValidSolanaAddress } from "./address-validation";
+import { getSolanaBalanceLamports } from "./solana-verifier";
 
 export type DeployerGasStatus =
   | "Normal"
@@ -24,11 +26,86 @@ export interface DeployerGasChainResult {
   error: string | null;
 }
 
+/**
+ * The Solana gas wallet: a public address the operator keeps SOL in to pay for
+ * their own Solana transactions. It is separate from the Solana treasury, which
+ * only receives fees. Payvify holds no keys, so nothing spends from either.
+ */
+export interface SolanaGasInspection {
+  configured: boolean;
+  address: string | null;
+  native_balance: string | null;
+  normal_threshold: string;
+  low_threshold: string;
+  gas_status: DeployerGasStatus;
+  rpc_ok: boolean;
+  error: string | null;
+}
+
 export interface DeployerGasInspectionSummary {
   configured: boolean;
   deployer_address: string | null;
   inspected_at: string;
   chains: DeployerGasChainResult[];
+  solana?: SolanaGasInspection;
+}
+
+export const SOLANA_GAS_NORMAL_MIN_SOL = "0.02";
+export const SOLANA_GAS_LOW_MIN_SOL = "0.002";
+
+export function classifySolanaGasLamports(lamports: bigint): DeployerGasStatus {
+  if (lamports >= 20_000_000n) return "Normal";
+  if (lamports >= 2_000_000n) return "Low";
+  return "Empty";
+}
+
+function formatSol(lamports: bigint): string {
+  const whole = lamports / 1_000_000_000n;
+  const frac = (lamports % 1_000_000_000n).toString().padStart(9, "0").slice(0, 6);
+  return whole.toString() + "." + frac;
+}
+
+export async function inspectSolanaGasWallet(
+  addressRaw: string
+): Promise<SolanaGasInspection> {
+  const address = (addressRaw || "").trim();
+  const base = {
+    normal_threshold: SOLANA_GAS_NORMAL_MIN_SOL,
+    low_threshold: SOLANA_GAS_LOW_MIN_SOL,
+  };
+  if (!address || !isValidSolanaAddress(address)) {
+    return {
+      ...base,
+      configured: false,
+      address: null,
+      native_balance: null,
+      gas_status: "Unconfigured",
+      rpc_ok: false,
+      error: "Solana gas wallet not configured",
+    };
+  }
+  try {
+    const lamports = await getSolanaBalanceLamports(address);
+    return {
+      ...base,
+      configured: true,
+      address,
+      native_balance: formatSol(lamports),
+      gas_status: classifySolanaGasLamports(lamports),
+      rpc_ok: true,
+      error: null,
+    };
+  } catch (err) {
+    return {
+      ...base,
+      configured: true,
+      address,
+      native_balance: null,
+      gas_status: "RPC Error",
+      rpc_ok: false,
+      error: err instanceof Error ? err.message.slice(0, 160) : "Solana RPC failed",
+    };
+  }
 }
 
 export const DEPLOYER_EVM_MAINNETS_META: Array<{
@@ -97,9 +174,13 @@ function formatExactNativeBalance(balWei: bigint): string {
 }
 
 export async function inspectDeployerGasBalances(
-  overrideDeployerRaw?: string
+  overrideDeployerRaw?: string,
+  overrideSolanaGasRaw?: string
 ): Promise<DeployerGasInspectionSummary> {
   const runtime = await getRuntimeConfig({ bypassCache: true });
+  const solanaPromise = inspectSolanaGasWallet(
+    (overrideSolanaGasRaw || "").trim() || runtime.solanaGasWalletAddress
+  );
   const candidate = (overrideDeployerRaw || "").trim() || runtime.deployerWalletAddress;
   const validAddr =
     candidate && isValidEvmAddress(candidate)
@@ -113,6 +194,7 @@ export async function inspectDeployerGasBalances(
       configured: false,
       deployer_address: null,
       inspected_at: inspectedAt,
+      solana: await solanaPromise,
       chains: DEPLOYER_EVM_MAINNETS_META.map((m) => ({
         chain_key: m.key,
         chain_name: m.name,
@@ -172,5 +254,6 @@ export async function inspectDeployerGasBalances(
     deployer_address: validAddr,
     inspected_at: inspectedAt,
     chains,
+    solana: await solanaPromise,
   };
 }

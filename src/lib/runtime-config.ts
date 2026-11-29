@@ -116,6 +116,8 @@ export interface ResolvedRuntimeConfig {
     bitcoin: string;
   };
   deployerWalletAddress: string;
+  /** Public Solana address the operator keeps SOL in for fees; never the treasury. */
+  solanaGasWalletAddress: string;
   routers: {
     base: string;
     polygon: string;
@@ -431,6 +433,10 @@ function buildResolvedConfig(
   const deployerWalletAddress = isValidEvmAddress(deployerWalletRaw)
     ? getAddress(deployerWalletRaw.trim())
     : "";
+  const solanaGasWalletRaw = (sysMap.solana_gas_wallet_address || "").trim();
+  const solanaGasWalletAddress = isValidSolanaAddress(solanaGasWalletRaw)
+    ? solanaGasWalletRaw
+    : "";
 
   const amlModeRaw = (sysMap.aml_enforcement_mode || "strict")
     .trim()
@@ -491,6 +497,7 @@ function buildResolvedConfig(
       bitcoin: isValidBitcoinAddress(btcTreasuryRaw) ? btcTreasuryRaw : "",
     },
     deployerWalletAddress,
+    solanaGasWalletAddress,
     routers: {
       base:
         (platform.router_base || "").trim() ||
