@@ -8,6 +8,11 @@ import {
 } from "./db";
 import { decryptAesGcm, generateId, signWebhookPayload } from "./security";
 import { UnsafeOutboundUrlError, postToCallbackUrl } from "./safe-outbound";
+import { deferTask } from "./defer";
+import { notifyWebhookFailure } from "./telegram-notify";
+
+/** Deliveries of one webhook before the maintenance run stops retrying it. */
+export const WEBHOOK_MAX_ATTEMPTS = 5;
 
 export interface WebhookDispatchResult {
   dispatched: boolean;
@@ -179,6 +184,20 @@ export async function dispatchInvoiceWebhook(
       new Date().toISOString(),
     ]
   );
+
+  // The merchant hears about the first failure and about giving up, not every retry.
+  const attempt = previousAttempts + 1;
+  if (!success && (attempt === 1 || attempt === WEBHOOK_MAX_ATTEMPTS)) {
+    deferTask("notify-webhook-failure", () =>
+      notifyWebhookFailure({
+        invoiceId: invoice.id,
+        attempt,
+        maxAttempts: WEBHOOK_MAX_ATTEMPTS,
+        httpStatus,
+        targetUrl,
+      })
+    );
+  }
 
   return {
     dispatched: true,

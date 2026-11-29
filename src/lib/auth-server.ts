@@ -59,7 +59,9 @@ export async function issueOtpChallenge(params: {
     | "admin_gate"
     | "wallet_lock"
     | "enable_2fa"
-    | "admin_telegram_enroll";
+    | "admin_telegram_enroll"
+    /** Proves a Telegram chat typed in by hand belongs to the user (notifications). */
+    | "telegram_link";
   overrideTelegramChatId?: string | null;
   metadata?: Record<string, unknown>;
   maxAttempts?: number;
@@ -128,7 +130,9 @@ export async function verifyOtpChallenge(params: {
     | "admin_gate"
     | "wallet_lock"
     | "enable_2fa"
-    | "admin_telegram_enroll";
+    | "admin_telegram_enroll"
+    /** Proves a Telegram chat typed in by hand belongs to the user (notifications). */
+    | "telegram_link";
   code: string;
   challengeId?: string;
 }): Promise<{

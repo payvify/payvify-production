@@ -20,6 +20,7 @@ import {
 import { isValidEvmAddress, normalizeAddress } from "@/lib/chains";
 import { checkAddressAmlRisk } from "@/lib/aml-screening";
 import { sendAdminTelegramAlert } from "@/lib/runtime-config";
+import { deferTask } from "@/lib/defer";
 import {
   AFFILIATE_REF_COOKIE,
   generateCandidateReferralCode,
@@ -244,11 +245,11 @@ export async function POST(request: Request) {
     details: `Registered merchant account "${cleanUsername}" and provisioned default store.`,
   });
 
-  void sendAdminTelegramAlert("newMerchant", [
+  deferTask("alert-new-merchant", () => sendAdminTelegramAlert("newMerchant", [
     `New Merchant Registered: ${cleanUsername}`,
     `Store: ${storeName}`,
     `User ID: ${userId}`,
-  ]);
+  ]));
 
   return NextResponse.json(
     {

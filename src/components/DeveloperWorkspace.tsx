@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DEFAULT_INVOICE_NETWORK, isTestnetEnabled } from "@/lib/testnet";
+import { TelegramNotificationsCard } from "./TelegramNotificationsCard";
 import {
   Store,
   Plus,
@@ -1341,7 +1342,12 @@ export function DeveloperWorkspace({
         </div>
       )}
 
-      {/* DEV TAB 4: 2FA & WALLET-LOCK SECURITY */}
+      {/* DEV TAB 4: TELEGRAM, 2FA & WALLET-LOCK SECURITY */}
+      {devTab === "security" && (
+        <div className="max-w-2xl mb-6">
+          <TelegramNotificationsCard />
+        </div>
+      )}
       {devTab === "security" && (
         <div className="max-w-2xl p-6 sm:p-7 rounded-2xl bg-carbon-900 border border-slate-800 space-y-6">
           <div>
@@ -1358,13 +1364,14 @@ export function DeveloperWorkspace({
               <label className="text-xs font-semibold text-slate-300">
                 Telegram Chat ID (Optional — Leave blank for Local Console OTP)
               </label>
-              {hasTelegramBotToken && (
+              {/* Only the operator may list the chats that talked to the bot. */}
+              {hasTelegramBotToken && user.role === "super_admin" && (
                 <button
                   type="button"
                   onClick={handleDiscoverTelegramChats}
                   className="text-xs font-semibold text-emerald-400 hover:underline"
                 >
-                  Scan Bot getUpdates
+                  List recent bot chats
                 </button>
               )}
             </div>

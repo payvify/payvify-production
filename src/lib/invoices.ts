@@ -45,6 +45,8 @@ import { optionalCallbackUrl } from "./callback-url-schema";
 import { isTestnetEnabled } from "./testnet";
 import { generateId, sanitizePlainText } from "./security";
 import { assertFeeBalanceAllowsRail } from "./fee-ledger-store";
+import { deferTask } from "./defer";
+import { notifyInvoiceCreated } from "./telegram-notify";
 import {
   SOLANA_RENT_EXEMPT_MIN_LAMPORTS,
   isSolanaAccountRentExempt,
@@ -773,6 +775,9 @@ export async function createInvoiceForMerchant(
   );
   if (!createdRow) {
     throw new Error("Failed to read back created invoice.");
+  }
+  if (!isFeeSettlement) {
+    deferTask("notify-invoice-created", () => notifyInvoiceCreated(createdRow.id));
   }
 
   const publicSerialized = await serializeInvoicePublic(

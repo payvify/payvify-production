@@ -8,6 +8,7 @@
 //                       transfer accepted as a hand-sent payment.
 //
 // Needs the local copy of Base from `npm run e2e:fork`.
+import "./_no-telegram";
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
 import { Client } from "pg";

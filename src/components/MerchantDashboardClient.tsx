@@ -16,6 +16,7 @@ import type { TranslationDictionary } from "@/i18n/en";
 import { FreelancerWorkspace } from "./FreelancerWorkspace";
 import { DeveloperWorkspace } from "./DeveloperWorkspace";
 import { FeeBalanceNotice } from "./FeeBalanceNotice";
+import { TelegramNotificationsCard } from "./TelegramNotificationsCard";
 import { AffiliateDashboardPanel } from "./AffiliateDashboardPanel";
 import { OnboardingChecklist } from "./OnboardingChecklist";
 
@@ -259,6 +260,7 @@ export function MerchantDashboardClient({
           appBaseUrl={appBaseUrl}
         />
       ) : mode === "freelancer" ? (
+        <>
         <FreelancerWorkspace
           dict={dict}
           user={{
@@ -274,6 +276,10 @@ export function MerchantDashboardClient({
           activeFeePercent={activeFeePercent}
           appBaseUrl={appBaseUrl}
         />
+        <div className="mt-6 max-w-3xl">
+          <TelegramNotificationsCard />
+        </div>
+        </>
       ) : (
         <DeveloperWorkspace
           dict={dict}

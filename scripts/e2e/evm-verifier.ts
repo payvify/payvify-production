@@ -2,6 +2,7 @@
 // same arguments), then let the application's own verifier find and judge the
 // payment through its normal RPC path. Nothing touches the real chain, and
 // nothing is written to the database.
+import "./_no-telegram";
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
 import { ethers } from "ethers";

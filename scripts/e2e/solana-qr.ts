@@ -1,6 +1,7 @@
 // The Solana QR path end to end: a real invoice (inside a rolled-back
 // transaction), the real route handlers a phone wallet calls, and the returned
 // transaction simulated on Solana mainnet.
+import "./_no-telegram";
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
 import { Client } from "pg";

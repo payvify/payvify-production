@@ -1,13 +1,15 @@
 import { NextResponse } from "next/server";
 import { execute, expireOverdueInvoices, query } from "@/lib/db";
 import { timingSafeEqualStrings } from "@/lib/security";
-import { dispatchInvoiceWebhook } from "@/lib/webhooks";
+import { WEBHOOK_MAX_ATTEMPTS, dispatchInvoiceWebhook } from "@/lib/webhooks";
+import { inspectDeployerGasBalances } from "@/lib/deployer-gas";
+import { sendAdminTelegramAlert } from "@/lib/runtime-config";
 import { sweepInvoicesAwaitingPayment } from "@/lib/invoice-verification";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const MAX_WEBHOOK_ATTEMPTS = 5;
+const MAX_WEBHOOK_ATTEMPTS = WEBHOOK_MAX_ATTEMPTS;
 const MAX_RETRIES_PER_CRON_RUN = 25;
 
 /**
@@ -131,7 +133,32 @@ export async function GET(request: Request) {
     }
   }
 
-  // 4. Purge expired rate_limits and expired/consumed otp_challenges
+  // 4. Gas wallets: the operator is told once per run when one is low.
+  let lowGas: string[] = [];
+  if (Date.now() < startedAt + WEBHOOK_BUDGET_MS + 8_000) {
+    try {
+      const gas = await inspectDeployerGasBalances();
+      if (gas.configured) {
+        lowGas = gas.chains
+          .filter((c) => c.gas_status === "Low" || c.gas_status === "Empty")
+          .map((c) => `${c.chain_name}: ${c.native_balance ?? "?"} ${c.native_symbol} (${c.gas_status})`);
+      }
+      if (gas.solana?.configured && (gas.solana.gas_status === "Low" || gas.solana.gas_status === "Empty")) {
+        lowGas.push(`Solana: ${gas.solana.native_balance ?? "?"} SOL (${gas.solana.gas_status})`);
+      }
+      if (lowGas.length > 0) {
+        await sendAdminTelegramAlert("lowGas", [
+          "Gas wallets running low",
+          ...lowGas,
+          "Top them up before the next contract transaction.",
+        ]);
+      }
+    } catch {
+      // The check is advisory; maintenance continues without it.
+    }
+  }
+
+  // 5. Purge expired rate_limits and expired/consumed otp_challenges
   const rateLimitPurge = await execute(
     "DELETE FROM rate_limits WHERE reset_at < $1",
     [startedAt]
@@ -155,6 +182,7 @@ export async function GET(request: Request) {
         skippedBackoff,
         deferredForTime,
       },
+      lowGasWallets: lowGas,
       purgedRateLimits: rateLimitPurge.rowCount,
       purgedOtpChallenges: otpPurge.rowCount,
     },

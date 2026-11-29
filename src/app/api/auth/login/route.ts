@@ -24,6 +24,8 @@ import {
   getRuntimeConfig,
   sendAdminTelegramAlert,
 } from "@/lib/runtime-config";
+import { deferTask } from "@/lib/defer";
+import { isNewLoginIp, notifyLoginFromNewIp } from "@/lib/telegram-notify";
 
 const LoginSchema = z.object({
   username: z.string().min(1, "Username is required").max(60),
@@ -276,6 +278,10 @@ export async function POST(request: Request) {
     adminPinVerified: false,
   });
 
+  // Checked before this sign-in is recorded, so the current address is not
+  // already among the known ones.
+  const fromNewIp = await isNewLoginIp(user.id, ip).catch(() => false);
+
   await logSecurityEvent({
     userId: user.id,
     eventType: adminForcedUnconfigured2Fa
@@ -303,11 +309,18 @@ export async function POST(request: Request) {
       ipAddress: ip,
       userAgent,
     });
-    void sendAdminTelegramAlert("adminLogin", [
-      `Super Admin Sign-In: ${user.username}`,
-      `IP: ${ip}`,
-      `2FA Enrolled: No (PIN gate pending)`,
-    ]);
+    deferTask("alert-admin-login", () =>
+      sendAdminTelegramAlert("adminLogin", [
+        `Super Admin Sign-In: ${user.username}`,
+        `IP: ${ip}${fromNewIp ? " (new address)" : ""}`,
+        `2FA Enrolled: No (PIN gate pending)`,
+      ])
+    );
+  }
+  if (fromNewIp) {
+    deferTask("alert-new-ip-login", () =>
+      notifyLoginFromNewIp({ user, ip, userAgent })
+    );
   }
 
   const isSecureOrigin =

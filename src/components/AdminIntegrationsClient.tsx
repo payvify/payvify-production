@@ -18,6 +18,7 @@ import type {
   SafeAdminIntegrationsView,
   VaultSecretKey,
 } from "@/lib/runtime-config";
+import { AdminTelegramHubPanel } from "./AdminTelegramHubPanel";
 
 export function AdminIntegrationsClient({
   initialIntegrations,
@@ -62,6 +63,14 @@ export function AdminIntegrationsClient({
   const [alertRpcFailover, setAlertRpcFailover] = useState(
     view.telegram.alert_rpc_failover
   );
+  const [alertContactForm, setAlertContactForm] = useState(
+    view.telegram.alert_contact_form
+  );
+  const [alertPaymentConfirmed, setAlertPaymentConfirmed] = useState(
+    view.telegram.alert_payment_confirmed
+  );
+  const [alertLowGas, setAlertLowGas] = useState(view.telegram.alert_low_gas);
+  const [alertSecurity, setAlertSecurity] = useState(view.telegram.alert_security);
 
   const [stepUpPin, setStepUpPin] = useState("");
   const [stepUpCode, setStepUpCode] = useState("");
@@ -110,6 +119,10 @@ export function AdminIntegrationsClient({
           alert_large_invoice_paid: alertLargeInvoice,
           alert_large_invoice_threshold_usd: largeThreshold,
           alert_rpc_failover: alertRpcFailover,
+          alert_contact_form: alertContactForm,
+          alert_payment_confirmed: alertPaymentConfirmed,
+          alert_low_gas: alertLowGas,
+          alert_security: alertSecurity,
           master_pin: stepUpPin || undefined,
           two_fa_code: stepUpCode || undefined,
         }),
@@ -375,6 +388,8 @@ export function AdminIntegrationsClient({
           </button>
         </div>
 
+        <AdminTelegramHubPanel adminChatId={tgChatId} onUseChat={setTgChatId} />
+
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="p-4 rounded-xl bg-carbon-950 border border-slate-800 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -476,6 +491,46 @@ export function AdminIntegrationsClient({
               className="w-4 h-4 accent-emerald-500"
             />
             <span>RPC Cooldown / Failover Alerts</span>
+          </label>
+
+          <label className="p-3.5 rounded-xl bg-carbon-950 border border-slate-800 flex items-center gap-2.5 cursor-pointer text-xs text-slate-200">
+            <input
+              type="checkbox"
+              checked={alertContactForm}
+              onChange={(e) => setAlertContactForm(e.target.checked)}
+              className="w-4 h-4 accent-emerald-500"
+            />
+            <span>Contact Form Messages</span>
+          </label>
+
+          <label className="p-3.5 rounded-xl bg-carbon-950 border border-slate-800 flex items-center gap-2.5 cursor-pointer text-xs text-slate-200">
+            <input
+              type="checkbox"
+              checked={alertPaymentConfirmed}
+              onChange={(e) => setAlertPaymentConfirmed(e.target.checked)}
+              className="w-4 h-4 accent-emerald-500"
+            />
+            <span>Every Confirmed Payment (all stores)</span>
+          </label>
+
+          <label className="p-3.5 rounded-xl bg-carbon-950 border border-slate-800 flex items-center gap-2.5 cursor-pointer text-xs text-slate-200">
+            <input
+              type="checkbox"
+              checked={alertLowGas}
+              onChange={(e) => setAlertLowGas(e.target.checked)}
+              className="w-4 h-4 accent-emerald-500"
+            />
+            <span>Low Gas Wallet Balance</span>
+          </label>
+
+          <label className="p-3.5 rounded-xl bg-carbon-950 border border-slate-800 flex items-center gap-2.5 cursor-pointer text-xs text-slate-200">
+            <input
+              type="checkbox"
+              checked={alertSecurity}
+              onChange={(e) => setAlertSecurity(e.target.checked)}
+              className="w-4 h-4 accent-emerald-500"
+            />
+            <span>Security: Wallet Changes &amp; New-Address Sign-Ins</span>
           </label>
         </div>
       </section>

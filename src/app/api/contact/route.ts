@@ -13,6 +13,8 @@ import {
   sanitizePlainText,
   sha256Hex,
 } from "@/lib/security";
+import { deferTask } from "@/lib/defer";
+import { notifyContactMessage } from "@/lib/telegram-notify";
 
 const ContactSubmissionSchema = z.object({
   name: z
@@ -148,6 +150,18 @@ export async function POST(request: Request) {
     message: cleanMessage,
     created_at: now,
   });
+
+  deferTask("notify-contact-message", () =>
+    notifyContactMessage({
+      id,
+      name: cleanName,
+      email: cleanEmail,
+      category: cleanCategory,
+      subject: cleanSubject,
+      message: cleanMessage,
+      createdAt: now,
+    })
+  );
 
   await execute(
     "UPDATE contact_messages SET email_delivery_status = $1, updated_at = $2 WHERE id = $3",

@@ -24,6 +24,8 @@ import {
   verifyUser2FaFactor,
 } from "@/lib/totp";
 import { sendAdminTelegramAlert } from "@/lib/runtime-config";
+import { deferTask } from "@/lib/defer";
+import { isNewLoginIp, notifyLoginFromNewIp } from "@/lib/telegram-notify";
 
 const Verify2FaSchema = z.object({
   // Accepted for backwards compatibility only. The account being verified is
@@ -166,6 +168,10 @@ export async function POST(request: Request) {
     adminPinVerified: false,
   });
 
+  // Checked before this sign-in is recorded, so the current address is not
+  // already among the known ones.
+  const fromNewIp = await isNewLoginIp(user.id, ip).catch(() => false);
+
   await logSecurityEvent({
     userId: user.id,
     eventType: "LOGIN_2FA_VERIFIED",
@@ -188,11 +194,18 @@ export async function POST(request: Request) {
       ipAddress: ip,
       userAgent,
     });
-    void sendAdminTelegramAlert("adminLogin", [
-      `Super Admin 2FA Verified: ${user.username}`,
-      `Method: ${verification.method}`,
-      `IP: ${ip}`,
-    ]);
+    deferTask("alert-admin-2fa", () =>
+      sendAdminTelegramAlert("adminLogin", [
+        `Super Admin 2FA Verified: ${user.username}`,
+        `Method: ${verification.method}`,
+        `IP: ${ip}${fromNewIp ? " (new address)" : ""}`,
+      ])
+    );
+  }
+  if (fromNewIp) {
+    deferTask("alert-new-ip-login", () =>
+      notifyLoginFromNewIp({ user, ip, userAgent })
+    );
   }
 
   const isSecureOrigin =

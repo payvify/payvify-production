@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { execute, queryOne, type InvoiceRow } from "./db";
-import { getRuntimeConfig, sendAdminTelegramAlert } from "./runtime-config";
+import { getRuntimeConfig } from "./runtime-config";
+import { deferTask } from "./defer";
+import { notifyPaymentConfirmed, notifyPaymentDetected } from "./telegram-notify";
 import { isSameWallet, owedFeePercentIfUncollected } from "./fee-ledger";
 import { dispatchInvoiceWebhook } from "./webhooks";
 import { recordAffiliateCommissionForInvoice } from "./affiliates";
@@ -68,21 +70,16 @@ async function reloadInvoice(invoice: InvoiceRow): Promise<InvoiceRow> {
 }
 
 async function runPostSettlementEffects(invoice: InvoiceRow): Promise<void> {
+  // Telegram: the merchant's own message, the operator's payment and
+  // large-payment alerts, or the fee-balance notice. Sent after the response.
+  deferTask("notify-payment-confirmed", () => notifyPaymentConfirmed(invoice.id));
+
   // A merchant paying their fee balance is not a customer order: no commission,
   // no order webhook.
   if (invoice.kind === "fee_settlement") return;
 
   await recordAffiliateCommissionForInvoice(invoice.id);
   await dispatchInvoiceWebhook(invoice.id);
-
-  const runtime = await getRuntimeConfig();
-  if (Number(invoice.base_amount) >= runtime.alerts.largeInvoiceThresholdUsd) {
-    void sendAdminTelegramAlert("largeInvoicePaid", [
-      `Large Invoice Settled: ${invoice.id}`,
-      `Amount: $${Number(invoice.base_amount).toFixed(2)} (${invoice.pay_amount} ${invoice.currency})`,
-      `Network: ${invoice.network}`,
-    ]);
-  }
 }
 
 export type SettlementOutcome =
@@ -306,7 +303,8 @@ export async function markInvoiceConfirming(params: {
     return { outcome: "tx_already_used", invoice };
   }
 
-  await execute(
+  const verifiedAt = new Date().toISOString();
+  const updated = await queryOne<{ tx_verified_at: string | null }>(
     `UPDATE invoices
      SET status = 'confirming',
          tx_hash = $1,
@@ -314,16 +312,23 @@ export async function markInvoiceConfirming(params: {
          confirmations = $3,
          metadata_json = $4,
          tx_verified_at = COALESCE(tx_verified_at, $6)
-     WHERE id = $5 AND status != 'paid'`,
+     WHERE id = $5 AND status != 'paid'
+     RETURNING tx_verified_at`,
     [
       txHash,
       params.payerWallet ?? null,
       params.confirmations,
       params.metadataJson,
       invoice.id,
-      new Date().toISOString(),
+      verifiedAt,
     ]
   );
+
+  // The first time this payment is seen (the stored timestamp is the one just
+  // written), the merchant hears about it once; later polls only add confirmations.
+  if (invoice.network === "bitcoin" && updated?.tx_verified_at === verifiedAt) {
+    deferTask("notify-payment-detected", () => notifyPaymentDetected(invoice.id));
+  }
 
   return { outcome: "confirming", invoice: await reloadInvoice(invoice) };
 }

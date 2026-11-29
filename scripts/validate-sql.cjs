@@ -43,6 +43,26 @@ function extract(source) {
   return { found, skippedInterpolated };
 }
 
+/**
+ * The schema changes that db.ts applies at start-up (MARKED_SCHEMA_MIGRATIONS),
+ * read from the source so the check sees the schema the code will run with,
+ * not only the one deployed now.
+ */
+function pendingMigrationSql() {
+  const db = fs.readFileSync("src/lib/db.ts", "utf8");
+  const start = db.indexOf("const MARKED_SCHEMA_MIGRATIONS");
+  const end = db.indexOf("];", start);
+  if (start < 0 || end < 0) return [];
+  const block = db.slice(start, end);
+  const out = [];
+  for (const m of block.matchAll(/sql:\s*("([^"]*)"|([A-Z_][A-Z0-9_]*))/g)) {
+    if (m[2] !== undefined) { out.push(m[2]); continue; }
+    const def = new RegExp("const " + m[3] + " = " + String.fromCharCode(96) + "([\\s\\S]*?)" + String.fromCharCode(96) + ";").exec(db);
+    if (def) out.push(def[1]);
+  }
+  return out;
+}
+
 async function main() {
   const files = walk("src", []);
   const pool = new Pool({
@@ -60,6 +80,15 @@ async function main() {
     // A prepared statement outlives a rollback and, behind a connection pooler,
     // the session too. Names are unique per run and each one is dropped at once.
     const run = "v" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+    // Everything happens in one transaction that is rolled back: the pending
+    // migrations are applied only for the duration of the check.
+    await c.query("BEGIN");
+    let applied = 0;
+    for (const ddl of pendingMigrationSql()) {
+      await c.query(ddl);
+      applied++;
+    }
+    console.log("schema changes applied for the check (rolled back afterwards): " + applied);
     let n = 0;
     for (const file of files) {
       const source = fs.readFileSync(file, "utf8");
@@ -77,9 +106,13 @@ async function main() {
           const name = run + "_" + n;
           // One round trip: both commands run in a single implicit transaction, so
           // a statement that fails to prepare leaves nothing behind.
-          await c.query("PREPARE " + name + " AS " + sql + "; DEALLOCATE " + name);
+          // One round trip when it succeeds; the savepoint keeps a failure from
+          // aborting the transaction.
+          await c.query("SAVEPOINT s; PREPARE " + name + " AS " + sql + "; DEALLOCATE " + name + "; RELEASE SAVEPOINT s");
           ok++;
         } catch (e) {
+          await c.query("ROLLBACK TO SAVEPOINT s").catch(() => {});
+          await c.query("DEALLOCATE ALL").catch(() => {});
           const code = e.code || "";
           // Parameter whose type cannot be inferred without a value: says nothing about the schema.
           if (code === "42P18" || code === "42P08") {
@@ -91,6 +124,7 @@ async function main() {
       }
     }
   } finally {
+    await c.query("ROLLBACK").catch(() => {});
     c.release();
     await pool.end();
   }

@@ -1,6 +1,7 @@
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
 import { generateId } from "./security";
 import { CONTENT_SEED_MARKER_KEY, seedDatabaseIfNeeded } from "./seed";
+import { deferTask } from "./defer";
 import {
   CONTENT_CORRECTIONS_MARKER_KEY,
   correctContentRow,
@@ -45,6 +46,14 @@ export interface UserRow {
   is_verified: number;
   two_fa_enabled: number;
   telegram_chat_id: string | null;
+  /** @username of the linked chat, for display. */
+  telegram_username?: string | null;
+  /** JSON object of notification switches; see telegram.ts. */
+  telegram_prefs?: string | null;
+  /** A chat that pressed Start but still needs confirming (2FA accounts). */
+  telegram_pending_chat_id?: string | null;
+  telegram_pending_username?: string | null;
+  telegram_pending_at?: string | null;
   dashboard_mode: "freelancer" | "developer";
   bio: string | null;
   mode_onboarded: number;
@@ -1047,6 +1056,39 @@ const PAID_TX_UNIQUE_INDEX_DDL = `
 `;
 
 /**
+ * Telegram hub (see telegram-hub.ts): one-click link tokens, the chats that
+ * talked to the bot (which replaces getUpdates once the webhook is active), and
+ * per-user notification settings.
+ */
+const TELEGRAM_HUB_DDL = `
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_username TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_prefs TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_pending_chat_id TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_pending_username TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_pending_at TEXT;
+  CREATE TABLE IF NOT EXISTS telegram_link_tokens (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    purpose TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_telegram_link_tokens_user ON telegram_link_tokens (user_id);
+  ALTER TABLE telegram_link_tokens ENABLE ROW LEVEL SECURITY;
+  CREATE TABLE IF NOT EXISTS telegram_chats (
+    chat_id TEXT PRIMARY KEY,
+    username TEXT,
+    first_name TEXT,
+    chat_type TEXT,
+    last_command TEXT,
+    first_seen_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL
+  );
+  ALTER TABLE telegram_chats ENABLE ROW LEVEL SECURITY;
+`;
+
+/**
  * Fees that could not be taken on-chain (see fee-ledger.ts). Rows are signed:
  * positive is owed, negative is paid. One row per invoice and kind, so settling
  * the same invoice twice cannot record the fee twice.
@@ -1087,6 +1129,7 @@ const MARKED_SCHEMA_MIGRATIONS: ReadonlyArray<{ key: string; sql: string }> = [
     sql: "ALTER TABLE invoices ADD COLUMN IF NOT EXISTS tx_verified_at TEXT",
   },
   { key: "schema_fee_ledger_v1", sql: FEE_LEDGER_DDL },
+  { key: "schema_telegram_hub_v1", sql: TELEGRAM_HUB_DDL },
 ];
 
 async function applyMarkedSchemaMigrations(): Promise<void> {
@@ -1683,15 +1726,25 @@ export async function allocateDirectP2pMicroAmount(params: {
  */
 export async function expireOverdueInvoices(): Promise<number> {
   const nowIso = new Date().toISOString();
-  const res = await execute(
+  const expired = await query<{ id: string }>(
     `UPDATE invoices
      SET status = 'expired'
      WHERE expires_at <= $1
        AND (
          status = 'pending'
          OR (status = 'confirming' AND tx_verified_at IS NULL)
-       )`,
+       )
+     RETURNING id`,
     [nowIso]
   );
-  return res.rowCount;
+  if (expired.length > 0) {
+    // Each invoice changes state once, here, so each is reported once. The
+    // module is loaded on demand: it depends on this one.
+    const ids = expired.map((row) => row.id);
+    deferTask("notify-invoices-expired", async () => {
+      const { notifyInvoicesExpired } = await import("./telegram-notify");
+      await notifyInvoicesExpired(ids);
+    });
+  }
+  return expired.length;
 }

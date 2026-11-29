@@ -23,6 +23,7 @@ import {
   verifyUser2FaFactor,
 } from "@/lib/totp";
 import { sendAdminTelegramAlert } from "@/lib/runtime-config";
+import { deferTask } from "@/lib/defer";
 
 const UnlockSchema = z.discriminatedUnion("action", [
   z.object({
@@ -204,10 +205,10 @@ export async function POST(request: Request) {
     userAgent,
   });
 
-  void sendAdminTelegramAlert("adminLogin", [
+  deferTask("alert-admin-unlock", () => sendAdminTelegramAlert("adminLogin", [
     `Super Admin Console Unlocked: ${auth.user.username}`,
     `IP: ${ip}`,
-  ]);
+  ]));
 
   const isSecureOrigin =
     request.url.startsWith("https://") ||

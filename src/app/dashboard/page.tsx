@@ -14,6 +14,7 @@ import {
 import { getMerchantWebhookLogs } from "@/lib/webhooks";
 import { getMerchantAffiliateDashboardView } from "@/lib/affiliates";
 import { decryptAesGcm } from "@/lib/security";
+import { getRuntimeConfig } from "@/lib/runtime-config";
 import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
 import { JsonLd } from "@/components/JsonLd";
 import { MerchantDashboardClient } from "@/components/MerchantDashboardClient";
@@ -119,7 +120,7 @@ export default async function MerchantDashboardPage({
         webhookLogs={webhookLogs}
         affiliateData={affiliateData}
         initialTab={initialTab}
-        hasTelegramBotToken={Boolean(process.env.TELEGRAM_BOT_TOKEN?.trim())}
+        hasTelegramBotToken={Boolean((await getRuntimeConfig()).telegramBotToken)}
         activeFeePercent={activeFeePercent}
         appBaseUrl={appBaseUrl}
       />

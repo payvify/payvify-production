@@ -18,6 +18,14 @@ import { sendTestAdminEmail } from "@/lib/mailer";
 import { testPriceFeedConnection } from "@/lib/price-feed";
 import { encryptAesGcm, extractClientIp } from "@/lib/security";
 import { verifyAdminStepUp } from "@/lib/totp";
+import {
+  clearPendingAdminChat,
+  createTelegramLink,
+  getPendingAdminChat,
+  getTelegramWebhookStatus,
+  registerTelegramWebhook,
+  removeTelegramWebhook,
+} from "@/lib/telegram-hub";
 
 const VAULT_SECRET_KEYS = [
   "resend_api_key",
@@ -40,6 +48,10 @@ const PutIntegrationsSchema = z.object({
   alert_large_invoice_paid: z.boolean().optional(),
   alert_large_invoice_threshold_usd: z.number().min(10).max(10000000).optional(),
   alert_rpc_failover: z.boolean().optional(),
+  alert_contact_form: z.boolean().optional(),
+  alert_payment_confirmed: z.boolean().optional(),
+  alert_low_gas: z.boolean().optional(),
+  alert_security: z.boolean().optional(),
   master_pin: z.string().optional(),
   two_fa_code: z.string().optional(),
 });
@@ -59,6 +71,10 @@ const TestIntegrationSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("test_etherscan"),
   }),
+  z.object({ action: z.literal("telegram_status") }),
+  z.object({ action: z.literal("telegram_register_webhook") }),
+  z.object({ action: z.literal("telegram_remove_webhook") }),
+  z.object({ action: z.literal("telegram_admin_link") }),
 ]);
 
 export async function GET() {
@@ -161,11 +177,26 @@ export async function PUT(request: Request) {
     updatedKeys.push("contact_to_email");
   }
   if (parsed.data.telegram_admin_chat_id !== undefined) {
-    await setSystemSetting(
-      "telegram_admin_chat_id",
-      parsed.data.telegram_admin_chat_id.trim()
-    );
+    const nextAdminChat = parsed.data.telegram_admin_chat_id.trim();
+    await setSystemSetting("telegram_admin_chat_id", nextAdminChat);
     updatedKeys.push("telegram_admin_chat_id");
+    // A chat offered through the one-click link is used once it is saved.
+    const pendingAdmin = await getPendingAdminChat();
+    if (pendingAdmin && pendingAdmin.chatId === nextAdminChat) {
+      await clearPendingAdminChat();
+    }
+  }
+  for (const [field, settingKey] of [
+    ["alert_contact_form", "alert_contact_form"],
+    ["alert_payment_confirmed", "alert_payment_confirmed"],
+    ["alert_low_gas", "alert_low_gas"],
+    ["alert_security", "alert_security"],
+  ] as const) {
+    const value = parsed.data[field];
+    if (value !== undefined) {
+      await setSystemSetting(settingKey, value ? "true" : "false");
+      updatedKeys.push(settingKey);
+    }
   }
   if (parsed.data.alert_admin_login !== undefined) {
     await setSystemSetting(
@@ -282,6 +313,54 @@ export async function POST(request: Request) {
         ? `Test email delivered via Resend (ID: ${res.providerId || "ok"}).`
         : res.error || "Resend email delivery failed.",
     });
+  }
+
+  if (parsed.data.action === "telegram_status") {
+    const [status, pendingAdminChat] = await Promise.all([
+      getTelegramWebhookStatus(),
+      getPendingAdminChat(),
+    ]);
+    return NextResponse.json({
+      ok: true,
+      status,
+      pending_admin_chat: pendingAdminChat,
+    });
+  }
+
+  if (parsed.data.action === "telegram_register_webhook") {
+    const res = await registerTelegramWebhook();
+    await logAdminAudit({
+      adminUserId: guard.auth.user.id,
+      adminUsername: guard.auth.user.username,
+      action: "TELEGRAM_WEBHOOK_REGISTER",
+      target: "telegram_bot_api",
+      details: { ok: res.ok },
+      ipAddress: ip,
+      userAgent,
+    });
+    return NextResponse.json({ ok: res.ok, message: res.message, status: await getTelegramWebhookStatus() });
+  }
+
+  if (parsed.data.action === "telegram_remove_webhook") {
+    const res = await removeTelegramWebhook();
+    await logAdminAudit({
+      adminUserId: guard.auth.user.id,
+      adminUsername: guard.auth.user.username,
+      action: "TELEGRAM_WEBHOOK_REMOVE",
+      target: "telegram_bot_api",
+      details: { ok: res.ok },
+      ipAddress: ip,
+      userAgent,
+    });
+    return NextResponse.json({ ok: res.ok, message: res.message, status: await getTelegramWebhookStatus() });
+  }
+
+  if (parsed.data.action === "telegram_admin_link") {
+    const link = await createTelegramLink(guard.auth.user, "admin");
+    if (!link.ok) {
+      return NextResponse.json({ ok: false, message: link.error });
+    }
+    return NextResponse.json({ ok: true, url: link.url, expires_at: link.expiresAt });
   }
 
   if (parsed.data.action === "test_telegram") {

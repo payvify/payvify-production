@@ -28,6 +28,8 @@ import {
   normalizeAddress,
 } from "@/lib/chains";
 import { checkAddressAmlRisk } from "@/lib/aml-screening";
+import { deferTask } from "@/lib/defer";
+import { notifyPayoutWalletsChanged } from "@/lib/telegram-notify";
 
 const optionalSolanaSchema = z
   .string()
@@ -402,6 +404,16 @@ export async function PATCH(request: Request) {
   );
 
   if (walletsChanged) {
+    const changeIp = extractClientIp(request.headers);
+    const changeAgent = request.headers.get("user-agent");
+    deferTask("notify-wallets-changed", () =>
+      notifyPayoutWalletsChanged({
+        userId: auth.user.id,
+        storeName: store.name,
+        ip: changeIp,
+        userAgent: changeAgent,
+      })
+    );
     await logSecurityEvent({
       userId: auth.user.id,
       eventType: "MERCHANT_PAYOUT_WALLET_UPDATED",

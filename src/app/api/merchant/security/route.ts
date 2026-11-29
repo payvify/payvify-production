@@ -6,10 +6,9 @@ import {
   issueOtpChallenge,
   verifyOtpChallenge,
 } from "@/lib/auth-server";
-import {
-  fetchTelegramRecentChats,
-  extractClientIp,
-} from "@/lib/security";
+import { extractClientIp } from "@/lib/security";
+import { getRuntimeConfig } from "@/lib/runtime-config";
+import { listRecentTelegramChats } from "@/lib/telegram-hub";
 
 export async function GET() {
   const auth = await getAuthenticatedUser();
@@ -20,12 +19,13 @@ export async function GET() {
   // The bot's recent chats belong to everyone who messaged it. Only the platform
   // operator may list them; a merchant enters their own chat id.
   const recentChats =
-    auth.user.role === "super_admin" ? await fetchTelegramRecentChats() : [];
+    auth.user.role === "super_admin" ? await listRecentTelegramChats() : [];
+  const runtime = await getRuntimeConfig();
 
   return NextResponse.json({
     two_fa_enabled: Number(auth.user.two_fa_enabled) === 1,
     telegram_chat_id: auth.user.telegram_chat_id,
-    has_bot_token: Boolean(process.env.TELEGRAM_BOT_TOKEN?.trim()),
+    has_bot_token: Boolean(runtime.telegramBotToken),
     recent_telegram_chats: recentChats,
   });
 }

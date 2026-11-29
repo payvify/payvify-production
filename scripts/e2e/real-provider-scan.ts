@@ -2,6 +2,7 @@
 // asks the server's verifier to find it by scanning logs: once with only the
 // configured RPC providers, once with the full production order. Read-only, and
 // nothing is recorded against the endpoints.
+import "./_no-telegram";
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
 import { createPublicClient, http, parseAbiItem } from "viem";

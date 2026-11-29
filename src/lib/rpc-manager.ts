@@ -9,6 +9,7 @@ import {
   type RpcEndpointRow,
 } from "./db";
 import { sendAdminTelegramAlert } from "./runtime-config";
+import { deferTask } from "./defer";
 import { decryptAesGcm } from "./security";
 import {
   ALL_SUPPORTED_NETWORKS,
@@ -364,12 +365,12 @@ async function recordEndpointFailure(
   );
 
   invalidateRpcPoolCache(chainKey);
-  void sendAdminTelegramAlert("rpcFailover", [
+  deferTask("alert-rpc-failover", () => sendAdminTelegramAlert("rpcFailover", [
     `Chain: ${chainKey}`,
     `Endpoint ID: ${endpointId}`,
     `Cooldown: ${cooldownMins} min (Failure #${nextFailures})`,
     `Reason: ${sanitizedError}`,
-  ]);
+  ]));
 }
 
 function createTimedViemClient(chainKey: EvmNetworkKey, rpcUrl: string) {

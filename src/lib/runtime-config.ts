@@ -91,6 +91,14 @@ export interface ResolvedRuntimeConfig {
     largeInvoicePaid: boolean;
     largeInvoiceThresholdUsd: number;
     rpcFailover: boolean;
+    /** Every message sent through the /contact form. */
+    contactForm: boolean;
+    /** Every confirmed payment on the platform. Off by default: it can be many. */
+    paymentConfirmed: boolean;
+    /** Gas wallets running low, checked by the maintenance run. */
+    lowGas: boolean;
+    /** Payout wallet changes and sign-ins from a new address. */
+    securityAlerts: boolean;
   };
   coingeckoApiKey: string;
   etherscanApiKey: string;
@@ -463,6 +471,10 @@ function buildResolvedConfig(
         10000000
       ),
       rpcFailover: sysMap.alert_rpc_failover !== "false",
+      contactForm: sysMap.alert_contact_form !== "false",
+      paymentConfirmed: sysMap.alert_payment_confirmed === "true",
+      lowGas: sysMap.alert_low_gas !== "false",
+      securityAlerts: sysMap.alert_security !== "false",
     },
     coingeckoApiKey,
     etherscanApiKey,
@@ -572,6 +584,10 @@ export interface SafeAdminIntegrationsView {
     alert_large_invoice_paid: boolean;
     alert_large_invoice_threshold_usd: number;
     alert_rpc_failover: boolean;
+    alert_contact_form: boolean;
+    alert_payment_confirmed: boolean;
+    alert_low_gas: boolean;
+    alert_security: boolean;
   };
 }
 
@@ -641,6 +657,10 @@ export async function getSafeAdminIntegrationsView(): Promise<SafeAdminIntegrati
       alert_large_invoice_threshold_usd:
         runtime.alerts.largeInvoiceThresholdUsd,
       alert_rpc_failover: runtime.alerts.rpcFailover,
+      alert_contact_form: runtime.alerts.contactForm,
+      alert_payment_confirmed: runtime.alerts.paymentConfirmed,
+      alert_low_gas: runtime.alerts.lowGas,
+      alert_security: runtime.alerts.securityAlerts,
     },
   };
 }
@@ -693,8 +713,18 @@ export function detectTreasuryWarnings(config: {
 /**
  * Non-blocking operational Telegram alert dispatcher backed by DB-first Runtime Config.
  */
+export type AdminAlertCategory =
+  | "adminLogin"
+  | "newMerchant"
+  | "largeInvoicePaid"
+  | "rpcFailover"
+  | "contactForm"
+  | "paymentConfirmed"
+  | "lowGas"
+  | "securityAlerts";
+
 export async function sendAdminTelegramAlert(
-  category: "adminLogin" | "newMerchant" | "largeInvoicePaid" | "rpcFailover",
+  category: AdminAlertCategory,
   lines: string[]
 ): Promise<boolean> {
   try {

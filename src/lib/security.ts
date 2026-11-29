@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { SignJWT, jwtVerify } from "jose";
+import { resolveClientIp } from "./client-ip";
 
 function isProductionRuntime(): boolean {
   return (
@@ -399,9 +400,7 @@ export function sanitizePlainText(input: string, maxLength = 500): string {
  * Extracts client IP cleanly for rate-limiting and security audit logs.
  */
 export function extractClientIp(headers: Headers): string {
-  const forwarded = headers.get("x-forwarded-for");
-  if (forwarded) {
-    return forwarded.split(",")[0].trim().slice(0, 64);
-  }
-  return headers.get("x-real-ip")?.trim().slice(0, 64) || "127.0.0.1";
+  // Behind Cloudflare the connecting address is a Cloudflare edge node; the
+  // visitor's own address is taken from Cloudflare's header (see client-ip.ts).
+  return resolveClientIp(headers);
 }

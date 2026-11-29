@@ -3,6 +3,7 @@
 //   create invoice -> pay -> verify -> settle -> fee owed -> limit -> pay the fee.
 // EVM payments happen on a local copy of Base. Bitcoin and hand-sent Solana
 // payments use real, already-confirmed transactions from the public chains.
+import "./_no-telegram";
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
 import { Client } from "pg";
