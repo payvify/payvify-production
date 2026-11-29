@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start -p 3000",
     "lint": "next lint",
+    "typecheck": "tsc --noEmit",
     "db:seed": "npx tsx scripts/seed-postgres.ts",
     "compile:contracts": "hardhat compile",
     "deploy:base-sepolia": "hardhat run scripts/deploy-router.ts --network base_sepolia",

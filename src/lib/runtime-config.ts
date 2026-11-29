@@ -1,3 +1,4 @@
+import { getAddress } from "viem";
 import {
   getPlatformSettings,
   getSystemSettingsMap,
@@ -114,6 +115,7 @@ export interface ResolvedRuntimeConfig {
     solana: string;
     bitcoin: string;
   };
+  deployerWalletAddress: string;
   routers: {
     base: string;
     polygon: string;
@@ -420,6 +422,15 @@ function buildResolvedConfig(
     ["TREASURY_WALLET_BITCOIN"],
     ""
   );
+  const deployerWalletRaw = resolvePlainPriority(
+    sysMap,
+    "deployer_wallet_address",
+    ["DEPLOYER_WALLET_ADDRESS"],
+    ""
+  );
+  const deployerWalletAddress = isValidEvmAddress(deployerWalletRaw)
+    ? getAddress(deployerWalletRaw.trim())
+    : "";
 
   const amlModeRaw = (sysMap.aml_enforcement_mode || "strict")
     .trim()
@@ -479,6 +490,7 @@ function buildResolvedConfig(
       solana: isValidSolanaAddress(solTreasuryRaw) ? solTreasuryRaw : "",
       bitcoin: isValidBitcoinAddress(btcTreasuryRaw) ? btcTreasuryRaw : "",
     },
+    deployerWalletAddress,
     routers: {
       base:
         (platform.router_base || "").trim() ||

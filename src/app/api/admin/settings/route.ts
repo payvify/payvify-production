@@ -156,6 +156,22 @@ const UpdateSettingsSchema = z.object({
   router_arbitrum: optionalRouterSchema.optional(),
   router_bsc: optionalRouterSchema.optional(),
   router_base_sepolia: optionalRouterSchema.optional(),
+  deployer_wallet_address: z
+    .string()
+    .optional()
+    .refine(
+      (v) =>
+        v === undefined ||
+        !/^(0x)?[a-fA-F0-9]{64}$/.test(v.trim()),
+      "Private keys are strictly prohibited. Enter only a 42-character public 0x EVM address."
+    )
+    .refine(
+      (v) =>
+        v === undefined ||
+        v.trim() === "" ||
+        /^0x[a-fA-F0-9]{40}$/.test(v.trim()),
+      "Gas / Deployer Wallet must be empty or a valid 0x EVM public address"
+    ),
   treasury_solana_address: z
     .string()
     .optional()
@@ -304,6 +320,17 @@ export async function PUT(request: Request) {
     nextTreasuries.treasury_bitcoin !==
       (currentSys.treasury_bitcoin_address || "");
 
+  const nextDeployerWallet =
+    parsed.data.deployer_wallet_address !== undefined
+      ? parsed.data.deployer_wallet_address.trim()
+        ? normalizeAddress(parsed.data.deployer_wallet_address.trim())
+        : ""
+      : currentSys.deployer_wallet_address || "";
+
+  const deployerWalletChanged =
+    nextDeployerWallet.toLowerCase() !==
+    (currentSys.deployer_wallet_address || "").toLowerCase();
+
   const routerChanged =
     nextRouters.router_base.toLowerCase() !==
       current.router_base.toLowerCase() ||
@@ -315,7 +342,7 @@ export async function PUT(request: Request) {
     nextRouters.router_base_sepolia.toLowerCase() !==
       current.router_base_sepolia.toLowerCase();
 
-  if (feeChanged || treasuryChanged || routerChanged) {
+  if (feeChanged || treasuryChanged || routerChanged || deployerWalletChanged) {
     const stepUp = await verifyAdminStepUp({
       user: guard.auth.user,
       masterPin: parsed.data.master_pin,
@@ -388,6 +415,9 @@ export async function PUT(request: Request) {
 
   await setSystemSetting("platform_fee_bps", String(Math.round(resolvedBps)));
 
+  if (parsed.data.deployer_wallet_address !== undefined) {
+    await setSystemSetting("deployer_wallet_address", nextDeployerWallet);
+  }
   if (parsed.data.treasury_solana_address !== undefined) {
     await setSystemSetting(
       "treasury_solana_address",
@@ -455,7 +485,7 @@ export async function PUT(request: Request) {
   invalidateRuntimeConfigCache();
 
   const auditAction =
-    treasuryChanged || routerChanged
+    treasuryChanged || routerChanged || deployerWalletChanged
       ? "UPDATE_WALLET_OR_ROUTER"
       : feeChanged
         ? "UPDATE_FEE_POLICY"
@@ -472,6 +502,8 @@ export async function PUT(request: Request) {
       promo_zero_fee: nextPromoZero,
       treasury_changed: treasuryChanged,
       router_changed: routerChanged,
+      deployer_wallet_changed: deployerWalletChanged,
+      deployer_wallet_address: nextDeployerWallet || null,
       invoice_expiry_minutes: parsed.data.invoice_expiry_minutes,
       min_invoice_usd: parsed.data.min_invoice_usd,
       max_invoice_usd: parsed.data.max_invoice_usd,

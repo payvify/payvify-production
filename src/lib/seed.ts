@@ -123,6 +123,10 @@ export async function seedDatabaseIfNeeded(options?: {
     { key: "privacy_version", value: "1.0" },
     { key: "cookie_policy_version", value: "1.0" },
     { key: "aml_enforcement_mode", value: "strict" },
+    {
+      key: "deployer_wallet_address",
+      value: "0xF07181Fb61c6a6f94e2e36Cd233E8334547CaB57",
+    },
     { key: "treasury_solana_address", value: "" },
     { key: "treasury_bitcoin_address", value: "" },
     { key: "btc_fee_mode", value: "direct_merchant_verified" },

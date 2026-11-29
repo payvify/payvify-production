@@ -46,6 +46,10 @@ const NETWORK_TOKENS: Record<string, NetworkTokenConfig> = {
   },
 };
 
+const SEED_PLACEHOLDER_TREASURY = "0x71C7656EC7ab88b098defB751B7401B5f6d8976F";
+const PRODUCTION_EVM_TREASURY = "0x57e21b318a999FD055Fd7419187F6420cf291b6B";
+const EXPECTED_DEPLOYER_ADDRESS = "0xF07181Fb61c6a6f94e2e36Cd233E8334547CaB57";
+
 async function main(): Promise<void> {
   const netName = network.name;
   const config = NETWORK_TOKENS[netName] || NETWORK_TOKENS.base_sepolia;
@@ -57,11 +61,24 @@ async function main(): Promise<void> {
     );
   }
 
-  const treasuryFromEnv = process.env[config.treasuryEnvKey];
-  const treasuryWallet =
-    treasuryFromEnv && ethers.isAddress(treasuryFromEnv)
-      ? treasuryFromEnv
-      : deployer.address;
+  if (
+    netName !== "hardhat" &&
+    deployer.address.toLowerCase() !== EXPECTED_DEPLOYER_ADDRESS.toLowerCase()
+  ) {
+    throw new Error(
+      `Deployer address mismatch: derived ${deployer.address}, expected ${EXPECTED_DEPLOYER_ADDRESS}.`
+    );
+  }
+
+  const treasuryFromEnv = (process.env[config.treasuryEnvKey] || "").trim();
+  const isEnvValidNonPlaceholder =
+    Boolean(treasuryFromEnv) &&
+    ethers.isAddress(treasuryFromEnv) &&
+    treasuryFromEnv.toLowerCase() !== SEED_PLACEHOLDER_TREASURY.toLowerCase();
+
+  const treasuryWallet = ethers.getAddress(
+    isEnvValidNonPlaceholder ? treasuryFromEnv : PRODUCTION_EVM_TREASURY
+  );
 
   const uniqueTokens = Array.from(new Set([config.usdc, config.usdt]));
 
@@ -86,21 +103,48 @@ async function main(): Promise<void> {
   console.log(`Estimated Gas     : ${estimatedGas.toString()} units`);
   console.log(`Estimated Cost    : ${ethers.formatEther(estimatedCostWei)} native token`);
 
+  if (balance < estimatedCostWei) {
+    throw new Error(
+      `Insufficient gas balance on ${config.label}: have ${ethers.formatEther(balance)}, need >= ${ethers.formatEther(estimatedCostWei)}.`
+    );
+  }
+
   const router = await RouterFactory.deploy(treasuryWallet, uniqueTokens);
-  await router.waitForDeployment();
+  const deploymentTx = router.deploymentTransaction();
+  if (!deploymentTx) {
+    throw new Error("Deployment transaction missing.");
+  }
+  console.log(`Broadcast Tx Hash : ${deploymentTx.hash}`);
+  await deploymentTx.wait(2);
 
   const deployedAddress = await router.getAddress();
+  const code = await ethers.provider.getCode(deployedAddress);
+  if (!code || code === "0x") {
+    throw new Error(`Verification failed: empty bytecode at ${deployedAddress}`);
+  }
+  const onChainTreasury = await router.treasuryWallet();
+  const onChainOwner = await router.owner();
   const currentFeeBps = await router.feeBps();
   const maxFeeBps = await router.MAX_FEE_BPS();
 
+  if (onChainTreasury.toLowerCase() !== treasuryWallet.toLowerCase()) {
+    throw new Error(`On-chain treasury mismatch: ${onChainTreasury}`);
+  }
+  if (onChainOwner.toLowerCase() !== deployer.address.toLowerCase()) {
+    throw new Error(`On-chain owner mismatch: ${onChainOwner}`);
+  }
+
   console.log("----------------------------------------------------------");
-  console.log(`PayvifyRouter Deployed Successfully!`);
+  console.log(`PayvifyRouter Deployed & Verified (2+ Confirmations)!`);
   console.log(`Contract Address  : ${deployedAddress}`);
+  console.log(`Transaction Hash  : ${deploymentTx.hash}`);
+  console.log(`Verified Treasury : ${onChainTreasury}`);
+  console.log(`Verified Owner    : ${onChainOwner}`);
   console.log(`Active Fee        : ${currentFeeBps.toString()} bps (${Number(currentFeeBps) / 100}%)`);
   console.log(`Hardcoded Max Cap : ${maxFeeBps.toString()} bps (${Number(maxFeeBps) / 100}%)`);
   console.log("----------------------------------------------------------");
   console.log(
-    `Next Step: Paste ${deployedAddress} into /admin/settings under "${config.label} Router Address".`
+    `Next Step: Save ${deployedAddress} in https://payvify.io/admin?tab=wallets under "${config.label} — Router Contract".`
   );
 }
 

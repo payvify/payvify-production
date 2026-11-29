@@ -2,50 +2,32 @@ import type { MetadataRoute } from "next";
 import { SITE_BASE_URL } from "@/lib/schema";
 
 export default function robots(): MetadataRoute.Robots {
-  const allowedPublicPaths = [
-    "/",
-    "/blog",
-    "/glossary",
-    "/docs",
-    "/security",
-    "/about",
-    "/editorial-policy",
-    "/status",
-    "/terms",
-    "/privacy",
-    "/cookies",
-    "/llms.txt",
-    "/llms-full.txt",
-  ];
-
   const disallowedPrivatePaths = [
     "/admin",
     "/admin/",
     "/dashboard",
     "/dashboard/",
-    "/api/admin",
-    "/api/admin/",
-    "/api/user",
-    "/api/user/",
-    "/api/merchant/",
-    "/api/auth/",
+    "/api/",
     "/pay/",
   ];
 
-  const majorCrawlers = [
+  const crawlers = [
     "*",
     "Googlebot",
+    "Bingbot",
     "OAI-SearchBot",
-    "PerplexityBot",
+    "GPTBot",
     "ChatGPT-User",
     "ClaudeBot",
+    "PerplexityBot",
     "Google-Extended",
+    "Applebot-Extended",
   ];
 
   return {
-    rules: majorCrawlers.map((ua) => ({
+    rules: crawlers.map((ua) => ({
       userAgent: ua,
-      allow: allowedPublicPaths,
+      allow: "/",
       disallow: disallowedPrivatePaths,
     })),
     sitemap: `${SITE_BASE_URL}/sitemap.xml`,

@@ -24,6 +24,7 @@ import {
 } from "@/lib/aml-screening";
 import { listSafeAdminRpcEndpoints } from "@/lib/rpc-manager";
 import { getMultiChainAdminSettingsView } from "@/lib/admin-multichain-settings";
+import { inspectDeployerGasBalances } from "@/lib/deployer-gas";
 import { getAdminAffiliatesOverview } from "@/lib/affiliates";
 import {
   detectTreasuryWarnings,
@@ -107,6 +108,7 @@ export default async function AdminOverviewPage({
     rpcEndpoints,
     enabledChains,
     multiChainSettings,
+    deployerGasInitial,
     amlMode,
     amlAddresses,
     amlEvents,
@@ -212,6 +214,7 @@ export default async function AdminOverviewPage({
     listSafeAdminRpcEndpoints(),
     getEnabledChainKeysFromSettings(),
     getMultiChainAdminSettingsView(),
+    inspectDeployerGasBalances(),
     getAmlEnforcementMode(),
     listAmlScreenedAddresses(),
     listRecentAmlEvents(120),
@@ -271,6 +274,7 @@ export default async function AdminOverviewPage({
       enabledChains={enabledChains}
       platformSettings={settings}
       multiChainSettings={multiChainSettings}
+      deployerGasInitial={deployerGasInitial}
       adSlots={adSlots}
       blogPosts={blogPosts}
       guides={guides}

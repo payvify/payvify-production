@@ -31,6 +31,7 @@ import type {
 import type { AmlEnforcementMode } from "@/lib/aml-screening";
 import type { SafeAdminRpcEndpointView } from "@/lib/rpc-manager";
 import type { MultiChainAdminSettingsView } from "@/lib/admin-multichain-settings";
+import type { DeployerGasInspectionSummary } from "@/lib/deployer-gas";
 import type { AdminAffiliatesOverview } from "@/lib/affiliates";
 import type { AdminWebhookDeliveryView } from "@/app/api/admin/audit/route";
 import type {
@@ -111,6 +112,7 @@ export function AdminCommandCenterClient({
   enabledChains,
   platformSettings,
   multiChainSettings,
+  deployerGasInitial,
   adSlots,
   blogPosts,
   guides,
@@ -151,6 +153,7 @@ export function AdminCommandCenterClient({
   enabledChains: string[];
   platformSettings: PlatformSettingsRow;
   multiChainSettings?: MultiChainAdminSettingsView;
+  deployerGasInitial?: DeployerGasInspectionSummary;
   adSlots: AdSlotRow[];
   blogPosts: BlogPostRow[];
   guides: GuideRow[];
@@ -338,6 +341,7 @@ export function AdminCommandCenterClient({
             <AdminWalletsClient
               initialSettings={platformSettings}
               initialMultiChainSettings={multiChainSettings}
+              initialDeployerGas={deployerGasInitial}
               initialWarnings={treasuryWarnings}
             />
           </div>

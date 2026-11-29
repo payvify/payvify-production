@@ -3,10 +3,22 @@ import { formatEther } from "viem";
 import { logAdminAudit } from "@/lib/db";
 import { verifySuperAdminRequest } from "@/lib/admin-guard";
 import {
+  inspectDeployerGasBalances,
+  type DeployerGasChainResult,
+  type DeployerGasInspectionSummary,
+  type DeployerGasStatus,
+} from "@/lib/deployer-gas";
+import {
   detectTreasuryWarnings,
   getRuntimeConfig,
   SEED_PLACEHOLDER_EVM_TREASURY,
 } from "@/lib/runtime-config";
+
+export type {
+  DeployerGasChainResult,
+  DeployerGasInspectionSummary,
+  DeployerGasStatus,
+};
 import {
   isValidBitcoinAddress,
   isValidEvmAddress,
@@ -64,7 +76,21 @@ export async function POST(request: Request) {
   const guard = await verifySuperAdminRequest();
   if (!guard.authorized) return guard.response;
 
+  let overrideDeployerRaw = "";
+  try {
+    const text = await request.text();
+    if (text.trim()) {
+      const parsed = JSON.parse(text) as { deployer_wallet_address?: unknown };
+      if (typeof parsed.deployer_wallet_address === "string") {
+        overrideDeployerRaw = parsed.deployer_wallet_address.trim();
+      }
+    }
+  } catch {
+    // Empty or non-JSON request body — use persisted runtime config
+  }
+
   const runtime = await getRuntimeConfig({ bypassCache: true });
+  const deployerGasPromise = inspectDeployerGasBalances(overrideDeployerRaw);
 
   const evmInspectionsPromise = Promise.all(
     EVM_CHAINS_META.map(async (meta): Promise<ChainWalletInspectionResult> => {
@@ -309,10 +335,11 @@ export async function POST(request: Request) {
     }
   })();
 
-  const [evmResults, solResult, btcResult] = await Promise.all([
+  const [evmResults, solResult, btcResult, deployerGas] = await Promise.all([
     evmInspectionsPromise,
     solanaInspectionPromise,
     bitcoinInspectionPromise,
+    deployerGasPromise,
   ]);
 
   const chains = [...evmResults, solResult, btcResult];
@@ -334,6 +361,10 @@ export async function POST(request: Request) {
       inspected_chains: chains.length,
       deployed_routers: chains.filter((c) => c.router_status === "DEPLOYED")
         .length,
+      deployer_address: deployerGas.deployer_address,
+      deployer_ready_chains: deployerGas.chains.filter(
+        (c) => c.ready_for_deploy
+      ).length,
       has_warnings: warnings.hasWarnings,
     },
     ipAddress: extractClientIp(request.headers),
@@ -344,5 +375,6 @@ export async function POST(request: Request) {
     inspected_at: new Date().toISOString(),
     warnings,
     chains,
+    deployer_gas: deployerGas,
   });
 }

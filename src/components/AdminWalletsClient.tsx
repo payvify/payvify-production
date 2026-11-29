@@ -24,7 +24,10 @@ import {
 import type { PlatformSettingsRow } from "@/lib/db";
 import type { MultiChainAdminSettingsView } from "@/lib/admin-multichain-settings";
 import type { TreasuryMisconfigurationWarning } from "@/lib/runtime-config";
-import type { ChainWalletInspectionResult } from "@/app/api/admin/wallets/inspect/route";
+import type {
+  ChainWalletInspectionResult,
+  DeployerGasInspectionSummary,
+} from "@/app/api/admin/wallets/inspect/route";
 
 function inspectEvmChecksum(
   raw: string,
@@ -61,10 +64,12 @@ function inspectEvmChecksum(
 export function AdminWalletsClient({
   initialSettings,
   initialMultiChainSettings,
+  initialDeployerGas,
   initialWarnings,
 }: {
   initialSettings: PlatformSettingsRow;
   initialMultiChainSettings?: MultiChainAdminSettingsView;
+  initialDeployerGas?: DeployerGasInspectionSummary;
   initialWarnings: TreasuryMisconfigurationWarning;
 }) {
   const router = useRouter();
@@ -101,6 +106,9 @@ export function AdminWalletsClient({
   const [treasuryBitcoin, setTreasuryBitcoin] = useState(
     initialMultiChainSettings?.treasury_bitcoin_address || ""
   );
+  const [deployerWallet, setDeployerWallet] = useState(
+    initialMultiChainSettings?.deployer_wallet_address || ""
+  );
   const [btcFeeMode, setBtcFeeMode] = useState<
     "direct_merchant_verified" | "atomic_multi_output"
   >(initialMultiChainSettings?.btc_fee_mode || "direct_merchant_verified");
@@ -113,6 +121,8 @@ export function AdminWalletsClient({
   const [inspectionRows, setInspectionRows] = useState<
     ChainWalletInspectionResult[] | null
   >(null);
+  const [deployerInspection, setDeployerInspection] =
+    useState<DeployerGasInspectionSummary | null>(initialDeployerGas ?? null);
   const [warnings, setWarnings] =
     useState<TreasuryMisconfigurationWarning>(initialWarnings);
 
@@ -145,8 +155,15 @@ export function AdminWalletsClient({
     setInspecting(true);
     setBanner(null);
     try {
+      const cleanDeployer = deployerWallet.trim();
       const res = await fetch("/api/admin/wallets/inspect", {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          deployer_wallet_address: /^0x[a-fA-F0-9]{40}$/.test(cleanDeployer)
+            ? cleanDeployer
+            : undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -157,6 +174,9 @@ export function AdminWalletsClient({
         return;
       }
       setInspectionRows(data.chains || []);
+      if (data.deployer_gas) {
+        setDeployerInspection(data.deployer_gas);
+      }
       if (data.warnings) {
         setWarnings(data.warnings);
       }
@@ -172,6 +192,22 @@ export function AdminWalletsClient({
 
   const handleSaveWallets = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanDeployer = deployerWallet.trim();
+    if (/^(0x)?[a-fA-F0-9]{64}$/.test(cleanDeployer)) {
+      setBanner({
+        type: "error",
+        text: "Private keys are strictly prohibited. Enter only a 42-character public 0x EVM address.",
+      });
+      return;
+    }
+    if (cleanDeployer && !/^0x[a-fA-F0-9]{40}$/.test(cleanDeployer)) {
+      setBanner({
+        type: "error",
+        text: "Gas / Deployer Wallet must be empty or a valid 42-character 0x EVM public address.",
+      });
+      return;
+    }
+
     setSaving(true);
     setBanner(null);
 
@@ -190,6 +226,9 @@ export function AdminWalletsClient({
           router_arbitrum: routerArbitrum,
           router_bsc: routerBsc,
           router_base_sepolia: routerSepolia,
+          deployer_wallet_address: cleanDeployer
+            ? getAddress(cleanDeployer)
+            : "",
           treasury_solana_address: treasurySolana,
           treasury_bitcoin_address: treasuryBitcoin,
           btc_fee_mode: btcFeeMode,
@@ -382,11 +421,102 @@ export function AdminWalletsClient({
             ) : (
               <>
                 <Activity className="w-4 h-4" />
-                <span>Inspect Live Balances &amp; Bytecode</span>
+                <span>Inspect All Wallets &amp; Routers Live</span>
               </>
             )}
           </button>
         </div>
+
+        {inspectionRows && deployerInspection && (
+          <div className="space-y-2.5 pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold text-slate-200">
+                Gas / Deployer Wallet Live EVM Balances
+              </div>
+              <div className="font-mono text-xs text-emerald-300 break-all">
+                {deployerInspection.deployer_address || "(Unconfigured)"}
+              </div>
+            </div>
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Gas and Deployer Wallet Live EVM Balance Results"
+              className="table-wrapper"
+            >
+              <table className="responsive-stack">
+                <thead>
+                  <tr>
+                    <th>EVM Mainnet</th>
+                    <th>Live Gas Balance</th>
+                    <th>Thresholds (Normal / Low)</th>
+                    <th>Operational Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {deployerInspection.chains.map((g) => (
+                    <tr key={g.chain_key}>
+                      <th scope="row" className="text-xs font-bold text-white">
+                        {g.chain_name}
+                      </th>
+                      <td data-label="Live Gas" className="font-mono text-xs">
+                        {g.native_balance !== null ? (
+                          <span
+                            className={
+                              g.gas_status === "Normal"
+                                ? "text-emerald-400 font-bold"
+                                : g.gas_status === "Low"
+                                  ? "text-amber-300 font-bold"
+                                  : "text-rose-300 font-bold"
+                            }
+                          >
+                            {g.native_balance} {g.native_symbol}
+                          </span>
+                        ) : (
+                          <span className="text-slate-500">
+                            {g.error || "N/A"}
+                          </span>
+                        )}
+                      </td>
+                      <td
+                        data-label="Thresholds"
+                        className="font-mono text-xs text-slate-300"
+                      >
+                        Normal &ge; {g.normal_threshold} {g.native_symbol} | Low &ge; {g.low_threshold} {g.native_symbol}
+                      </td>
+                      <td data-label="Status" className="text-xs">
+                        {g.gas_status === "Normal" && (
+                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono text-[11px] font-bold">
+                            Normal
+                          </span>
+                        )}
+                        {g.gas_status === "Low" && (
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-mono text-[11px] font-bold">
+                            Low
+                          </span>
+                        )}
+                        {g.gas_status === "Empty" && (
+                          <span className="px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-mono text-[11px] font-bold">
+                            Empty
+                          </span>
+                        )}
+                        {g.gas_status === "Unconfigured" && (
+                          <span className="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 font-mono text-[11px]">
+                            Unconfigured
+                          </span>
+                        )}
+                        {g.gas_status === "RPC Error" && (
+                          <span className="px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-mono text-[11px]">
+                            RPC Error
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
         {inspectionRows && (
           <div
@@ -465,6 +595,129 @@ export function AdminWalletsClient({
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+      </section>
+
+      {/* Gas / Deployer Wallet (Public Address Only) */}
+      <section className="p-6 rounded-2xl bg-carbon-900 border border-slate-800 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
+          <div className="flex items-center gap-2.5">
+            <Wallet className="w-5 h-5 text-sky-400" />
+            <div>
+              <h2 className="text-base font-bold text-white">
+                Gas / Deployer Wallet (Public Address Only)
+              </h2>
+              <p className="text-xs text-slate-400">
+                Dedicated EVM deployer address monitored live across Base (8453), Polygon (137), Arbitrum (42161), and BSC (56).
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={inspecting}
+            onClick={handleInspectOnChain}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-xs font-semibold text-sky-300 disabled:opacity-60"
+          >
+            {inspecting ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Refreshing Gas...</span>
+              </>
+            ) : (
+              <>
+                <Activity className="w-3.5 h-3.5" />
+                <span>Refresh Gas Balances</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        <div className="p-4 rounded-xl bg-carbon-950 border border-slate-800 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor="deployer-wallet-address-input"
+              className="text-xs font-semibold text-slate-300"
+            >
+              Gas / Deployer Wallet (Public Address Only)
+            </label>
+            {!deployerWallet.trim() ? (
+              <span className="text-[11px] font-mono text-slate-500">
+                Not Configured
+              </span>
+            ) : /^(0x)?[a-fA-F0-9]{64}$/.test(deployerWallet.trim()) ? (
+              <span className="inline-flex items-center gap-1 text-[11px] font-mono text-rose-400">
+                <AlertCircle className="w-3 h-3" />
+                Private Key Prohibited — Public 0x Address Only
+              </span>
+            ) : (
+              renderEvmBadge(deployerWallet, true, setDeployerWallet)
+            )}
+          </div>
+          <input
+            id="deployer-wallet-address-input"
+            type="text"
+            spellCheck={false}
+            value={deployerWallet}
+            onChange={(e) => setDeployerWallet(e.target.value)}
+            placeholder="0x... public EVM deployer address (optional)"
+            className="w-full px-3 py-2 rounded-lg bg-carbon-900 border border-slate-800 text-xs font-mono text-white placeholder:text-slate-600"
+          />
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            Public address only (<code className="font-mono">0x...</code>). Never enter a private key here — <code className="font-mono">DEPLOYER_PRIVATE_KEY</code> stays strictly local in <code className="font-mono">.env.local</code> on your deployment workstation and is never stored in PostgreSQL, browser state, or Vercel.
+          </p>
+        </div>
+
+        {deployerInspection && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {deployerInspection.chains.map((g) => (
+              <div
+                key={g.chain_key}
+                className="p-3.5 rounded-xl bg-carbon-950 border border-slate-800 flex flex-col justify-between gap-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-white">
+                    {g.chain_name}
+                  </span>
+                  {g.gas_status === "Normal" && (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono text-[10px] font-bold">
+                      Normal
+                    </span>
+                  )}
+                  {g.gas_status === "Low" && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-mono text-[10px] font-bold">
+                      Low
+                    </span>
+                  )}
+                  {g.gas_status === "Empty" && (
+                    <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-mono text-[10px] font-bold">
+                      Empty
+                    </span>
+                  )}
+                  {g.gas_status === "Unconfigured" && (
+                    <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-mono text-[10px]">
+                      Unconfigured
+                    </span>
+                  )}
+                  {g.gas_status === "RPC Error" && (
+                    <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-mono text-[10px]">
+                      RPC Error
+                    </span>
+                  )}
+                </div>
+
+                <div className="font-mono text-sm font-bold text-slate-100">
+                  {g.native_balance !== null
+                    ? `${g.native_balance} ${g.native_symbol}`
+                    : g.error || "N/A"}
+                </div>
+
+                <div className="text-[10px] font-mono text-slate-400">
+                  Normal &ge; {g.normal_threshold} {g.native_symbol} &middot; Low &ge; {g.low_threshold} {g.native_symbol}
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </section>

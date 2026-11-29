@@ -2,50 +2,23 @@ import { NextResponse } from "next/server";
 import {
   getPlatformSettings,
   getEffectiveFeePercent,
-  getEnabledChainKeysFromSettings,
   query,
+  queryOne,
   type GuideRow,
 } from "@/lib/db";
-import {
-  buildLiveContentWhereClause,
-  filterLiveBlogPosts,
-  filterLiveGuides,
-} from "@/lib/content-visibility";
-import { SUPPORTED_NETWORKS } from "@/lib/chains";
+import { filterLiveBlogPosts, filterLiveGuides } from "@/lib/content-visibility";
 import { SITE_BASE_URL } from "@/lib/schema";
 
 export const dynamic = "force-dynamic";
 
+const LLMS_HEADERS = {
+  "Content-Type": "text/plain; charset=utf-8",
+  "Cache-Control": "public, max-age=3600, s-maxage=86400",
+};
+
 export async function GET() {
-  const settings = await getPlatformSettings();
-  const activeFee = getEffectiveFeePercent(settings);
-  const enabledChains = new Set(await getEnabledChainKeysFromSettings());
-
-  const { clause, nowIso } = buildLiveContentWhereClause(undefined, 1);
-
-  const rawPosts = await query<{
-    title: string;
-    slug: string;
-    summary: string;
-    category: string;
-    read_min: number;
-    author_name: string;
-    reviewer_name: string;
-    is_published: number;
-    publish_status: "published" | "scheduled" | "draft";
-    scheduled_for: string | null;
-  }>(
-    `SELECT title, slug, COALESCE(excerpt, meta_description) AS summary,
-            category, COALESCE(reading_time_min, reading_time) AS read_min,
-            author_name, reviewer_name, is_published, publish_status, scheduled_for
-     FROM blog_posts
-     WHERE is_published = 1 AND ${clause}
-     ORDER BY featured DESC, published_at DESC`,
-    [nowIso]
-  );
-  const posts = filterLiveBlogPosts(rawPosts);
-
-  const rawGuides = await query<
+  let activeFee = 0.5;
+  let guides: Array<
     Pick<
       GuideRow,
       | "title"
@@ -57,100 +30,159 @@ export async function GET() {
       | "publish_status"
       | "scheduled_for"
     >
-  >(
-    `SELECT title, slug, subtitle, difficulty_level, learning_track, estimated_minutes,
-            publish_status, scheduled_for
-     FROM guides
-     WHERE ${clause}
-     ORDER BY CASE learning_track
-       WHEN 'fundamentals' THEN 1
-       WHEN 'merchants' THEN 2
-       WHEN 'developers' THEN 3
-       WHEN 'security' THEN 4
-       ELSE 5
-     END ASC, track_order ASC`,
-    [nowIso]
-  );
-  const guides = filterLiveGuides(rawGuides);
+  > = [];
+  let posts: Array<{
+    title: string;
+    slug: string;
+    summary: string;
+    category: string;
+    read_min: number;
+    is_published: number;
+    publish_status: "published" | "scheduled" | "draft";
+    scheduled_for: string | null;
+  }> = [];
 
-  const networkLines = Object.values(SUPPORTED_NETWORKS)
-    .map((n) => {
-      const stateLabel = enabledChains.has(n.key) ? "Active" : "Disabled";
-      return `- **${n.name}** (Chain ID ${n.chainId} — ${stateLabel}): USDC \`${n.tokens.USDC.address}\` (${n.tokens.USDC.decimals} decimals), USDT \`${n.tokens.USDT.address}\` (${n.tokens.USDT.decimals} decimals)`;
-    })
-    .join("\n");
+  try {
+    const [settings, clockRow] = await Promise.all([
+      getPlatformSettings(),
+      queryOne<{ db_now: string }>("SELECT NOW()::text AS db_now"),
+    ]);
+    activeFee = getEffectiveFeePercent(settings);
+
+    const refNow = clockRow?.db_now ? new Date(clockRow.db_now) : new Date();
+    const nowIso = refNow.toISOString();
+    const liveClause =
+      "(publish_status = 'published' OR (publish_status = 'scheduled' AND scheduled_for IS NOT NULL AND scheduled_for <= $1))";
+
+    const [rawGuides, rawPosts] = await Promise.all([
+      query<
+        Pick<
+          GuideRow,
+          | "title"
+          | "slug"
+          | "subtitle"
+          | "difficulty_level"
+          | "learning_track"
+          | "estimated_minutes"
+          | "publish_status"
+          | "scheduled_for"
+        >
+      >(
+        `SELECT title, slug, subtitle, difficulty_level, learning_track, estimated_minutes,
+                publish_status, scheduled_for
+         FROM guides
+         WHERE ${liveClause}
+         ORDER BY CASE learning_track
+           WHEN 'fundamentals' THEN 1
+           WHEN 'merchants' THEN 2
+           WHEN 'developers' THEN 3
+           WHEN 'security' THEN 4
+           ELSE 5
+         END ASC, track_order ASC`,
+        [nowIso]
+      ),
+      query<{
+        title: string;
+        slug: string;
+        summary: string;
+        category: string;
+        read_min: number;
+        is_published: number;
+        publish_status: "published" | "scheduled" | "draft";
+        scheduled_for: string | null;
+      }>(
+        `SELECT title, slug, COALESCE(excerpt, meta_description) AS summary,
+                category, COALESCE(reading_time_min, reading_time) AS read_min,
+                is_published, publish_status, scheduled_for
+         FROM blog_posts
+         WHERE is_published = 1 AND ${liveClause}
+         ORDER BY featured DESC, published_at DESC`,
+        [nowIso]
+      ),
+    ]);
+
+    guides = filterLiveGuides(rawGuides, refNow);
+    posts = filterLiveBlogPosts(rawPosts, refNow);
+  } catch {
+    // Graceful static fallback when database is unreachable
+  }
+
+  const netMerchantPct = (100 - activeFee).toFixed(2);
+  const feeBps = Math.round(activeFee * 100);
 
   const guideLines = guides
     .map(
       (g) =>
-        `- [${g.title}](${SITE_BASE_URL}/guides/${g.slug}): ${g.subtitle} (${g.learning_track} / ${g.difficulty_level}, ${g.estimated_minutes} min)`
+        `- [${g.title}](${SITE_BASE_URL}/guides/${g.slug}): ${g.subtitle}`
     )
     .join("\n");
 
   const blogLines = posts
     .map(
       (p) =>
-        `- [${p.title}](${SITE_BASE_URL}/blog/${p.slug}): ${p.summary} (${p.category}, ${p.read_min} min read, Authored by ${p.author_name}, Reviewed by ${p.reviewer_name})`
+        `- [${p.title}](${SITE_BASE_URL}/blog/${p.slug}): ${p.summary}`
     )
     .join("\n");
 
-  const markdown = `# Payvify.io — Non-Custodial Multi-Chain Crypto Payment Processor (EVM, Solana & Bitcoin)
+  const markdown = `# Payvify
 
-> Payvify.io is a 100% non-custodial crypto payment gateway and atomic payment router (\`PayvifyRouter.sol\` on EVM, 2-instruction atomic transfers on Solana, and direct BIP-21 UTXO settlement on Bitcoin) enabling merchants, SaaS platforms, WooCommerce stores, and freelancers to accept USDC, USDT, SOL, BTC, EURC, and ETH across Base, Polygon, Arbitrum One, BNB Smart Chain, Solana, and Bitcoin at a flat ${activeFee.toFixed(2)}% protocol fee ($0 monthly base fee) with zero custody, zero rolling reserves, and zero chargebacks.
+> Non-custodial multi-chain stablecoin payment gateway and atomic smart contract router engineered for sovereign, No-KYC / No-KYB internet commerce.
 
-## Non-Custodial Settlement & Reliability Architecture
+Payvify (${SITE_BASE_URL}) routes ERC-20 USDC and USDT payments through immutable \`PayvifyRouter.sol\` smart contracts on Base, Polygon, Arbitrum One, and BNB Smart Chain, alongside native SPL/SOL atomic settlement on Solana and direct BIP-21 UTXO settlement on Bitcoin. Merchants receive ${netMerchantPct}% directly into their own self-custodied wallets while ${activeFee.toFixed(2)}% (${feeBps} bps, capped permanently at 500 bps in Solidity) routes atomically in the same transaction, with zero custody of merchant funds, zero rolling reserves, zero chargebacks, real-time OFAC/AML address screening, and constant-time HMAC-SHA256 signed webhooks. For the complete technical specification, verified contract registry, and full guide/article corpus, read [Complete LLM Knowledge Base (llms-full.txt)](${SITE_BASE_URL}/llms-full.txt).
 
-- **EVM Smart Contract Router Split (\`router_split\` — Default):** Buyer sends exact USDC/USDT to \`PayvifyRouter.sol\` (Solidity ^0.8.20, OpenZeppelin \`ReentrancyGuard\` + \`SafeERC20\`). In a single atomic transaction (customer pays network gas), ${(100 - activeFee).toFixed(2)}% settles directly to the merchant's payout wallet and ${activeFee.toFixed(2)}% routes to the platform treasury. Contract stores zero token balances between blocks.
-- **Native Solana Atomic Split (~0.4s Finality):** Phantom/Solflare wallets sign a single atomic Solana transaction bundling ${(100 - activeFee).toFixed(2)}% merchant transfer + ${activeFee.toFixed(2)}% protocol fee for canonical SPL USDC (\`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\`), SPL USDT (\`Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB\`), or native SOL (9 decimals), verified via \`getTransaction\` (\`confirmed\` commitment).
-- **Direct Bitcoin L1 UTXO Settlement:** Buyers pay native BTC (8 decimals / satoshis) via BIP-21 QR codes directly to the merchant's SegWit (\`bc1q\`), Taproot (\`bc1p\`), or legacy Bitcoin address, verified via redundant Esplora APIs (\`mempool.space\` + \`blockstream.info\`) with 546-satoshi dust protection.
-- **Direct P2P Micro-Decimal Mode (\`direct_p2p\` — Universal QR Fallback):** Buyer transfers exact USDC/USDT directly to the merchant's wallet using a deterministic 4-decimal micro-offset (e.g., \`25.0014 USDC\`).
-- **Multi-RPC Failover Pool & Circuit Breaker:** All on-chain verifications execute through encrypted Multi-RPC / Esplora pools with strict timeouts, exponential cooldown circuit breakers (5m / 15m / 60m), and automatic fallback providers.
-- **Security & AML Guarantees:** Triple-credential login (\`username\` + bcrypt cost-12 password + \`pvf_user_...\` key), AES-256-GCM secret vault, 2FA Wallet-Lock OTP protection, multi-chain OFAC/exploit screening across EVM \`0x\`, case-sensitive Solana Base58, and Bitcoin Bech32/Base58 addresses, cross-invoice replay guards, and constant-time HMAC-SHA256 webhooks (\`X-Payvify-Signature: sha256=...\`).
+## Core Platform & Documentation
 
-## Supported Blockchain Networks & Canonical Assets
+- [Payvify Homepage](${SITE_BASE_URL}/): Overview of non-custodial multi-chain crypto checkout, live ${activeFee.toFixed(2)}% fee calculator, and settlement architecture.
+- [Complete AI & RAG Knowledge Corpus](${SITE_BASE_URL}/llms-full.txt): Self-contained technical specification covering smart contract addresses, REST API v1, webhook verification, and all published guides and research articles.
+- [REST API v1 & Webhook Documentation](${SITE_BASE_URL}/docs): Integration reference for \`POST /api/v1/invoices\`, \`GET /api/v1/invoices/[invoice_id]\`, \`POST /api/verify-payment\`, and HMAC-SHA256 webhook verification.
+- [WooCommerce Crypto Gateway Plugin](${SITE_BASE_URL}/docs/woocommerce): Single-file WordPress WooCommerce gateway (\`payvify-woocommerce.php\`) supporting EVM, Solana, and Bitcoin checkout.
+- [No-KYC / No-KYB & Automated AML Architecture](${SITE_BASE_URL}/no-kyc-compliance): Architectural explanation of non-custodial smart contract routing paired with real-time OFAC and exploit address screening.
+- [Cryptographic & Smart Contract Security](${SITE_BASE_URL}/security): Threat model, \`PayvifyRouter.sol\` invariants, AES-256-GCM vault encryption, replay protection, and Safe Harbor disclosure policy.
+- [Affiliate & Partner Revenue-Share Program](${SITE_BASE_URL}/affiliates): Non-custodial partner program paying a 20% recurring share of settled protocol fees in USDC or USDT.
+- [Solutions for Freelancers](${SITE_BASE_URL}/solutions/freelancers): Direct wallet invoicing and public payment links without intermediary account holds.
+- [Solutions for SaaS & AI Platforms](${SITE_BASE_URL}/solutions/saas): Programmable stablecoin checkout and HMAC-SHA256 webhook automation for software subscriptions and API credits.
+- [Solutions for WooCommerce Stores](${SITE_BASE_URL}/solutions/woocommerce): Instant non-custodial USDC, USDT, SOL, and BTC settlement for e-commerce merchants.
+- [Solutions for Digital Products](${SITE_BASE_URL}/solutions/digital-products): Chargeback-free global crypto checkout for digital downloads and licenses.
+- [Solutions for Agencies & B2B](${SITE_BASE_URL}/solutions/agencies): High-value cross-border stablecoin invoice settlement without SWIFT delays or wire fees.
+- [Solutions for Creators](${SITE_BASE_URL}/solutions/creators): Sovereign global monetization with instant direct-to-wallet payouts.
+- [Non-Custodial vs. Custodial Gateways](${SITE_BASE_URL}/compare/non-custodial-vs-custodial): Architectural comparison of atomic smart contract splitting versus custodial balance pooling.
+- [Crypto Settlement vs. Cards & SWIFT Wires](${SITE_BASE_URL}/compare/crypto-vs-cards-and-wires): Cost, finality, and chargeback comparison between Layer-2 stablecoins and legacy payment rails.
+- [Payvify vs. Traditional Crypto Gateways](${SITE_BASE_URL}/compare/payvify-vs-traditional-gateways): Feature and fee comparison across custody risk, KYB friction, and multi-chain coverage.
 
-${networkLines}
-- **Solana Mainnet** (Mainnet-Beta — ${enabledChains.has("solana") ? "Active" : "Disabled"}): SPL USDC \`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\` (6 decimals), SPL USDT \`Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB\` (6 decimals), Native \`SOL\` (9 decimals / lamports)
-- **Bitcoin Mainnet** (Bitcoin L1 UTXO — ${enabledChains.has("bitcoin") ? "Active" : "Disabled"}): Native \`BTC\` (8 decimals / 100,000,000 satoshis, SegWit \`bc1q\` & Taproot \`bc1p\`, 546 sats dust floor)
+## Supported Blockchain Networks
 
-## Commercial Solutions, Supported Assets, Networks & Architecture Comparisons
+- [Base Mainnet Payment Gateway (Chain ID 8453)](${SITE_BASE_URL}/networks/base): Verified \`PayvifyRouter\` at \`0xA5ca40a5bee07f125210BbC7ABC36197A8b2fE03\` settling native USDC and USDT in ~2 seconds.
+- [Polygon Mainnet Payment Gateway (Chain ID 137)](${SITE_BASE_URL}/networks/polygon): Verified \`PayvifyRouter\` at \`0x15797c0f262bA4f191BD05E83398C00c7FA37893\` settling native USDC and USDT with sub-cent gas costs.
+- [Arbitrum One Payment Gateway (Chain ID 42161)](${SITE_BASE_URL}/networks/arbitrum): Verified \`PayvifyRouter\` at \`0x15797c0f262bA4f191BD05E83398C00c7FA37893\` settling Arbitrum USDC and USDT atomically.
+- [BNB Smart Chain Payment Gateway (Chain ID 56)](${SITE_BASE_URL}/networks/bnb-chain): Verified \`PayvifyRouter\` at \`0x15797c0f262bA4f191BD05E83398C00c7FA37893\` settling 18-decimal Binance-Peg USDC and USDT.
+- [Solana Mainnet Payment Gateway](${SITE_BASE_URL}/networks/solana): Sub-second atomic SPL USDC, SPL USDT, and native SOL settlement with ~0.4s confirmation finality.
+- [Bitcoin Mainnet Payment Gateway](${SITE_BASE_URL}/networks/bitcoin): Direct BIP-21 SegWit (\`bc1q\`) and Taproot (\`bc1p\`) BTC UTXO settlement verified via redundant Esplora indexers.
+- [Accept USDC Payments](${SITE_BASE_URL}/accept/usdc): Multi-chain Circle USDC acceptance across Base, Solana, Polygon, Arbitrum One, and BNB Smart Chain.
+- [Accept USDT Payments](${SITE_BASE_URL}/accept/usdt): Multi-chain Tether USDT acceptance with atomic non-custodial settlement.
+- [Accept Solana (SOL) Payments](${SITE_BASE_URL}/accept/sol): Native SOL checkout with real-time USD conversion and instant wallet settlement.
+- [Accept Bitcoin (BTC) Payments](${SITE_BASE_URL}/accept/btc): Sovereign L1 Bitcoin checkout with zero intermediary custody.
+- [Accept EURC Payments](${SITE_BASE_URL}/accept/eurc): Euro-denominated stablecoin payment acceptance architecture.
+- [Accept ETH Payments](${SITE_BASE_URL}/accept/eth): Layer-2 Ethereum ecosystem payment acceptance overview.
 
-- [Operational Crypto Payment Guides Hub](${SITE_BASE_URL}/guides): Structured step-by-step HowTo playbooks from complete beginner wallet setup to WooCommerce and CPA bookkeeping.
-- [No-KYC / No-KYB & Automated AML Architecture](${SITE_BASE_URL}/no-kyc-compliance): Why non-custodial smart contract routing requires zero custodial KYB onboarding while enforcing real-time OFAC/exploit address screening.
-- **Accept Crypto Assets:** [Accept USDC](${SITE_BASE_URL}/accept/usdc) | [Accept USDT](${SITE_BASE_URL}/accept/usdt) | [Accept SOL](${SITE_BASE_URL}/accept/sol) | [Accept Bitcoin (BTC)](${SITE_BASE_URL}/accept/btc) | [Accept EURC](${SITE_BASE_URL}/accept/eurc) | [Accept ETH](${SITE_BASE_URL}/accept/eth)
-- **Settlement Networks:** [Base Mainnet](${SITE_BASE_URL}/networks/base) | [Solana Mainnet](${SITE_BASE_URL}/networks/solana) | [Bitcoin Mainnet](${SITE_BASE_URL}/networks/bitcoin) | [Polygon Mainnet](${SITE_BASE_URL}/networks/polygon) | [Arbitrum One](${SITE_BASE_URL}/networks/arbitrum) | [BNB Smart Chain](${SITE_BASE_URL}/networks/bnb-chain)
-- **Industry Solutions:** [Freelancers](${SITE_BASE_URL}/solutions/freelancers) | [SaaS & AI Platforms](${SITE_BASE_URL}/solutions/saas) | [WooCommerce Stores](${SITE_BASE_URL}/solutions/woocommerce) | [Digital Products](${SITE_BASE_URL}/solutions/digital-products) | [Agencies & B2B](${SITE_BASE_URL}/solutions/agencies) | [Creators](${SITE_BASE_URL}/solutions/creators)
-- **Architecture Comparisons:** [Non-Custodial vs. Custodial](${SITE_BASE_URL}/compare/non-custodial-vs-custodial) | [Crypto vs. Cards & SWIFT Wires](${SITE_BASE_URL}/compare/crypto-vs-cards-and-wires) | [Payvify vs. Traditional Gateways](${SITE_BASE_URL}/compare/payvify-vs-traditional-gateways)
+## Guides & Technical Resources
 
-## Documentation, Trust, Status & Multilingual Legal Suite (EN / RU / ES / FR / DE)
+- [Operational Crypto Payment Guides Hub](${SITE_BASE_URL}/guides): Structured step-by-step merchant and developer playbooks from wallet setup to accounting reconciliation.
+- [Engineering & Payment Architecture Blog](${SITE_BASE_URL}/blog): Technical research covering smart contract payment routers, stablecoin treasury operations, and Web3 security.
+- [Non-Custodial Crypto Payments Glossary](${SITE_BASE_URL}/glossary): Structured A-Z reference defining atomic split settlement, EIP-55 checksums, SPL tokens, UTXOs, and HMAC-SHA256 webhooks.
+${guideLines ? `${guideLines}\n` : ""}${blogLines ? `${blogLines}\n` : ""}
+## Legal & Network Status
 
-- [Homepage & Interactive 0.5% Fee Calculator](${SITE_BASE_URL}/): Live fee comparison vs. 2.9% + $0.30 legacy card processors.
-- [Affiliate & Partner Revenue-Share Program (20% Share)](${SITE_BASE_URL}/affiliates): Earn 20% recurring share of Payvify protocol fees across EVM, Solana, and Bitcoin with a $10 unified USDC/USDT payout threshold.
-- [Contact Engineering, Support & Security Desk](${SITE_BASE_URL}/contact): Direct technical support, merchant integration help, and Safe Harbor vulnerability reporting.
-- [REST API v1 & Webhook Reference](${SITE_BASE_URL}/docs): \`POST /api/v1/invoices\`, \`GET /api/v1/invoices/[invoice_id]\`, \`POST /api/verify-payment\`, and HMAC-SHA256 webhook verification.
-- [WooCommerce Plugin Integration](${SITE_BASE_URL}/docs/woocommerce): Single-file downloadable WordPress/WooCommerce payment gateway (\`payvify-woocommerce.php\`).
-- [Non-Custodial Crypto Payments Glossary (25 A-Z Terms)](${SITE_BASE_URL}/glossary): Structured definitions spanning Atomic Split Settlement, Stablecoins, EVM Addresses, Layer-2 Rollups, HMAC-SHA256 Webhooks, and Multi-RPC Failover.
-- [Live Network & Multi-RPC Infrastructure Status](${SITE_BASE_URL}/status): Real-time aggregated operational health, average RPC latency, and latest synced block numbers.
-- [Cryptographic & Smart Contract Security Architecture](${SITE_BASE_URL}/security): Threat model, \`PayvifyRouter.sol\` invariants, replay prevention, and responsible vulnerability disclosure policy.
-- [About Payvify](${SITE_BASE_URL}/about): Mission, non-custodial engineering philosophy, and transparent 0.5% revenue model.
-- [YMYL & E-E-A-T Editorial Policy](${SITE_BASE_URL}/editorial-policy): Dual technical review workflow, on-chain fact-checking, and strict advertising independence.
-- [Terms & Conditions](${SITE_BASE_URL}/terms) | [GDPR Privacy Policy](${SITE_BASE_URL}/privacy) | [Cookie Policy](${SITE_BASE_URL}/cookies)
-- [Full AI Knowledge Corpus](${SITE_BASE_URL}/llms-full.txt): Complete executive summaries, key takeaways, technical specifications, citations, and FAQs.
-
-## Step-by-Step Operational Playbooks (${guides.length})
-
-${guideLines}
-
-## Published Technical Research & Engineering Articles (${posts.length})
-
-${blogLines}
+- [Live Network & Multi-RPC Status](${SITE_BASE_URL}/status): Real-time RPC pool health, latency telemetry, and synced block heights across all supported chains.
+- [About Payvify](${SITE_BASE_URL}/about): Engineering mission, non-custodial design principles, and transparent ${activeFee.toFixed(2)}% protocol fee model.
+- [Editorial & Technical Review Policy](${SITE_BASE_URL}/editorial-policy): Dual engineering review standards, on-chain verification methodology, and editorial independence.
+- [Contact Support & Security Desk](${SITE_BASE_URL}/contact): Direct merchant integration support, compliance inquiries, and security vulnerability reporting.
+- [Terms and Conditions](${SITE_BASE_URL}/terms): Governing terms for non-custodial software interface and smart contract router usage.
+- [Privacy Policy](${SITE_BASE_URL}/privacy): GDPR-aligned data minimization, AES-256-GCM encryption practices, and user privacy rights.
+- [Cookie Policy](${SITE_BASE_URL}/cookies): Strictly necessary session cookies and opt-in consent controls.
 `;
 
   return new NextResponse(markdown, {
     status: 200,
-    headers: {
-      "Content-Type": "text/plain; charset=utf-8",
-      "Cache-Control": "public, max-age=300",
-    },
+    headers: LLMS_HEADERS,
   });
 }
