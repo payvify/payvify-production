@@ -16,7 +16,7 @@ import {
   type InvoiceRow,
   type SecurityLogRow,
 } from "@/lib/db";
-import { getAuthenticatedUser } from "@/lib/auth-server";
+import { getUnlockedSuperAdmin } from "@/lib/admin-guard";
 import {
   getAmlEnforcementMode,
   listAmlScreenedAddresses,
@@ -60,6 +60,10 @@ export default async function AdminOverviewPage({
 }: {
   searchParams: Promise<{ tab?: string }>;
 }) {
+  // Must run before any data is loaded; the layout alone does not protect this page.
+  const admin = await getUnlockedSuperAdmin();
+  if (!admin) return null;
+
   const sp = await searchParams;
   const cookieStore = await cookies();
   const locale = resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
@@ -79,8 +83,7 @@ export default async function AdminOverviewPage({
       ? (requestedTab as AdminTabId)
       : "overview";
 
-  const auth = await getAuthenticatedUser();
-  const currentUserId = auth?.user.id || "";
+  const currentUserId = admin.user.id;
 
   await expireOverdueInvoices();
   const [

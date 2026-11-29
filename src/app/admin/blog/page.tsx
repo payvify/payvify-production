@@ -2,11 +2,16 @@ import React from "react";
 import { cookies } from "next/headers";
 import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
 import { query, type BlogPostRow, type GuideRow } from "@/lib/db";
+import { getUnlockedSuperAdmin } from "@/lib/admin-guard";
 import { AdminBlogClient } from "@/components/AdminBlogClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminBlogPage() {
+  // Must run before any data is loaded; the layout alone does not protect this page.
+  const admin = await getUnlockedSuperAdmin();
+  if (!admin) return null;
+
   const cookieStore = await cookies();
   const locale = resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
   const dict = getDictionary(locale);
