@@ -195,7 +195,18 @@ export function CheckoutClient({
       }
       params.set("label", invoice.merchant_name);
       params.set("message", `Order ${invoice.order_id}`);
-      paymentUri = `solana:${invoice.merchant_wallet}?${params.toString()}`;
+      const solTreasury = (invoice.treasury_wallet || "").trim();
+      const solHasFeeSplit =
+        Boolean(solTreasury) &&
+        solTreasury !== invoice.merchant_wallet &&
+        BigInt(invoice.fee_amount_units || "0") > 0n;
+      // A plain Solana Pay transfer names one recipient, so it cannot carry the
+      // platform fee. When the invoice has one, the QR is a transaction request
+      // instead: the wallet asks the server for the transaction, which contains
+      // both transfers.
+      paymentUri = solHasFeeSplit
+        ? `solana:${window.location.origin}/api/solana-pay/${invoice.invoice_id}`
+        : `solana:${invoice.merchant_wallet}?${params.toString()}`;
     } else if (invoice.network === "bitcoin") {
       paymentUri = `bitcoin:${invoice.merchant_wallet}?amount=${invoice.pay_amount}&label=${encodeURIComponent(invoice.merchant_name)}`;
     } else if (isEvmRouterInvoice) {

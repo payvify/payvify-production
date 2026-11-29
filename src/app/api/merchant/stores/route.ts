@@ -160,7 +160,10 @@ export async function POST(request: Request) {
       encryptAesGcm(apiKey),
       encryptAesGcm(webhookSecret),
       parsed.data.callback_url?.trim() || null,
-      parsed.data.default_settlement_mode || "auto",
+      // A new store cannot opt out of the router; see allow_direct_settlement.
+      parsed.data.default_settlement_mode === "router_split"
+        ? "router_split"
+        : "auto",
       wallet,
       wallet,
       wallet,
@@ -379,7 +382,12 @@ export async function PATCH(request: Request) {
     [
       sanitizePlainText(parsed.data.name, 80),
       parsed.data.callback_url?.trim() || null,
-      parsed.data.default_settlement_mode,
+      // Direct transfers skip the on-chain fee, so only the platform operator
+      // can turn them on for a store.
+      parsed.data.default_settlement_mode === "direct_p2p" &&
+      Number(store.allow_direct_settlement ?? 0) !== 1
+        ? "auto"
+        : parsed.data.default_settlement_mode,
       nextWallets.wallet_base,
       nextWallets.wallet_polygon,
       nextWallets.wallet_arbitrum,

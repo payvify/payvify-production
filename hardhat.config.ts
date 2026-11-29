@@ -30,6 +30,11 @@ const config: HardhatUserConfig = {
   networks: {
     hardhat: {
       chainId: 31337,
+      // FORK_URL runs the in-memory network as a copy of a live chain, so the
+      // contract can be exercised against the real token contracts for free.
+      ...(process.env.FORK_URL
+        ? { forking: { url: process.env.FORK_URL } }
+        : {}),
     },
     base: {
       url: process.env.RPC_BASE_MAINNET || "https://mainnet.base.org",

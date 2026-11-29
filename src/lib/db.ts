@@ -108,6 +108,8 @@ export interface MerchantRow {
   webhook_secret_encrypted: string;
   callback_url: string | null;
   default_settlement_mode: "auto" | "router_split" | "direct_p2p";
+  /** 1 when the platform operator lets this store take EVM payments without the router. */
+  allow_direct_settlement?: number;
   wallet_base: string;
   wallet_polygon: string;
   wallet_arbitrum: string;
@@ -147,6 +149,8 @@ export interface InvoiceRow {
   router_address: string | null;
   invoice_bytes32: string;
   micro_offset: number;
+  /** `fee_settlement` is a merchant paying their fee balance to the treasury. */
+  kind?: "payment" | "fee_settlement";
   status: "pending" | "confirming" | "paid" | "expired";
   tx_hash: string | null;
   payer_wallet: string | null;
@@ -1043,6 +1047,31 @@ const PAID_TX_UNIQUE_INDEX_DDL = `
 `;
 
 /**
+ * Fees that could not be taken on-chain (see fee-ledger.ts). Rows are signed:
+ * positive is owed, negative is paid. One row per invoice and kind, so settling
+ * the same invoice twice cannot record the fee twice.
+ */
+const FEE_LEDGER_DDL = `
+  ALTER TABLE invoices ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'payment';
+  ALTER TABLE merchants ADD COLUMN IF NOT EXISTS allow_direct_settlement INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE IF NOT EXISTS fee_ledger (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    merchant_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    amount_usd NUMERIC(18,6) NOT NULL,
+    invoice_id TEXT,
+    network TEXT,
+    note TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_fee_ledger_invoice_kind
+    ON fee_ledger (invoice_id, kind) WHERE invoice_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS idx_fee_ledger_user ON fee_ledger (user_id);
+  ALTER TABLE fee_ledger ENABLE ROW LEVEL SECURITY;
+`;
+
+/**
  * Schema changes for databases that already exist. The bootstrap fast path skips
  * all DDL once the content is seeded, so each change here carries a marker key in
  * `system_settings`; a missing marker sends the next cold start down the full
@@ -1057,6 +1086,7 @@ const MARKED_SCHEMA_MIGRATIONS: ReadonlyArray<{ key: string; sql: string }> = [
     key: "schema_invoice_tx_verified_v1",
     sql: "ALTER TABLE invoices ADD COLUMN IF NOT EXISTS tx_verified_at TEXT",
   },
+  { key: "schema_fee_ledger_v1", sql: FEE_LEDGER_DDL },
 ];
 
 async function applyMarkedSchemaMigrations(): Promise<void> {

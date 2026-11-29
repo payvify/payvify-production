@@ -82,6 +82,7 @@ npm run dev
 | `npm run aml:seed-ofac` | Load the sanctions screening list |
 | `npm run compile:contracts` | Compile `PayvifyRouter.sol` |
 | `npm run test:contracts` | Run the contract tests on Hardhat's in-memory network |
+| `FORK_URL=<rpc> FORK_NET=base npx hardhat run scripts/fork-check-router.ts` | Exercise the router against the real USDC/USDT contracts on a local copy of a chain (no funds needed); add `ROUTER_ADDRESS` to test a deployed contract |
 | `npm run deploy:<network>` | Deploy the router (`base`, `polygon`, `arbitrum`, `bsc`, `base-sepolia`) |
 
 ## How a payment is recognised
@@ -102,6 +103,20 @@ The fee on EVM is charged by each router contract at the rate stored in the cont
 Pushing to `main` deploys to production on Vercel. Schema migrations in `src/lib/db.ts` (`MARKED_SCHEMA_MIGRATIONS`) are applied on the first request after a deploy.
 
 The maintenance cron is defined in `vercel.json`. How quickly an unattended payment is noticed, and how quickly a failed webhook is retried, is the cron interval. Vercel's Hobby plan allows one run per day; a paid plan allows a schedule of minutes.
+
+## How the platform fee is collected
+
+The fee is taken on-chain wherever the chain allows it, and recorded as owed where it does not.
+
+| Rail | What happens to the fee |
+| --- | --- |
+| USDC / USDT on Base, Polygon, Arbitrum, BSC | The router contract sends the merchant share and the fee in the payer's own transaction. A store cannot opt out; only the operator can allow direct transfers for a store (Admin, Wallets). |
+| USDC / USDT / SOL on Solana | The payment carries two transfers. The checkout QR is a Solana Pay transaction request (`/api/solana-pay/<invoice>`), so a phone wallet gets both transfers too. A payment sent by hand to the merchant is still accepted, without the fee. |
+| Bitcoin | A wallet cannot split a payment, so the merchant receives everything. |
+
+Whenever a payment settles without its fee, the fee is written to `fee_ledger` by the same statement that marks the invoice paid. The balance is per account (all of a user's stores). At $5.00 (`FEE_BALANCE_LIMIT_USD` in `src/lib/fee-ledger.ts`) new invoices on rails that cannot take the fee are refused with `FEE_BALANCE_DUE`; router and Solana invoices keep working. The merchant pays the balance from the dashboard with an invoice that settles straight into the treasury, and the credit is written when that payment is confirmed on-chain. The operator sees every balance in Admin, Wallets and can forgive one with a recorded reason.
+
+A store whose payout wallet is the treasury itself owes nothing, and nothing accrues while the fee is set to zero.
 
 ## Smart contract
 

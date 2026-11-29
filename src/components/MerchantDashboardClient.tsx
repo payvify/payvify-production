@@ -15,6 +15,7 @@ import type { MerchantAffiliateDashboardView } from "@/lib/affiliates";
 import type { TranslationDictionary } from "@/i18n/en";
 import { FreelancerWorkspace } from "./FreelancerWorkspace";
 import { DeveloperWorkspace } from "./DeveloperWorkspace";
+import { FeeBalanceNotice } from "./FeeBalanceNotice";
 import { AffiliateDashboardPanel } from "./AffiliateDashboardPanel";
 import { OnboardingChecklist } from "./OnboardingChecklist";
 
@@ -247,6 +248,8 @@ export function MerchantDashboardClient({
           </div>
         </div>
       )}
+
+      {mode !== "affiliates" && <FeeBalanceNotice />}
 
       {/* Active Workspace Panel */}
       {mode === "affiliates" ? (

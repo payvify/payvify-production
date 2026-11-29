@@ -38,6 +38,11 @@ import { getRouterOnChainFeePercent } from "./router-onchain";
 import { optionalCallbackUrl } from "./callback-url-schema";
 import { isTestnetEnabled } from "./testnet";
 import { generateId, sanitizePlainText } from "./security";
+import { assertFeeBalanceAllowsRail } from "./fee-ledger-store";
+import {
+  SOLANA_RENT_EXEMPT_MIN_LAMPORTS,
+  isSolanaAccountRentExempt,
+} from "./solana-verifier";
 import {
   buildSolanaPaymentMemo,
   deriveSolanaReference,
@@ -211,6 +216,9 @@ function evaluateActiveTreasurySplit(params: {
   treasuryWallet: string;
   routerAddress: string | null;
   btcFeeMode: "direct_merchant_verified" | "atomic_multi_output";
+  currency?: SupportedCurrency;
+  /** Whether the Solana treasury account already holds the rent-exempt minimum. */
+  solanaTreasuryFunded?: boolean;
 }): boolean {
   if (params.resolvedMode !== "router_split" || params.feePercent <= 0) {
     return false;
@@ -228,10 +236,28 @@ function evaluateActiveTreasurySplit(params: {
 
   if (family === "solana") {
     const cleanTreas = (params.treasuryWallet || "").trim();
-    return (
-      isValidSolanaAddress(cleanTreas) &&
-      cleanTreas !== params.merchantWallet.trim()
-    );
+    if (
+      !isValidSolanaAddress(cleanTreas) ||
+      cleanTreas === params.merchantWallet.trim()
+    ) {
+      return false;
+    }
+    if (params.currency === "SOL") {
+      // Solana rejects a transfer that leaves the recipient with less than the
+      // rent-exempt minimum, and it rejects the whole transaction with it. A
+      // small fee sent to a treasury account that holds nothing would therefore
+      // make the invoice impossible to pay. Such an invoice is priced without a
+      // split; the fee is recorded as owed instead (see fee-ledger.ts).
+      const { feeUnits } = computeAtomicSplitUnits(
+        BigInt(params.payAmountUnits || "0"),
+        params.feePercent
+      );
+      return (
+        feeUnits >= SOLANA_RENT_EXEMPT_MIN_LAMPORTS ||
+        params.solanaTreasuryFunded === true
+      );
+    }
+    return true;
   }
 
   const cleanBtcTreas = (params.treasuryWallet || "").trim();
@@ -313,10 +339,31 @@ async function computeLockedAmountsForChain(params: {
     ).toString();
   }
 
+  // Only asked when it can change the answer: a SOL invoice whose fee is
+  // smaller than the rent-exempt minimum.
+  let solanaTreasuryFunded = false;
+  if (
+    params.currency === "SOL" &&
+    params.resolvedMode === "router_split" &&
+    params.feePercent > 0
+  ) {
+    const { feeUnits } = computeAtomicSplitUnits(
+      BigInt(payAmountUnits || "0"),
+      params.feePercent
+    );
+    if (feeUnits < SOLANA_RENT_EXEMPT_MIN_LAMPORTS) {
+      solanaTreasuryFunded = await isSolanaAccountRentExempt(
+        params.treasuryWallet
+      );
+    }
+  }
+
   const splitActive = evaluateActiveTreasurySplit({
     networkKey: params.networkKey,
     resolvedMode: params.resolvedMode,
     feePercent: params.feePercent,
+    currency: params.currency,
+    solanaTreasuryFunded,
     payAmountUnits,
     merchantWallet: params.merchantWallet,
     treasuryWallet: params.treasuryWallet,
@@ -346,7 +393,13 @@ async function computeLockedAmountsForChain(params: {
 
 export async function createInvoiceForMerchant(
   merchant: MerchantRow,
-  input: CreateInvoiceInput
+  input: CreateInvoiceInput,
+  /**
+   * Set by server code only, never from a request. `feeSettlement` creates the
+   * invoice a merchant uses to pay their fee balance: it is paid straight into
+   * the platform treasury and carries no fee of its own.
+   */
+  options?: { feeSettlement?: boolean }
 ) {
   await expireOverdueInvoices();
   const runtime = await getRuntimeConfig();
@@ -393,9 +446,27 @@ export async function createInvoiceForMerchant(
     throw new Error("Testnet invoices are disabled in current configuration.");
   }
 
-  const merchantWalletRaw = getMerchantWalletForNetwork(
-    merchant,
-    networkKey
+  const isFeeSettlement = Boolean(options?.feeSettlement);
+  let feeSettlementTreasury = "";
+  if (isFeeSettlement) {
+    if (getChainFamily(networkKey) !== "evm") {
+      throw new Error(
+        "The fee balance is paid in USDC or USDT on Base, Polygon, Arbitrum or BNB Smart Chain."
+      );
+    }
+    feeSettlementTreasury = (await getPlatformChainConfig(networkKey))
+      .treasuryWallet;
+    if (!feeSettlementTreasury) {
+      throw new Error(
+        `Fee payments are not available on ${netConfig.name} right now. Choose another network.`
+      );
+    }
+  }
+
+  const merchantWalletRaw = (
+    isFeeSettlement
+      ? feeSettlementTreasury
+      : getMerchantWalletForNetwork(merchant, networkKey)
   ).trim();
   let merchantWallet = merchantWalletRaw;
 
@@ -437,7 +508,11 @@ export async function createInvoiceForMerchant(
     const requestedMode =
       input.settlement_mode || merchant.default_settlement_mode || "auto";
 
-    if (requestedMode === "direct_p2p") {
+    // Skipping the router means skipping the on-chain fee, so it is the
+    // operator's decision per store, not a setting the merchant controls.
+    const mayRequestDirect =
+      Number(merchant.allow_direct_settlement ?? 0) === 1;
+    if (requestedMode === "direct_p2p" && mayRequestDirect) {
       resolvedMode = "direct_p2p";
     } else {
       resolvedMode = canSplitOnEvm ? "router_split" : "direct_p2p";
@@ -463,6 +538,18 @@ export async function createInvoiceForMerchant(
       feePercent > 0;
     resolvedMode = hasBtcTreasury ? "router_split" : "direct_p2p";
     normalizedTreasury = hasBtcTreasury ? treasuryWallet.trim() : "";
+  }
+
+  if (!isFeeSettlement) {
+    await assertFeeBalanceAllowsRail({
+      userId: merchant.user_id,
+      network: networkKey,
+      family,
+      resolvedMode,
+      platformFeePercent: runtime.effectiveFeePercent,
+      merchantWallet,
+      treasuryWallet,
+    });
   }
 
   const invoiceId = generateId("inv");
@@ -513,10 +600,13 @@ export async function createInvoiceForMerchant(
     : runtime.invoiceExpiryMinutes * 60 * 1000;
   const expiresAt = new Date(now.getTime() + ttlMs);
 
-  const callbackUrl =
-    (input.callback_url && input.callback_url.trim()) ||
-    merchant.callback_url ||
-    null;
+  // A fee payment is between the merchant and the platform; the store's order
+  // webhook is not told about it.
+  const callbackUrl = isFeeSettlement
+    ? null
+    : (input.callback_url && input.callback_url.trim()) ||
+      merchant.callback_url ||
+      null;
   const successUrl =
     (input.success_url && input.success_url.trim()) || null;
   const cleanDescription = input.description?.trim()
@@ -531,7 +621,7 @@ export async function createInvoiceForMerchant(
       treasury_wallet, router_address, invoice_bytes32, micro_offset,
       status, tx_hash, payer_wallet, confirmations, callback_url,
       success_url, metadata_json, allow_open_amount, description,
-      paid_at, expires_at, created_at, created_block
+      paid_at, expires_at, created_at, created_block, kind
     ) VALUES (
       $1, $2, $3, $4, $5, $6,
       $7, $8, $9, $10, $11, $12,
@@ -539,7 +629,7 @@ export async function createInvoiceForMerchant(
       $17, $18, $19, $20,
       'pending', NULL, NULL, 0, $21,
       $22, $23, $24, $25,
-      NULL, $26, $27, $28
+      NULL, $26, $27, $28, $29
     )`,
     [
       invoiceId,
@@ -570,6 +660,7 @@ export async function createInvoiceForMerchant(
       expiresAt.toISOString(),
       now.toISOString(),
       createdBlock,
+      isFeeSettlement ? "fee_settlement" : "payment",
     ]
   );
 
@@ -666,6 +757,24 @@ export async function lockOpenInvoiceAmount(
   const baseAmount = Math.round(clientAmount * 100) / 100;
   const { feePercent, treasuryWallet, routerAddress } =
     await getPlatformChainConfig(invoice.network);
+
+  // A payment link opened before the fee balance reached its limit must not
+  // keep taking payments on a paused rail.
+  const owner = await queryOne<{ user_id: string }>(
+    "SELECT user_id FROM merchants WHERE id = $1",
+    [invoice.merchant_id]
+  );
+  if (owner && invoice.kind !== "fee_settlement") {
+    await assertFeeBalanceAllowsRail({
+      userId: owner.user_id,
+      network: invoice.network,
+      family: getChainFamily(invoice.network),
+      resolvedMode: invoice.settlement_mode,
+      platformFeePercent: runtime.effectiveFeePercent,
+      merchantWallet: invoice.merchant_wallet,
+      treasuryWallet,
+    });
+  }
 
   const locked = await computeLockedAmountsForChain({
     networkKey: invoice.network,

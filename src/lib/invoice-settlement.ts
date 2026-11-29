@@ -1,5 +1,7 @@
+import { randomBytes } from "node:crypto";
 import { execute, queryOne, type InvoiceRow } from "./db";
 import { getRuntimeConfig, sendAdminTelegramAlert } from "./runtime-config";
+import { isSameWallet, owedFeePercentIfUncollected } from "./fee-ledger";
 import { dispatchInvoiceWebhook } from "./webhooks";
 import { recordAffiliateCommissionForInvoice } from "./affiliates";
 
@@ -66,6 +68,10 @@ async function reloadInvoice(invoice: InvoiceRow): Promise<InvoiceRow> {
 }
 
 async function runPostSettlementEffects(invoice: InvoiceRow): Promise<void> {
+  // A merchant paying their fee balance is not a customer order: no commission,
+  // no order webhook.
+  if (invoice.kind === "fee_settlement") return;
+
   await recordAffiliateCommissionForInvoice(invoice.id);
   await dispatchInvoiceWebhook(invoice.id);
 
@@ -127,23 +133,64 @@ export async function settleInvoiceAsPaid(params: {
     return { outcome: "tx_already_used", invoice };
   }
 
+  // What to record as owed if this payment settles with no on-chain fee. The
+  // ledger row is written by the same statement that marks the invoice paid, so
+  // a payment can never be recorded without its fee, or the fee twice.
+  const runtime = await getRuntimeConfig();
+  const owedFeePercent = owedFeePercentIfUncollected({
+    kind: invoice.kind ?? "payment",
+    platformFeePercent: runtime.effectiveFeePercent,
+    merchantIsTreasury: isSameWallet(
+      invoice.network,
+      invoice.merchant_wallet,
+      runtime.treasuries[invoice.network as keyof typeof runtime.treasuries]
+    ),
+  });
+
   let rowCount = 0;
   try {
-    const res = await execute(
-      `UPDATE invoices
-       SET status = 'paid',
-           tx_hash = $1,
-           payer_wallet = COALESCE($2, payer_wallet),
-           confirmations = $3,
-           metadata_json = $4,
-           paid_at = $5,
-           tx_verified_at = $5,
-           settlement_mode = CASE WHEN $7::boolean THEN 'direct_p2p' ELSE settlement_mode END,
-           fee_percent = CASE WHEN $7::boolean THEN 0 ELSE fee_percent END,
-           fee_amount = CASE WHEN $7::boolean THEN '0.00' ELSE fee_amount END,
-           merchant_amount = CASE WHEN $7::boolean THEN $8 ELSE merchant_amount END,
-           treasury_wallet = CASE WHEN $7::boolean THEN '' ELSE treasury_wallet END
-       WHERE id = $6 AND status != 'paid'`,
+    const res = await queryOne<{ updated: number }>(
+      `WITH upd AS (
+         UPDATE invoices
+         SET status = 'paid',
+             tx_hash = $1,
+             payer_wallet = COALESCE($2, payer_wallet),
+             confirmations = $3,
+             metadata_json = $4,
+             paid_at = $5,
+             tx_verified_at = $5,
+             settlement_mode = CASE WHEN $7::boolean THEN 'direct_p2p' ELSE settlement_mode END,
+             fee_percent = CASE WHEN $7::boolean THEN 0 ELSE fee_percent END,
+             fee_amount = CASE WHEN $7::boolean THEN '0.00' ELSE fee_amount END,
+             merchant_amount = CASE WHEN $7::boolean THEN $8 ELSE merchant_amount END,
+             treasury_wallet = CASE WHEN $7::boolean THEN '' ELSE treasury_wallet END
+         WHERE id = $6 AND status != 'paid'
+         RETURNING id, merchant_id, base_amount, network, settlement_mode, kind
+       ),
+       ledger AS (
+         INSERT INTO fee_ledger
+           (id, user_id, merchant_id, kind, amount_usd, invoice_id, network, note, created_at)
+         SELECT $9, m.user_id, upd.merchant_id,
+                CASE WHEN upd.kind = 'fee_settlement' THEN 'payment' ELSE 'accrual' END,
+                CASE WHEN upd.kind = 'fee_settlement'
+                     THEN -ROUND(upd.base_amount::numeric, 6)
+                     ELSE ROUND(upd.base_amount::numeric * $10::numeric / 100, 6) END,
+                upd.id, upd.network,
+                CASE WHEN upd.kind = 'fee_settlement'
+                     THEN 'Fee balance payment'
+                     ELSE 'Platform fee not collected on-chain' END,
+                $5
+         FROM upd
+         JOIN merchants m ON m.id = upd.merchant_id
+         WHERE upd.kind = 'fee_settlement'
+            OR (
+              upd.settlement_mode = 'direct_p2p'
+              AND ROUND(upd.base_amount::numeric * $10::numeric / 100, 6) > 0
+            )
+         ON CONFLICT DO NOTHING
+         RETURNING 1
+       )
+       SELECT (SELECT COUNT(*) FROM upd)::int AS updated`,
       [
         txHash,
         params.payerWallet ?? null,
@@ -153,9 +200,11 @@ export async function settleInvoiceAsPaid(params: {
         invoice.id,
         recordWithoutFee,
         fullMerchantAmount,
+        `fl_${randomBytes(12).toString("hex")}`,
+        owedFeePercent,
       ]
     );
-    rowCount = res.rowCount;
+    rowCount = Number(res?.updated ?? 0);
   } catch (err) {
     // Lost a race against another invoice settling with the same transaction.
     if (isUniqueViolation(err)) {

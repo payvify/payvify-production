@@ -138,7 +138,8 @@ export default async function AdminOverviewPage({
          COALESCE(SUM(base_amount), 0) AS gmv,
          COALESCE(SUM(NULLIF(fee_amount, '')::DOUBLE PRECISION), 0) AS fees,
          COUNT(*)::int AS paid_count
-       FROM invoices WHERE status = 'paid'`
+       FROM invoices
+       WHERE status = 'paid' AND COALESCE(kind, 'payment') <> 'fee_settlement'`
     ),
     queryOne<{ c: number }>(
       "SELECT COUNT(*)::int AS c FROM invoices WHERE status IN ('pending', 'confirming')"

@@ -189,6 +189,37 @@ export async function findSolanaSignaturesForInvoice(
   }
 }
 
+/** Lamports a plain account must hold to exist; below it a transfer in is rejected. */
+export const SOLANA_RENT_EXEMPT_MIN_LAMPORTS = 890_880n;
+
+const rentExemptCache = new Map<string, { at: number; funded: boolean }>();
+
+/**
+ * Whether an account already holds the rent-exempt minimum, so that any amount
+ * can be sent to it. An account that cannot be read counts as not funded: the
+ * caller then avoids sending it a small amount.
+ */
+export async function isSolanaAccountRentExempt(
+  address: string
+): Promise<boolean> {
+  const clean = (address || "").trim();
+  if (!clean) return false;
+  const cached = rentExemptCache.get(clean);
+  if (cached && Date.now() - cached.at < 5 * 60 * 1000) return cached.funded;
+  try {
+    const result = await solanaJsonRpc<{ value?: number }>("getBalance", [
+      clean,
+      { commitment: "confirmed" },
+    ]);
+    const lamports = BigInt(Math.max(0, Math.floor(Number(result?.value ?? 0))));
+    const funded = lamports >= SOLANA_RENT_EXEMPT_MIN_LAMPORTS;
+    rentExemptCache.set(clean, { at: Date.now(), funded });
+    return funded;
+  } catch {
+    return false;
+  }
+}
+
 export async function getLatestSolanaBlockhash(): Promise<{
   blockhash: string;
   lastValidBlockHeight: number;

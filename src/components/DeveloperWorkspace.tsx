@@ -767,14 +767,16 @@ export function DeveloperWorkspace({
                     className="w-full px-3 py-2 rounded-xl bg-carbon-950 border border-slate-800 text-xs text-white"
                   >
                     <option value="auto">
-                      Auto (Router Split if deployed, else Direct P2P)
+                      Auto (router split wherever a router is deployed)
                     </option>
                     <option value="router_split">
                       Prefer Smart Contract Router Split
                     </option>
-                    <option value="direct_p2p">
-                      Force Direct P2P Micro-Decimal Mode
-                    </option>
+                    {editSettlementMode === "direct_p2p" && (
+                      <option value="direct_p2p">
+                        Direct transfer (only if enabled for your store by Payvify)
+                      </option>
+                    )}
                   </select>
                 </div>
                 <div className="sm:col-span-2">

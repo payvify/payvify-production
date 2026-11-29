@@ -125,7 +125,7 @@ export default async function AboutPage() {
                 2. Direct P2P Micro-Decimal Settlement (direct_p2p)
               </div>
               <p className="text-xs text-slate-400 leading-relaxed">
-                When a buyer scans a QR code from a mobile wallet or exchange withdrawal, funds travel peer-to-peer straight to your wallet address using a collision-free 4-decimal micro-offset verified via live RPC event logs.
+                Bitcoin payments, and stablecoin payments on a network where no router is deployed, travel peer-to-peer straight to your wallet address. The platform fee cannot be taken from such a payment on-chain, so it is added to a fee balance shown in your dashboard. When that balance reaches $5.00, those payment methods pause until you pay it; payments through the router are never affected.
               </p>
             </div>
           </div>

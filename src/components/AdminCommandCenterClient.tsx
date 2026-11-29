@@ -51,6 +51,7 @@ import {
 } from "./AdminSettingsClient";
 import { AdminIntegrationsClient } from "./AdminIntegrationsClient";
 import { AdminWalletsClient } from "./AdminWalletsClient";
+import { AdminFeeBalancesPanel } from "./AdminFeeBalancesPanel";
 import { AdminSecurity2FaClient } from "./AdminSecurity2FaClient";
 import { AdminAdsClient } from "./AdminAdsClient";
 import {
@@ -344,6 +345,7 @@ export function AdminCommandCenterClient({
               initialDeployerGas={deployerGasInitial}
               initialWarnings={treasuryWarnings}
             />
+            {activeTab === "wallets" && <AdminFeeBalancesPanel />}
           </div>
         </div>
 
