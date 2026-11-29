@@ -15,7 +15,7 @@ import { extractClientIp, sanitizePlainText } from "@/lib/security";
 
 const PublicProfilePaySchema = z.object({
   amount: z
-    .number({ invalid_type_error: "Enter a valid USD amount" })
+    .number({ error: "Enter a valid USD amount" })
     .min(0.1, "Payment amount is below minimum threshold")
     .max(10000000, "Maximum payment amount exceeded"),
   currency: z.enum(["USDC", "USDT", "SOL", "BTC"]),

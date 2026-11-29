@@ -61,7 +61,7 @@ export class CheckoutPausedError extends Error {
 
 export const BaseCreateInvoiceSchema = z.object({
   amount: z
-    .number({ invalid_type_error: "amount must be a number" })
+    .number({ error: "amount must be a number" })
     .min(0, "Amount cannot be negative")
     .max(10000000, "Maximum single invoice amount exceeded")
     .default(0),
@@ -89,7 +89,7 @@ export const BaseCreateInvoiceSchema = z.object({
     .optional()
     .or(z.literal("")),
   settlement_mode: z.enum(["auto", "router_split", "direct_p2p"]).optional(),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const CreateInvoiceSchema = BaseCreateInvoiceSchema.superRefine(

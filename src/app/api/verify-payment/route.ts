@@ -51,10 +51,8 @@ const VerifyPaymentSchema = z
         "bitcoin",
       ],
       {
-        errorMap: () => ({
-          message:
-            "Unsupported network. Expected one of: base, polygon, arbitrum, bsc, solana, bitcoin, base_sepolia.",
-        }),
+        error:
+          "Unsupported network. Expected one of: base, polygon, arbitrum, bsc, solana, bitcoin, base_sepolia.",
       }
     ),
     payer_wallet: z.string().optional(),

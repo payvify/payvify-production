@@ -94,6 +94,10 @@ export default async function RootLayout({
     <html
       lang={locale}
       className={`${plusJakarta.variable} ${jetbrainsMono.variable}`}
+      // globals.css sets `scroll-behavior: smooth`. Next.js 16 no longer turns
+      // that off during route changes unless asked to with this attribute;
+      // without it every navigation would animate a scroll to the top.
+      data-scroll-behavior="smooth"
     >
       <body className="font-sans bg-carbon-950 text-slate-50 antialiased selection:bg-emerald-500/30 selection:text-emerald-200 flex flex-col min-h-screen">
         <CookieConsentProvider
