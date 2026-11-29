@@ -7,6 +7,10 @@ import {
 } from "./chain-constants";
 import { checkAddressAmlRisk, type AmlRiskCategory } from "./aml-screening";
 import { withEndpointUrlFailover } from "./rpc-manager";
+import {
+  BITCOIN_BLOCK_TIME_SKEW_SECONDS,
+  checkTransactionRecency,
+} from "./payment-recency";
 
 export type BitcoinFeeMode =
   | "atomic_multi_output"
@@ -138,18 +142,32 @@ function sumVoutSatoshisForAddress(
   return sum;
 }
 
-function doesUtxoMatchExpectedOutputs(params: {
+/**
+ * Decides whether a transaction's outputs pay this invoice.
+ *
+ * With `requireExactMerchantAmount` the merchant output must equal the invoiced
+ * satoshis exactly. The automatic address scan uses it: every invoice of a store
+ * pays the same static address, so "at least the amount" would let a small
+ * invoice claim the payment made for a larger one. An explicitly submitted txid
+ * still accepts an overpayment.
+ */
+export function doesUtxoMatchExpectedOutputs(params: {
   tx: EsploraTx;
   totalSats: bigint;
   feePercent: number;
   merchantAddress: string;
   treasuryAddress: string | null;
   feeMode: BitcoinFeeMode;
+  requireExactMerchantAmount?: boolean;
 }): boolean {
   const merchantOutSats = sumVoutSatoshisForAddress(
     params.tx.vout,
     params.merchantAddress
   );
+  const merchantReceived = (expected: bigint): boolean =>
+    params.requireExactMerchantAmount
+      ? merchantOutSats === expected
+      : merchantOutSats >= expected;
 
   const hasValidTreasury =
     Boolean(params.treasuryAddress) &&
@@ -174,20 +192,20 @@ function doesUtxoMatchExpectedOutputs(params: {
     expectedFeeSats >= BITCOIN_DUST_LIMIT_SATS
   ) {
     return (
-      merchantOutSats >= expectedMerchantSats &&
+      merchantReceived(expectedMerchantSats) &&
       treasuryOutSats >= expectedFeeSats
     );
   }
 
   // direct_merchant_verified OR expectedFeeSats < 546n (Bitcoin dust limit) OR no treasury configured:
   // Accept full invoice satoshis to merchant (or valid atomic multi-output if sender used PSBT).
-  if (merchantOutSats >= params.totalSats) {
+  if (merchantReceived(params.totalSats)) {
     return true;
   }
   if (
     hasValidTreasury &&
     expectedFeeSats >= BITCOIN_DUST_LIMIT_SATS &&
-    merchantOutSats >= expectedMerchantSats &&
+    merchantReceived(expectedMerchantSats) &&
     treasuryOutSats >= expectedFeeSats
   ) {
     return true;
@@ -210,6 +228,8 @@ export async function verifyBitcoinPayment(params: {
   btcMinConfirmations?: number;
   createdAtIso?: string | null;
   invoiceId?: string | null;
+  /** Returns false for a txid that already settled a different invoice. */
+  isTxAvailable?: (txid: string) => Promise<boolean>;
   esploraAdapter?: EsploraProviderAdapter;
 }): Promise<BitcoinVerificationOutcome> {
   const merchantAddr = (params.merchantBitcoinAddress || "").trim();
@@ -291,6 +311,33 @@ export async function verifyBitcoinPayment(params: {
         reason: "INSUFFICIENT_BTC_OUTPUT",
       };
     }
+
+    // A confirmed transaction that predates the invoice cannot be its payment.
+    if (candidateTx.status?.confirmed) {
+      const recency = checkTransactionRecency({
+        blockTimeUnixSeconds: candidateTx.status.block_time,
+        invoiceCreatedAtIso: params.createdAtIso,
+        skewSeconds: BITCOIN_BLOCK_TIME_SKEW_SECONDS,
+      });
+      if (recency !== "ok") {
+        return {
+          matched: false,
+          status: "pending",
+          reason:
+            recency === "predates_invoice"
+              ? "TX_PREDATES_INVOICE"
+              : "TX_TIME_UNAVAILABLE",
+        };
+      }
+    }
+
+    if (params.isTxAvailable && !(await params.isTxAvailable(candidateTx.txid))) {
+      return {
+        matched: false,
+        status: "pending",
+        reason: "TX_ALREADY_USED",
+      };
+    }
   } else if (adapter.getAddressTxs) {
     // Optional automatic QR UTXO discovery by merchant address
     try {
@@ -309,18 +356,24 @@ export async function verifyBitcoinPayment(params: {
           continue;
         }
         if (
-          doesUtxoMatchExpectedOutputs({
+          !doesUtxoMatchExpectedOutputs({
             tx,
             totalSats,
             feePercent: params.feePercent,
             merchantAddress: merchantAddr,
             treasuryAddress: treasuryClean,
             feeMode,
+            requireExactMerchantAmount: true,
           })
         ) {
-          candidateTx = tx;
-          break;
+          continue;
         }
+        // Skip a transfer that already paid another invoice and keep scanning.
+        if (params.isTxAvailable && !(await params.isTxAvailable(tx.txid))) {
+          continue;
+        }
+        candidateTx = tx;
+        break;
       }
     } catch {
       return { matched: false, status: "pending" };

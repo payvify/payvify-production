@@ -9,16 +9,14 @@ import {
   type InvoiceRow,
   type MerchantRow,
 } from "@/lib/db";
-import {
-  getRuntimeConfig,
-  sendAdminTelegramAlert,
-} from "@/lib/runtime-config";
+import { getRuntimeConfig } from "@/lib/runtime-config";
 import {
   isEvmNetwork,
   isValidBitcoinTxid,
   isValidSolanaSignature,
   verifyInvoiceOnChain,
 } from "@/lib/chains";
+import { isValidAddressForScope } from "@/lib/address-validation";
 import { verifySolanaPayment } from "@/lib/solana-verifier";
 import {
   verifyBitcoinPayment,
@@ -28,14 +26,31 @@ import {
   lockOpenInvoiceAmount,
   serializeInvoicePublic,
 } from "@/lib/invoices";
-import { dispatchInvoiceWebhook } from "@/lib/webhooks";
-import { recordAffiliateCommissionForInvoice } from "@/lib/affiliates";
+import {
+  isTxHashSettledOnAnotherInvoice,
+  markInvoiceConfirming,
+  releaseRejectedTxHint,
+  settleInvoiceAsPaid,
+} from "@/lib/invoice-settlement";
 import { extractClientIp } from "@/lib/security";
 import {
   appendAmlFlagToInvoiceMetadata,
   checkAddressAmlRisk,
 } from "@/lib/aml-screening";
 
+function isWellFormedTxIdForNetwork(network: string, txId: string): boolean {
+  if (network === "solana") return isValidSolanaSignature(txId);
+  if (network === "bitcoin") return isValidBitcoinTxid(txId);
+  return /^0x[0-9a-fA-F]{64}$/.test(txId);
+}
+
+/**
+ * Public invoice status. While the invoice is open this also re-runs on-chain
+ * verification, so the checkout page's polling is what detects the payment.
+ *
+ * This handler never stores anything the caller supplies: a transaction is bound
+ * to the invoice only after the verifier has matched it on-chain.
+ */
 export async function GET(
   request: Request,
   context: { params: Promise<{ invoice_id: string }> }
@@ -73,40 +88,24 @@ export async function GET(
     );
   }
 
-  const url = new URL(request.url);
-  const queryTxHash = url.searchParams.get("tx_hash")?.trim() || null;
-
-  if (
-    queryTxHash &&
-    !invoice.tx_hash &&
-    (invoice.status === "pending" || invoice.status === "confirming")
-  ) {
-    const validForChain =
-      invoice.network === "solana"
-        ? isValidSolanaSignature(queryTxHash)
-        : invoice.network === "bitcoin"
-          ? isValidBitcoinTxid(queryTxHash)
-          : /^0x[0-9a-fA-F]{64}$/.test(queryTxHash);
-
-    if (validForChain) {
-      await execute(
-        "UPDATE invoices SET tx_hash = $1, status = 'confirming' WHERE id = $2 AND status = 'pending'",
-        [queryTxHash, invoice.id]
-      );
-      const reloaded = await queryOne<InvoiceRow>(
-        "SELECT * FROM invoices WHERE id = $1",
-        [invoice_id]
-      );
-      if (reloaded) invoice = reloaded;
-    }
-  }
-
   if (invoice.status === "pending" || invoice.status === "confirming") {
-    if (invoice.network === "solana" && invoice.tx_hash) {
+    const invoiceId = invoice.id;
+    const invoiceNetwork = invoice.network;
+    const isTxAvailable = async (txHash: string): Promise<boolean> =>
+      !(await isTxHashSettledOnAnotherInvoice({
+        network: invoiceNetwork,
+        txHash,
+        invoiceId,
+      }));
+
+    if (invoice.network === "solana") {
+      // Solana has no address scan: verification needs the signature the payer
+      // submitted through `submit_tx`.
       if (
-        invoice.currency === "SOL" ||
-        invoice.currency === "USDC" ||
-        invoice.currency === "USDT"
+        invoice.tx_hash &&
+        (invoice.currency === "SOL" ||
+          invoice.currency === "USDC" ||
+          invoice.currency === "USDT")
       ) {
         const solRes = await verifySolanaPayment({
           signature: invoice.tx_hash,
@@ -116,46 +115,29 @@ export async function GET(
           merchantSolanaAddress: invoice.merchant_wallet,
           treasurySolanaAddress: invoice.treasury_wallet,
           invoiceId: invoice.id,
+          createdAtIso: invoice.created_at,
         });
 
         if (solRes.matched && !solRes.amlBlocked) {
-          let metaJson = invoice.metadata_json;
-          if (solRes.amlFlagged) {
-            metaJson = appendAmlFlagToInvoiceMetadata(
-              invoice.metadata_json,
-              solRes.amlFlagged.riskCategory,
-              solRes.amlFlagged.address
-            );
-          }
-          const paidAt = new Date().toISOString();
-          const updateRes = await execute(
-            `UPDATE invoices
-             SET status = 'paid',
-                 tx_hash = COALESCE($1, tx_hash),
-                 payer_wallet = COALESCE($2, payer_wallet),
-                 confirmations = 1,
-                 metadata_json = $3,
-                 paid_at = $4
-             WHERE id = $5 AND status != 'paid'`,
-            [
-              solRes.txHash ?? null,
-              solRes.payerWallet ?? null,
-              metaJson,
-              paidAt,
-              invoice.id,
-            ]
-          );
+          const metaJson = solRes.amlFlagged
+            ? appendAmlFlagToInvoiceMetadata(
+                invoice.metadata_json,
+                solRes.amlFlagged.riskCategory,
+                solRes.amlFlagged.address
+              )
+            : invoice.metadata_json;
 
-          const reloaded = await queryOne<InvoiceRow>(
-            "SELECT * FROM invoices WHERE id = $1",
-            [invoice.id]
-          );
-          if (reloaded) invoice = reloaded;
-
-          if (updateRes.rowCount > 0) {
-            await recordAffiliateCommissionForInvoice(invoice.id);
-            await dispatchInvoiceWebhook(invoice.id);
-          }
+          const settlement = await settleInvoiceAsPaid({
+            invoice,
+            txHash: solRes.txHash ?? invoice.tx_hash,
+            payerWallet: solRes.payerWallet ?? null,
+            confirmations: solRes.confirmations ?? 1,
+            metadataJson: metaJson,
+          });
+          invoice =
+            settlement.outcome === "tx_already_used"
+              ? await releaseRejectedTxHint(invoice)
+              : settlement.invoice;
         }
       }
     } else if (invoice.network === "bitcoin") {
@@ -173,80 +155,35 @@ export async function GET(
         btcMinConfirmations: btcMinConf,
         createdAtIso: invoice.created_at,
         invoiceId: invoice.id,
+        isTxAvailable,
       });
 
       if (btcRes.matched && !btcRes.amlBlocked && btcRes.txHash) {
-        const dup = await queryOne<{ id: string }>(
-          "SELECT id FROM invoices WHERE LOWER(tx_hash) = LOWER($1) AND id != $2",
-          [btcRes.txHash, invoice.id]
-        );
-
-        if (!dup) {
-          let metaJson = invoice.metadata_json;
-          if (btcRes.amlFlagged) {
-            metaJson = appendAmlFlagToInvoiceMetadata(
+        const metaJson = btcRes.amlFlagged
+          ? appendAmlFlagToInvoiceMetadata(
               invoice.metadata_json,
               btcRes.amlFlagged.riskCategory,
               btcRes.amlFlagged.address
-            );
-          }
+            )
+          : invoice.metadata_json;
 
-          if (btcRes.status === "paid") {
-            const paidAt = new Date().toISOString();
-            const updateRes = await execute(
-              `UPDATE invoices
-               SET status = 'paid',
-                   tx_hash = COALESCE($1, tx_hash),
-                   payer_wallet = COALESCE($2, payer_wallet),
-                   confirmations = $3,
-                   metadata_json = $4,
-                   paid_at = $5
-               WHERE id = $6 AND status != 'paid'`,
-              [
-                btcRes.txHash,
-                btcRes.payerWallet ?? null,
-                btcRes.confirmations ?? 1,
-                metaJson,
-                paidAt,
-                invoice.id,
-              ]
-            );
-
-            const reloaded = await queryOne<InvoiceRow>(
-              "SELECT * FROM invoices WHERE id = $1",
-              [invoice.id]
-            );
-            if (reloaded) invoice = reloaded;
-
-            if (updateRes.rowCount > 0) {
-              await recordAffiliateCommissionForInvoice(invoice.id);
-              await dispatchInvoiceWebhook(invoice.id);
-            }
-          } else {
-            await execute(
-              `UPDATE invoices
-               SET status = 'confirming',
-                   tx_hash = COALESCE($1, tx_hash),
-                   payer_wallet = COALESCE($2, payer_wallet),
-                   confirmations = $3,
-                   metadata_json = $4
-               WHERE id = $5 AND status != 'paid'`,
-              [
-                btcRes.txHash,
-                btcRes.payerWallet ?? null,
-                btcRes.confirmations ?? 0,
-                metaJson,
-                invoice.id,
-              ]
-            );
-
-            const reloaded = await queryOne<InvoiceRow>(
-              "SELECT * FROM invoices WHERE id = $1",
-              [invoice.id]
-            );
-            if (reloaded) invoice = reloaded;
-          }
-        }
+        const settlement =
+          btcRes.status === "paid"
+            ? await settleInvoiceAsPaid({
+                invoice,
+                txHash: btcRes.txHash,
+                payerWallet: btcRes.payerWallet ?? null,
+                confirmations: btcRes.confirmations ?? 1,
+                metadataJson: metaJson,
+              })
+            : await markInvoiceConfirming({
+                invoice,
+                txHash: btcRes.txHash,
+                payerWallet: btcRes.payerWallet ?? null,
+                confirmations: btcRes.confirmations ?? 0,
+                metadataJson: metaJson,
+              });
+        invoice = settlement.invoice;
       }
     } else if (isEvmNetwork(invoice.network)) {
       const verification = await verifyInvoiceOnChain({
@@ -259,9 +196,10 @@ export async function GET(
         expectedUnits: invoice.pay_amount_units,
         submittedTxHash: invoice.tx_hash,
         createdBlock: invoice.created_block,
+        isTxHashAvailable: isTxAvailable,
       });
 
-      if (verification.matched) {
+      if (verification.matched && verification.txHash) {
         let pollMetadataJson = invoice.metadata_json;
         let amlBlocked = false;
 
@@ -282,59 +220,24 @@ export async function GET(
           }
         }
 
-        if (!amlBlocked && verification.status === "paid") {
-          const paidAt = new Date().toISOString();
-          const updateRes = await execute(
-            `UPDATE invoices
-             SET status = 'paid',
-                 tx_hash = COALESCE($1, tx_hash),
-                 payer_wallet = COALESCE($2, payer_wallet),
-                 confirmations = $3,
-                 metadata_json = $4,
-                 paid_at = $5
-             WHERE id = $6 AND status != 'paid'`,
-            [
-              verification.txHash ?? null,
-              verification.payerWallet ?? null,
-              verification.confirmations ?? 1,
-              pollMetadataJson,
-              paidAt,
-              invoice.id,
-            ]
-          );
-
-          const reloaded = await queryOne<InvoiceRow>(
-            "SELECT * FROM invoices WHERE id = $1",
-            [invoice.id]
-          );
-          if (reloaded) invoice = reloaded;
-
-          if (updateRes.rowCount > 0) {
-            await recordAffiliateCommissionForInvoice(invoice.id);
-            await dispatchInvoiceWebhook(invoice.id);
-          }
-        } else if (!amlBlocked && verification.status === "confirming") {
-          await execute(
-            `UPDATE invoices
-             SET status = 'confirming',
-                 tx_hash = COALESCE($1, tx_hash),
-                 payer_wallet = COALESCE($2, payer_wallet),
-                 confirmations = $3,
-                 metadata_json = $4
-             WHERE id = $5 AND status != 'paid'`,
-            [
-              verification.txHash ?? null,
-              verification.payerWallet ?? null,
-              verification.confirmations ?? 1,
-              pollMetadataJson,
-              invoice.id,
-            ]
-          );
-          const reloaded = await queryOne<InvoiceRow>(
-            "SELECT * FROM invoices WHERE id = $1",
-            [invoice.id]
-          );
-          if (reloaded) invoice = reloaded;
+        if (!amlBlocked) {
+          const settlement =
+            verification.status === "paid"
+              ? await settleInvoiceAsPaid({
+                  invoice,
+                  txHash: verification.txHash,
+                  payerWallet: verification.payerWallet ?? null,
+                  confirmations: verification.confirmations ?? 1,
+                  metadataJson: pollMetadataJson,
+                })
+              : await markInvoiceConfirming({
+                  invoice,
+                  txHash: verification.txHash,
+                  payerWallet: verification.payerWallet ?? null,
+                  confirmations: verification.confirmations ?? 1,
+                  metadataJson: pollMetadataJson,
+                });
+          invoice = settlement.invoice;
         }
       }
     }
@@ -367,6 +270,15 @@ export async function POST(
   context: { params: Promise<{ invoice_id: string }> }
 ) {
   const { invoice_id } = await context.params;
+  const ip = extractClientIp(request.headers);
+  const rl = await checkRateLimit(`inv_action:${ip}`, 60, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many requests. Please wait before retrying." },
+      { status: 429 }
+    );
+  }
+
   await expireOverdueInvoices();
 
   let invoice = await queryOne<InvoiceRow>(
@@ -415,46 +327,44 @@ export async function POST(
       );
     }
     const cleanTx = parsed.data.tx_hash.trim();
-    const isValidTx =
-      invoice.network === "solana"
-        ? isValidSolanaSignature(cleanTx)
-        : invoice.network === "bitcoin"
-          ? isValidBitcoinTxid(cleanTx)
-          : /^0x[0-9a-fA-F]{64}$/.test(cleanTx);
-
-    if (!isValidTx) {
+    if (!isWellFormedTxIdForNetwork(invoice.network, cleanTx)) {
       return NextResponse.json(
         { error: "Malformed transaction identifier for selected network." },
         { status: 400 }
       );
     }
 
-    const duplicateTx = await (invoice.network === "solana"
-      ? queryOne<{ id: string }>(
-          "SELECT id FROM invoices WHERE tx_hash = $1 AND id != $2",
-          [cleanTx, invoice.id]
-        )
-      : queryOne<{ id: string }>(
-          "SELECT id FROM invoices WHERE LOWER(tx_hash) = LOWER($1) AND id != $2",
-          [cleanTx, invoice.id]
-        ));
-
-    if (duplicateTx) {
+    if (
+      await isTxHashSettledOnAnotherInvoice({
+        network: invoice.network,
+        txHash: cleanTx,
+        invoiceId: invoice.id,
+      })
+    ) {
       return NextResponse.json(
         {
           error:
-            "Transaction replay rejected: this tx_hash is already bound to another invoice.",
+            "Transaction replay rejected: this transaction has already settled another invoice.",
           code: "TX_REPLAY_REJECTED",
         },
         { status: 409 }
       );
     }
+
     if (invoice.status === "pending" || invoice.status === "confirming") {
+      // The submitted hash is an unverified hint for the next verification pass.
+      // It reserves nothing: only a matched, settled transaction is unique.
+      const claimedPayer = parsed.data.payer_wallet?.trim() || "";
+      const payerWallet =
+        claimedPayer && isValidAddressForScope(claimedPayer, invoice.network)
+          ? claimedPayer
+          : null;
+
       await execute(
         `UPDATE invoices
          SET tx_hash = $1, payer_wallet = COALESCE($2, payer_wallet), status = 'confirming'
          WHERE id = $3 AND status != 'paid'`,
-        [cleanTx, parsed.data.payer_wallet?.trim() || null, invoice.id]
+        [cleanTx, payerWallet, invoice.id]
       );
       const reloaded = await queryOne<InvoiceRow>(
         "SELECT * FROM invoices WHERE id = $1",
@@ -489,44 +399,16 @@ export async function POST(
     }
 
     if (invoice.status !== "paid") {
-      const mockTxHash = `0x${crypto.randomBytes(32).toString("hex")}`;
-      const mockPayer =
-        parsed.data.payer_wallet ||
-        "0x000000000000000000000000000000000000dEaD";
-      const paidAt = new Date().toISOString();
-
-      const updateRes = await execute(
-        `UPDATE invoices
-         SET status = 'paid',
-             tx_hash = $1,
-             payer_wallet = $2,
-             confirmations = 1,
-             paid_at = $3
-         WHERE id = $4 AND status != 'paid'`,
-        [mockTxHash, mockPayer, paidAt, invoice.id]
-      );
-
-      const reloaded = await queryOne<InvoiceRow>(
-        "SELECT * FROM invoices WHERE id = $1",
-        [invoice.id]
-      );
-      if (reloaded) invoice = reloaded;
-
-      if (updateRes.rowCount > 0) {
-        await recordAffiliateCommissionForInvoice(invoice.id);
-        await dispatchInvoiceWebhook(invoice.id);
-        const runtimeCfg = await getRuntimeConfig();
-        if (
-          Number(invoice.base_amount) >=
-          runtimeCfg.alerts.largeInvoiceThresholdUsd
-        ) {
-          void sendAdminTelegramAlert("largeInvoicePaid", [
-            `Large Invoice Settled: ${invoice.id}`,
-            `Amount: $${Number(invoice.base_amount).toFixed(2)} (${invoice.pay_amount} ${invoice.currency})`,
-            `Network: ${invoice.network}`,
-          ]);
-        }
-      }
+      const settlement = await settleInvoiceAsPaid({
+        invoice,
+        txHash: `0x${crypto.randomBytes(32).toString("hex")}`,
+        payerWallet:
+          parsed.data.payer_wallet ||
+          "0x000000000000000000000000000000000000dEaD",
+        confirmations: 1,
+        metadataJson: invoice.metadata_json,
+      });
+      invoice = settlement.invoice;
     }
   }
 

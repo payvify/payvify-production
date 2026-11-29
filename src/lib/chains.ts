@@ -36,8 +36,22 @@ export interface OnChainVerificationResult {
   confirmations?: number;
 }
 
+/** A transaction whose logs satisfy the invoice, before the one-invoice-per-transaction check. */
+interface EvmPaymentCandidate {
+  txHash: string;
+  payerWallet?: string;
+  confirmations: number;
+}
+
+const MAX_LOG_SCAN_CANDIDATES = 25;
+
 /**
  * Inspects live EVM on-chain state via Payvify's Multi-RPC Failover Pool for an active EVM invoice.
+ *
+ * `isTxHashAvailable` lets the caller exclude transactions that already settled a
+ * different invoice. It runs after the RPC work so database latency never counts
+ * against an RPC endpoint's timeout, and lets the scan move on to the next
+ * matching transfer instead of stopping at one that is already spent.
  */
 export async function verifyInvoiceOnChain(params: {
   network: NetworkKey;
@@ -49,6 +63,7 @@ export async function verifyInvoiceOnChain(params: {
   expectedUnits: string;
   submittedTxHash?: string | null;
   createdBlock?: string | null;
+  isTxHashAvailable?: (txHash: string) => Promise<boolean>;
 }): Promise<OnChainVerificationResult> {
   if (!isEvmNetwork(params.network)) {
     return { matched: false, status: "pending" };
@@ -64,19 +79,23 @@ export async function verifyInvoiceOnChain(params: {
   const minConfirmations =
     runtime.confirmationsRequired[evmNetwork] ?? netConfig.confirmationsRequired;
 
-  try {
-    return await withRpcFailover(evmNetwork, async (client) => {
+  const useRouter =
+    params.settlementMode === "router_split" &&
+    Boolean(params.routerAddress) &&
+    isAddress(params.routerAddress as string);
+
+  const collectCandidates = async (
+    submittedTxHash: string | null
+  ): Promise<EvmPaymentCandidate[]> =>
+    withRpcFailover(evmNetwork, async (client) => {
       const latestBlock = await client.getBlockNumber();
       const expectedBigInt = BigInt(params.expectedUnits);
 
       // Path A: Direct transaction receipt inspection when txHash was submitted by client wallet
-      if (
-        params.submittedTxHash &&
-        /^0x[0-9a-fA-F]{64}$/.test(params.submittedTxHash)
-      ) {
+      if (submittedTxHash && /^0x[0-9a-fA-F]{64}$/.test(submittedTxHash)) {
         try {
           const receipt = await client.getTransactionReceipt({
-            hash: params.submittedTxHash as `0x${string}`,
+            hash: submittedTxHash as `0x${string}`,
           });
 
           if (
@@ -93,31 +112,24 @@ export async function verifyInvoiceOnChain(params: {
                 : 1n
             );
 
-            if (
-              params.settlementMode === "router_split" &&
-              params.routerAddress &&
-              isAddress(params.routerAddress)
-            ) {
+            if (useRouter) {
               // The router lets anyone emit an event for any invoice id, so the
               // event must also name this merchant, this token and the full amount.
               const routed = findRouterPaymentLog(receipt.logs, {
-                routerAddress: params.routerAddress,
+                routerAddress: params.routerAddress as string,
                 invoiceBytes32: params.invoiceBytes32,
                 merchantWallet: params.merchantWallet,
                 tokenAddress: params.tokenAddress,
                 minTotalUnits: expectedBigInt,
               });
               if (routed) {
-                return {
-                  matched: true,
-                  status:
-                    confirmations >= minConfirmations
-                      ? "paid"
-                      : "confirming",
-                  txHash: receipt.transactionHash,
-                  payerWallet: routed.payer,
-                  confirmations,
-                };
+                return [
+                  {
+                    txHash: receipt.transactionHash,
+                    payerWallet: routed.payer,
+                    confirmations,
+                  },
+                ];
               }
             } else {
               // Only a real ERC-20 Transfer counts; an Approval naming the merchant
@@ -128,16 +140,13 @@ export async function verifyInvoiceOnChain(params: {
                 exactUnits: expectedBigInt,
               });
               if (transfer) {
-                return {
-                  matched: true,
-                  status:
-                    confirmations >= minConfirmations
-                      ? "paid"
-                      : "confirming",
-                  txHash: receipt.transactionHash,
-                  payerWallet: transfer.from,
-                  confirmations,
-                };
+                return [
+                  {
+                    txHash: receipt.transactionHash,
+                    payerWallet: transfer.from,
+                    confirmations,
+                  },
+                ];
               }
             }
           }
@@ -165,11 +174,9 @@ export async function verifyInvoiceOnChain(params: {
           : defaultFrom
         : defaultFrom;
 
-      if (
-        params.settlementMode === "router_split" &&
-        params.routerAddress &&
-        isAddress(params.routerAddress)
-      ) {
+      const found: EvmPaymentCandidate[] = [];
+
+      if (useRouter) {
         const logs = await client.getLogs({
           address: params.routerAddress as Address,
           event: PAYMENT_ROUTED_EVENT,
@@ -182,6 +189,7 @@ export async function verifyInvoiceOnChain(params: {
         });
 
         const merchantLower = params.merchantWallet.toLowerCase();
+        const tokenLower = params.tokenAddress.toLowerCase();
         for (const log of logs) {
           const totalAmt = log.args.totalAmount ?? 0n;
           const tokenAddr = (log.args.token ?? "").toLowerCase();
@@ -189,22 +197,17 @@ export async function verifyInvoiceOnChain(params: {
           if (
             merchantAddr === merchantLower &&
             totalAmt >= expectedBigInt &&
-            tokenAddr === params.tokenAddress.toLowerCase() &&
+            tokenAddr === tokenLower &&
             log.transactionHash
           ) {
-            const confirmations = log.blockNumber
-              ? Number(latestBlock - log.blockNumber + 1n)
-              : 1;
-            return {
-              matched: true,
-              status:
-                confirmations >= minConfirmations
-                  ? "paid"
-                  : "confirming",
+            found.push({
               txHash: log.transactionHash,
               payerWallet: log.args.payer,
-              confirmations,
-            };
+              confirmations: log.blockNumber
+                ? Number(latestBlock - log.blockNumber + 1n)
+                : 1,
+            });
+            if (found.length >= MAX_LOG_SCAN_CANDIDATES) break;
           }
         }
       } else {
@@ -221,25 +224,58 @@ export async function verifyInvoiceOnChain(params: {
         for (const log of logs) {
           const value = log.args.value ?? 0n;
           if (value === expectedBigInt && log.transactionHash) {
-            const confirmations = log.blockNumber
-              ? Number(latestBlock - log.blockNumber + 1n)
-              : 1;
-            return {
-              matched: true,
-              status:
-                confirmations >= minConfirmations
-                  ? "paid"
-                  : "confirming",
+            found.push({
               txHash: log.transactionHash,
               payerWallet: log.args.from,
-              confirmations,
-            };
+              confirmations: log.blockNumber
+                ? Number(latestBlock - log.blockNumber + 1n)
+                : 1,
+            });
+            if (found.length >= MAX_LOG_SCAN_CANDIDATES) break;
           }
         }
       }
 
-      return { matched: false, status: "pending" };
+      return found;
     });
+
+  const firstAvailable = async (
+    candidates: EvmPaymentCandidate[]
+  ): Promise<EvmPaymentCandidate | null> => {
+    for (const candidate of candidates) {
+      if (
+        !params.isTxHashAvailable ||
+        (await params.isTxHashAvailable(candidate.txHash))
+      ) {
+        return candidate;
+      }
+    }
+    return null;
+  };
+
+  try {
+    const submitted = params.submittedTxHash?.trim() || null;
+    let candidates = await collectCandidates(submitted);
+    let chosen = await firstAvailable(candidates);
+
+    // The submitted hash matched but already settled another invoice: look for a
+    // different transfer instead of giving up on the first one found.
+    if (!chosen && submitted && candidates.length > 0) {
+      candidates = await collectCandidates(null);
+      chosen = await firstAvailable(candidates);
+    }
+
+    if (!chosen) {
+      return { matched: false, status: "pending" };
+    }
+
+    return {
+      matched: true,
+      status: chosen.confirmations >= minConfirmations ? "paid" : "confirming",
+      txHash: chosen.txHash,
+      payerWallet: chosen.payerWallet,
+      confirmations: chosen.confirmations,
+    };
   } catch {
     return { matched: false, status: "pending" };
   }

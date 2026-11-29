@@ -979,6 +979,44 @@ async function backfillMissingReferralCodes(): Promise<void> {
   }
 }
 
+/**
+ * One on-chain transaction may settle one invoice. The index covers settled
+ * invoices only: a hash a payer merely submitted is an unverified hint and must
+ * not be able to reserve a transaction that belongs to someone else's invoice.
+ * The expression matches `NORMALIZED_TX_HASH_SQL` in `invoice-settlement.ts`.
+ */
+const PAID_TX_UNIQUE_INDEX_DDL = `
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_invoices_paid_tx_unique
+    ON invoices (network, (CASE WHEN network = 'solana' THEN tx_hash ELSE LOWER(tx_hash) END))
+    WHERE status = 'paid' AND tx_hash IS NOT NULL
+`;
+
+const PAID_TX_UNIQUE_MARKER_KEY = "schema_paid_tx_unique_v1";
+
+/**
+ * Creates the settled-transaction unique index and records a marker so the
+ * bootstrap fast path can tell it has been applied. Index creation fails if
+ * existing rows already violate it; that must not take the application down, so
+ * the failure is logged and retried on a later cold start. Settlement still
+ * performs its own duplicate check in the meantime.
+ */
+async function ensurePaidTxUniqueIndex(): Promise<void> {
+  try {
+    await rawExecute(PAID_TX_UNIQUE_INDEX_DDL);
+    await rawExecute(
+      `INSERT INTO system_settings (key, value, updated_at)
+       VALUES ($1, 'applied', $2)
+       ON CONFLICT (key) DO NOTHING`,
+      [PAID_TX_UNIQUE_MARKER_KEY, new Date().toISOString()]
+    );
+  } catch (err) {
+    console.error(
+      "[Payvify DB] Could not create idx_invoices_paid_tx_unique:",
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
 async function runBootstrap(forceFullSeed: boolean): Promise<void> {
   if (!forceFullSeed) {
     try {
@@ -987,19 +1025,22 @@ async function runBootstrap(forceFullSeed: boolean): Promise<void> {
         b: number;
         s: number;
         s9: number;
+        txu: number;
       }>(
         `SELECT
           (SELECT COUNT(*)::int FROM guides) AS g,
           (SELECT COUNT(*)::int FROM blog_posts) AS b,
           (SELECT COUNT(*)::int FROM system_settings WHERE key = 'affiliate_enabled') AS s,
-          (SELECT COUNT(*)::int FROM system_settings WHERE key = 'sprint9_schema_v1') AS s9`
+          (SELECT COUNT(*)::int FROM system_settings WHERE key = 'sprint9_schema_v1') AS s9,
+          (SELECT COUNT(*)::int FROM system_settings WHERE key = '${PAID_TX_UNIQUE_MARKER_KEY}') AS txu`
       );
       if (
         probe &&
         Number(probe.g) >= 20 &&
         Number(probe.b) >= 40 &&
         Number(probe.s) >= 1 &&
-        Number(probe.s9) >= 1
+        Number(probe.s9) >= 1 &&
+        Number(probe.txu) >= 1
       ) {
         globalThis.__payvifyDbReady = true;
         return;
@@ -1012,6 +1053,7 @@ async function runBootstrap(forceFullSeed: boolean): Promise<void> {
   const pool = getPool();
   await pool.query(POSTGRES_SCHEMA_DDL);
   await pool.query(POSTGRES_SAFE_COLUMN_MIGRATIONS);
+  await ensurePaidTxUniqueIndex();
   await backfillMissingReferralCodes();
   await seedDatabaseIfNeeded({ force: forceFullSeed });
   globalThis.__payvifyDbReady = true;

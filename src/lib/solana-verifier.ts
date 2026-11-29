@@ -7,6 +7,10 @@ import {
 } from "./chain-constants";
 import { checkAddressAmlRisk, type AmlRiskCategory } from "./aml-screening";
 import { withEndpointUrlFailover } from "./rpc-manager";
+import {
+  SOLANA_BLOCK_TIME_SKEW_SECONDS,
+  checkTransactionRecency,
+} from "./payment-recency";
 
 export interface SolanaParsedAccountKey {
   pubkey: string;
@@ -240,6 +244,8 @@ export async function verifySolanaPayment(params: {
   merchantSolanaAddress: string;
   treasurySolanaAddress?: string | null;
   invoiceId?: string | null;
+  /** Invoice creation time; a transaction confirmed before it is rejected. */
+  createdAtIso?: string | null;
   rpcCaller?: (
     signature: string
   ) => Promise<SolanaRpcTransactionResult | null>;
@@ -296,6 +302,24 @@ export async function verifySolanaPayment(params: {
       matched: false,
       status: "pending",
       reason: "TX_FAILED_ONCHAIN",
+    };
+  }
+
+  // 1b. A payment cannot precede its invoice. Solana invoices carry no on-chain
+  // identifier, so without this any earlier transfer to the merchant would qualify.
+  const recency = checkTransactionRecency({
+    blockTimeUnixSeconds: tx.blockTime,
+    invoiceCreatedAtIso: params.createdAtIso,
+    skewSeconds: SOLANA_BLOCK_TIME_SKEW_SECONDS,
+  });
+  if (recency !== "ok") {
+    return {
+      matched: false,
+      status: "pending",
+      reason:
+        recency === "predates_invoice"
+          ? "TX_PREDATES_INVOICE"
+          : "TX_TIME_UNAVAILABLE",
     };
   }
 

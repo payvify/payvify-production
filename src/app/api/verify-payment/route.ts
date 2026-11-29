@@ -2,17 +2,13 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   checkRateLimit,
-  execute,
   expireOverdueInvoices,
   logSecurityEvent,
   queryOne,
   type InvoiceRow,
   type MerchantRow,
 } from "@/lib/db";
-import {
-  getRuntimeConfig,
-  sendAdminTelegramAlert,
-} from "@/lib/runtime-config";
+import { getRuntimeConfig } from "@/lib/runtime-config";
 import {
   isEvmNetwork,
   isValidBitcoinTxid,
@@ -26,8 +22,11 @@ import {
   type BitcoinFeeMode,
 } from "@/lib/bitcoin-verifier";
 import { serializeInvoicePublic } from "@/lib/invoices";
-import { dispatchInvoiceWebhook } from "@/lib/webhooks";
-import { recordAffiliateCommissionForInvoice } from "@/lib/affiliates";
+import {
+  isTxHashSettledOnAnotherInvoice,
+  markInvoiceConfirming,
+  settleInvoiceAsPaid,
+} from "@/lib/invoice-settlement";
 import { extractClientIp } from "@/lib/security";
 import {
   appendAmlFlagToInvoiceMetadata,
@@ -177,32 +176,38 @@ export async function POST(request: Request) {
     );
   }
 
-  const existingTxInvoice = await (invoice.network === "solana"
-    ? queryOne<{ id: string; status: string }>(
-        "SELECT id, status FROM invoices WHERE tx_hash = $1 AND id != $2",
-        [cleanTxHash, invoice.id]
-      )
-    : queryOne<{ id: string; status: string }>(
-        "SELECT id, status FROM invoices WHERE LOWER(tx_hash) = LOWER($1) AND id != $2",
-        [cleanTxHash, invoice.id]
-      ));
+  const invoiceId = invoice.id;
+  const invoiceNetwork = invoice.network;
 
-  if (existingTxInvoice) {
+  // A transaction may settle one invoice only. Checked here on the submitted hash
+  // and again in the settlement helper on the hash the verifier resolved.
+  const isTxAvailable = async (txHash: string): Promise<boolean> =>
+    !(await isTxHashSettledOnAnotherInvoice({
+      network: invoiceNetwork,
+      txHash,
+      invoiceId,
+    }));
+
+  const rejectReplay = async (txHash: string) => {
     await logSecurityEvent({
       eventType: "VERIFY_PAYMENT_TX_REPLAY_BLOCKED",
       ipAddress: ip,
       userAgent: request.headers.get("user-agent"),
       severity: "critical",
-      details: `Blocked transaction replay of ${cleanTxHash} on ${invoice.id} (already bound to ${existingTxInvoice.id}).`,
+      details: `Blocked transaction replay of ${txHash} on ${invoiceId} (already settled another invoice).`,
     });
     return NextResponse.json(
       {
         error:
-          "Transaction replay rejected: this transaction hash is already bound to another invoice.",
+          "Transaction replay rejected: this transaction has already settled another invoice.",
         code: "TX_REPLAY_REJECTED",
       },
       { status: 409 }
     );
+  };
+
+  if (!(await isTxAvailable(cleanTxHash))) {
+    return rejectReplay(cleanTxHash);
   }
 
   if (invoice.status === "paid") {
@@ -267,6 +272,7 @@ export async function POST(request: Request) {
       merchantSolanaAddress: invoice.merchant_wallet,
       treasurySolanaAddress: invoice.treasury_wallet,
       invoiceId: invoice.id,
+      createdAtIso: invoice.created_at,
     });
 
     if (solRes.amlBlocked) {
@@ -329,6 +335,7 @@ export async function POST(request: Request) {
       btcMinConfirmations: btcMinConf,
       createdAtIso: invoice.created_at,
       invoiceId: invoice.id,
+      isTxAvailable,
     });
 
     if (btcRes.amlBlocked) {
@@ -395,6 +402,7 @@ export async function POST(request: Request) {
       expectedUnits: invoice.pay_amount_units,
       submittedTxHash: cleanTxHash,
       createdBlock: invoice.created_block,
+      isTxHashAvailable: isTxAvailable,
     });
 
     if (!verification.matched) {
@@ -453,72 +461,27 @@ export async function POST(request: Request) {
     }
   }
 
-  if (finalStatus === "paid") {
-    const paidAt = new Date().toISOString();
-    const updateRes = await execute(
-      `UPDATE invoices
-       SET status = 'paid',
-           tx_hash = $1,
-           payer_wallet = COALESCE($2, payer_wallet),
-           confirmations = $3,
-           metadata_json = $4,
-           paid_at = $5
-       WHERE id = $6 AND status != 'paid'`,
-      [
-        resolvedTxHash,
-        resolvedPayerWallet,
-        resolvedConfirmations,
-        updatedMetadataJson,
-        paidAt,
-        invoice.id,
-      ]
-    );
+  const settlement =
+    finalStatus === "paid"
+      ? await settleInvoiceAsPaid({
+          invoice,
+          txHash: resolvedTxHash,
+          payerWallet: resolvedPayerWallet,
+          confirmations: resolvedConfirmations,
+          metadataJson: updatedMetadataJson,
+        })
+      : await markInvoiceConfirming({
+          invoice,
+          txHash: resolvedTxHash,
+          payerWallet: resolvedPayerWallet,
+          confirmations: resolvedConfirmations,
+          metadataJson: updatedMetadataJson,
+        });
 
-    const reloaded = await queryOne<InvoiceRow>(
-      "SELECT * FROM invoices WHERE id = $1",
-      [invoice.id]
-    );
-    if (reloaded) invoice = reloaded;
-
-    if (updateRes.rowCount > 0) {
-      await recordAffiliateCommissionForInvoice(invoice.id);
-      await dispatchInvoiceWebhook(invoice.id);
-      const runtimeCfg = await getRuntimeConfig();
-      if (
-        Number(invoice.base_amount) >=
-        runtimeCfg.alerts.largeInvoiceThresholdUsd
-      ) {
-        void sendAdminTelegramAlert("largeInvoicePaid", [
-          `Large Invoice Settled: ${invoice.id}`,
-          `Amount: $${Number(invoice.base_amount).toFixed(2)} (${invoice.pay_amount} ${invoice.currency})`,
-          `Network: ${invoice.network}`,
-        ]);
-      }
-    }
-  } else {
-    await execute(
-      `UPDATE invoices
-       SET status = 'confirming',
-           tx_hash = $1,
-           payer_wallet = COALESCE($2, payer_wallet),
-           confirmations = $3,
-           metadata_json = $4
-       WHERE id = $5 AND status != 'paid'`,
-      [
-        resolvedTxHash,
-        resolvedPayerWallet,
-        resolvedConfirmations,
-        updatedMetadataJson,
-        invoice.id,
-      ]
-    );
-
-    const reloaded = await queryOne<InvoiceRow>(
-      "SELECT * FROM invoices WHERE id = $1",
-      [invoice.id]
-    );
-    if (reloaded) invoice = reloaded;
+  if (settlement.outcome === "tx_already_used") {
+    return rejectReplay(resolvedTxHash);
   }
+  invoice = settlement.invoice;
 
   const merchant = await queryOne<Pick<MerchantRow, "name">>(
     "SELECT name FROM merchants WHERE id = $1",
