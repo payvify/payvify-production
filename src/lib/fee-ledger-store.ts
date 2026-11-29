@@ -101,7 +101,7 @@ export async function assertFeeBalanceAllowsRail(params: {
 
 export interface AccountFeeBalance {
   user_id: string;
-  email: string;
+  username: string;
   store_names: string;
   balance_usd: number;
   accrued_usd: number;
@@ -113,7 +113,7 @@ export interface AccountFeeBalance {
 export async function listAccountFeeBalances(): Promise<AccountFeeBalance[]> {
   const rows = await query<{
     user_id: string;
-    email: string | null;
+    username: string | null;
     store_names: string | null;
     balance_usd: string;
     accrued_usd: string;
@@ -121,7 +121,7 @@ export async function listAccountFeeBalances(): Promise<AccountFeeBalance[]> {
     last_entry_at: string | null;
   }>(
     `SELECT l.user_id,
-            u.email,
+            u.username,
             (SELECT STRING_AGG(m.name, ', ' ORDER BY m.created_at)
                FROM merchants m WHERE m.user_id = l.user_id) AS store_names,
             SUM(l.amount_usd)::text AS balance_usd,
@@ -130,13 +130,13 @@ export async function listAccountFeeBalances(): Promise<AccountFeeBalance[]> {
             MAX(l.created_at) AS last_entry_at
      FROM fee_ledger l
      LEFT JOIN users u ON u.id = l.user_id
-     GROUP BY l.user_id, u.email
+     GROUP BY l.user_id, u.username
      ORDER BY SUM(l.amount_usd) DESC
      LIMIT 500`
   );
   return rows.map((row) => ({
     user_id: row.user_id,
-    email: row.email || "(deleted account)",
+    username: row.username || "(deleted account)",
     store_names: row.store_names || "",
     balance_usd: Number(row.balance_usd),
     accrued_usd: Number(row.accrued_usd),

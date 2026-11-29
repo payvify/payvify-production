@@ -12,6 +12,7 @@
     "db:seed": "npx tsx scripts/seed-postgres.ts",
     "compile:contracts": "hardhat compile",
     "test:contracts": "hardhat test",
+    "check:sql": "node scripts/validate-sql.cjs",
     "deploy:base-sepolia": "hardhat run scripts/deploy-router.ts --network base_sepolia",
     "deploy:base": "hardhat run scripts/deploy-router.ts --network base",
     "deploy:polygon": "hardhat run scripts/deploy-router.ts --network polygon",

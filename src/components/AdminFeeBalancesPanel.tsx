@@ -5,7 +5,7 @@ import { Loader2, RefreshCw } from "lucide-react";
 
 interface AccountBalance {
   user_id: string;
-  email: string;
+  username: string;
   store_names: string;
   balance_usd: number;
   accrued_usd: number;
@@ -82,7 +82,7 @@ export function AdminFeeBalancesPanel() {
 
   async function forgive(account: AccountBalance) {
     const note = window.prompt(
-      `Forgive the $${account.balance_usd.toFixed(2)} fee balance of ${account.email}? Enter the reason (it is kept in the ledger):`
+      `Forgive the $${account.balance_usd.toFixed(2)} fee balance of ${account.username}? Enter the reason (it is kept in the ledger):`
     );
     if (!note || note.trim().length < 3) return;
     setBusy(account.user_id);
@@ -164,7 +164,7 @@ export function AdminFeeBalancesPanel() {
                 const blocked = owed >= (data?.limit_usd ?? 5);
                 return (
                   <tr key={account.user_id} className="border-t border-slate-800">
-                    <td className="py-2 pr-4 break-all">{account.email}</td>
+                    <td className="py-2 pr-4 break-all">{account.username}</td>
                     <td className="py-2 pr-4">{account.store_names}</td>
                     <td className="py-2 pr-4 text-right font-mono text-white">
                       ${owed.toFixed(2)}

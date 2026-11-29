@@ -10,6 +10,10 @@
  * the current source into the copy first.
  */
 import { ethers, network } from "hardhat";
+// The application's own rules, so the check covers what the server will do
+// with a payment and not only what the contract does.
+import { findRouterPaymentLog } from "../src/lib/evm-payment-logs";
+import { invoiceIdToBytes32 } from "../src/lib/chain-constants";
 
 const TOKENS: Record<string, Record<string, string>> = {
   base: {
@@ -136,17 +140,27 @@ async function main() {
     const token = new ethers.Contract(tokenAddress, ERC20_ABI, holder);
 
     const merchant = ethers.Wallet.createRandom().address;
-    const invoiceId = ethers.keccak256(ethers.toUtf8Bytes(`fork-check-${net}-${symbol}`));
+    const invoiceName = `inv_forkcheck_${net}_${symbol}`.toLowerCase();
+    // The id the server derives for an invoice is the one the contract is called with.
+    const invoiceId = invoiceIdToBytes32(invoiceName);
+    check(
+      invoiceId === ethers.keccak256(ethers.toUtf8Bytes(invoiceName)),
+      "server and contract agree on the invoice id"
+    );
     const treasuryBefore: bigint = await reader.balanceOf(TREASURY);
     const holderBefore: bigint = await reader.balanceOf(holderAddress);
 
     // Someone else tries to occupy the invoice id first, with different terms.
     await (await token.approve(routerAddress, 0n)).wait();
     await (await token.approve(routerAddress, total + 1n)).wait();
-    await (await router.connect(holder).processPayment(invoiceId, holderAddress, tokenAddress, 1n)).wait();
+    const griefReceipt = await (
+      await router.connect(holder).processPayment(invoiceId, holderAddress, tokenAddress, 1n)
+    ).wait();
 
     // The real payment still goes through and splits exactly.
-    await (await router.connect(holder).processPayment(invoiceId, merchant, tokenAddress, total)).wait();
+    const payReceipt = await (
+      await router.connect(holder).processPayment(invoiceId, merchant, tokenAddress, total)
+    ).wait();
     const expectedFee = (total * feeBps) / 10000n;
     const merchantGot: bigint = await reader.balanceOf(merchant);
     const treasuryGot: bigint = (await reader.balanceOf(TREASURY)) - treasuryBefore;
@@ -156,6 +170,42 @@ async function main() {
     check(
       holderBefore - (await reader.balanceOf(holderAddress)) === total,
       "payer was charged exactly the invoice total"
+    );
+
+    // What the server concludes from the logs of those two transactions.
+    const toRawLogs = (receipt: typeof payReceipt) =>
+      (receipt?.logs ?? []).map((log) => ({
+        address: log.address,
+        topics: [...log.topics],
+        data: log.data,
+      }));
+    const expected = {
+      routerAddress,
+      invoiceBytes32: invoiceId,
+      merchantWallet: merchant,
+      tokenAddress,
+      minTotalUnits: total,
+    };
+    const matched = findRouterPaymentLog(toRawLogs(payReceipt), expected);
+    check(
+      matched !== null &&
+        matched.totalAmount === total &&
+        matched.feeAmount === expectedFee &&
+        matched.merchantAmount === total - expectedFee &&
+        matched.payer.toLowerCase() === holderAddress.toLowerCase(),
+      "the server's verifier accepts the payment, with the right payer and amounts"
+    );
+    check(
+      findRouterPaymentLog(toRawLogs(griefReceipt), expected) === null,
+      "the server ignores the stranger's call that reused the invoice id"
+    );
+    check(
+      findRouterPaymentLog(toRawLogs(payReceipt), { ...expected, minTotalUnits: total + 1n }) === null,
+      "the server does not accept it for a larger invoice"
+    );
+    check(
+      findRouterPaymentLog(toRawLogs(payReceipt), { ...expected, merchantWallet: holderAddress }) === null,
+      "the server does not accept it for another merchant"
     );
 
     await (await token.approve(routerAddress, 0n)).wait();

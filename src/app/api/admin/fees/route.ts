@@ -25,7 +25,7 @@ export async function GET() {
       owner: string | null;
       allow_direct_settlement: number;
     }>(
-      `SELECT m.id, m.name, u.email AS owner,
+      `SELECT m.id, m.name, u.username AS owner,
               COALESCE(m.allow_direct_settlement, 0) AS allow_direct_settlement
        FROM merchants m
        LEFT JOIN users u ON u.id = m.user_id
@@ -121,8 +121,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const target = await queryOne<{ id: string; email: string }>(
-    "SELECT id, email FROM users WHERE id = $1",
+  const target = await queryOne<{ id: string; username: string }>(
+    "SELECT id, username FROM users WHERE id = $1",
     [parsed.data.user_id]
   );
   if (!target) {
@@ -139,7 +139,7 @@ export async function POST(request: Request) {
     adminUserId: guard.auth.user.id,
     adminUsername: guard.auth.user.username,
     action: "ADJUST_FEE_BALANCE",
-    target: `${target.email} (${target.id})`,
+    target: `${target.username} (${target.id})`,
     details: { amount_usd: parsed.data.amount_usd, note: parsed.data.note },
     ipAddress: extractClientIp(request.headers),
   });

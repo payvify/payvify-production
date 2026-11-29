@@ -82,6 +82,7 @@ npm run dev
 | `npm run aml:seed-ofac` | Load the sanctions screening list |
 | `npm run compile:contracts` | Compile `PayvifyRouter.sol` |
 | `npm run test:contracts` | Run the contract tests on Hardhat's in-memory network |
+| `npm run check:sql` | Check every static SQL statement in `src` against the schema of the database in `DATABASE_URL` (statements are prepared, never executed) |
 | `FORK_URL=<rpc> FORK_NET=base npx hardhat run scripts/fork-check-router.ts` | Exercise the router against the real USDC/USDT contracts on a local copy of a chain (no funds needed); add `ROUTER_ADDRESS` to test a deployed contract |
 | `npm run deploy:<network>` | Deploy the router (`base`, `polygon`, `arbitrum`, `bsc`, `base-sepolia`) |
 
