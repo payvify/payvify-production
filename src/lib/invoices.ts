@@ -18,6 +18,7 @@ import {
   getChainFamily,
   getCurrentBlockNumberSafe,
   getExplorerTxUrl,
+  getStablecoinPeg,
   invoiceIdToBytes32,
   isEvmNetwork,
   isValidBitcoinAddress,
@@ -34,8 +35,12 @@ import { getRuntimeConfig } from "./runtime-config";
 import {
   PriceFeedUnavailableError,
   convertUsdToNativeAssetUnits,
+  getEurUsdRate,
 } from "./price-feed";
-import { getRouterOnChainFeePercent } from "./router-onchain";
+import {
+  getRouterOnChainFeePercent,
+  isTokenWhitelistedOnRouter,
+} from "./router-onchain";
 import { optionalCallbackUrl } from "./callback-url-schema";
 import { isTestnetEnabled } from "./testnet";
 import { generateId, sanitizePlainText } from "./security";
@@ -74,7 +79,13 @@ export const BaseCreateInvoiceSchema = z.object({
     .default(0),
   allow_open_amount: z.boolean().optional(),
   description: z.string().max(240).optional().or(z.literal("")),
-  currency: z.enum(["USDC", "USDT", "SOL", "BTC"]),
+  currency: z.enum(["USDC", "USDT", "EURC", "SOL", "BTC"]),
+  /**
+   * The currency `amount` is expressed in. USD unless stated. With EUR and
+   * EURC the payer sends exactly that many euros; in every other combination the
+   * amount is converted at the live EUR/USD rate when the invoice is created.
+   */
+  amount_currency: z.enum(["USD", "EUR"]).optional(),
   network: z.enum([
     "base",
     "polygon",
@@ -281,6 +292,11 @@ async function computeLockedAmountsForChain(params: {
   currency: SupportedCurrency;
   decimals: number;
   baseAmountUsd: number;
+  /**
+   * What the payer sends, in the stablecoin's own currency: the same as the
+   * USD amount for USDC and USDT, the euro amount for EURC.
+   */
+  pegAmount?: number;
   feePercent: number;
   resolvedMode: "router_split" | "direct_p2p";
   merchantWallet: string;
@@ -320,7 +336,7 @@ async function computeLockedAmountsForChain(params: {
     params.networkKey === "solana" ||
     params.resolvedMode === "router_split"
   ) {
-    payAmount = params.baseAmountUsd.toFixed(2);
+    payAmount = (params.pegAmount ?? params.baseAmountUsd).toFixed(2);
     payAmountUnits = toTokenSmallestUnits(
       payAmount,
       params.decimals
@@ -330,7 +346,7 @@ async function computeLockedAmountsForChain(params: {
       merchantWallet: params.merchantWallet,
       network: params.networkKey,
       currency: params.currency,
-      baseAmount: params.baseAmountUsd,
+      baseAmount: params.pegAmount ?? params.baseAmountUsd,
     });
     microOffset = allocated.microOffset;
     payAmount = allocated.payAmount;
@@ -392,6 +408,57 @@ async function computeLockedAmountsForChain(params: {
   };
 }
 
+async function getEurUsdRateOrPause(): Promise<number> {
+  try {
+    return await getEurUsdRate();
+  } catch (err) {
+    if (err instanceof PriceFeedUnavailableError) {
+      throw new CheckoutPausedError(err.message, "PRICE_UNAVAILABLE");
+    }
+    throw err;
+  }
+}
+
+const roundCents = (value: number): number => Math.round(value * 100) / 100;
+
+/**
+ * Turns the amount a merchant asked for into the two figures an invoice needs:
+ * its value in USD (used for limits, fees and reporting) and, for a stablecoin,
+ * the amount in that coin's own currency that the payer will send.
+ *
+ * An amount stated in euros and paid in EURC is charged exactly; every other
+ * mix of currencies is converted once, here, at the rate passed in.
+ */
+export function resolveInvoiceAmounts(params: {
+  currency: string;
+  amount: number;
+  amountCurrency: "USD" | "EUR";
+  /** USD per euro. Required when the amount is in EUR or the coin is EURC. */
+  eurUsdRate: number | null;
+}): { baseAmountUsd: number; pegAmount: number } {
+  const amount = Number(params.amount) || 0;
+  const peg = getStablecoinPeg(params.currency);
+  const needsRate = params.amountCurrency === "EUR" || peg === "EUR";
+  const rate = params.eurUsdRate;
+  if (needsRate && !(typeof rate === "number" && rate > 0)) {
+    throw new Error("A EUR/USD rate is required for this invoice.");
+  }
+
+  const baseAmountUsd =
+    params.amountCurrency === "EUR"
+      ? roundCents(amount * (rate as number))
+      : roundCents(amount);
+
+  let pegAmount = baseAmountUsd;
+  if (peg === "EUR") {
+    pegAmount =
+      params.amountCurrency === "EUR"
+        ? roundCents(amount)
+        : roundCents(baseAmountUsd / (rate as number));
+  }
+  return { baseAmountUsd, pegAmount };
+}
+
 export async function createInvoiceForMerchant(
   merchant: MerchantRow,
   input: CreateInvoiceInput,
@@ -429,14 +496,28 @@ export async function createInvoiceForMerchant(
     throw new Error(`${currency} is not supported on ${networkKey}.`);
   }
 
+  // Euros enter in two ways: the amount may be stated in EUR, and EURC is paid
+  // in euros. Either needs the live rate; without one there is no invoice.
+  const amountCurrency = input.amount_currency ?? "USD";
+  let eurUsdRate: number | null = null;
+  if (amountCurrency === "EUR" || currency === "EURC") {
+    eurUsdRate = await getEurUsdRateOrPause();
+  }
+  const amounts = resolveInvoiceAmounts({
+    currency,
+    amount: input.amount,
+    amountCurrency,
+    eurUsdRate,
+  });
+
   const isOpenAmountCheck = Boolean(input.allow_open_amount);
   if (!isOpenAmountCheck) {
-    if (input.amount < runtime.minInvoiceUsd) {
+    if (amounts.baseAmountUsd < runtime.minInvoiceUsd) {
       throw new Error(
         `Minimum invoice amount is $${runtime.minInvoiceUsd.toFixed(2)}.`
       );
     }
-    if (input.amount > runtime.maxInvoiceUsd) {
+    if (amounts.baseAmountUsd > runtime.maxInvoiceUsd) {
       throw new Error(
         `Maximum single invoice amount is $${runtime.maxInvoiceUsd.toLocaleString("en-US")}.`
       );
@@ -505,7 +586,23 @@ export async function createInvoiceForMerchant(
     const hasValidTreasury =
       isConfiguredNonPlaceholderEvmTreasury(treasuryWallet) &&
       normalizeAddress(treasuryWallet) !== merchantWallet;
-    const canSplitOnEvm = hasValidRouter && hasValidTreasury && feePercent > 0;
+    // The router only moves tokens on its whitelist. USDC and USDT are put
+    // there when a router is deployed; any other token has to be confirmed on
+    // the contract, or the payer's transaction would revert.
+    const tokenOnRouterWhitelist =
+      currency === "USDC" || currency === "USDT"
+        ? true
+        : hasValidRouter &&
+          (await isTokenWhitelistedOnRouter(
+            networkKey as EvmNetworkKey,
+            routerAddress,
+            assetConfig.address
+          )) === true;
+    const canSplitOnEvm =
+      hasValidRouter &&
+      hasValidTreasury &&
+      feePercent > 0 &&
+      tokenOnRouterWhitelist;
     const requestedMode =
       input.settlement_mode || merchant.default_settlement_mode || "auto";
 
@@ -566,12 +663,13 @@ export async function createInvoiceForMerchant(
   let merchantAmount = "0.00";
 
   if (!isOpenAmount) {
-    baseAmount = Math.round(input.amount * 100) / 100;
+    baseAmount = amounts.baseAmountUsd;
     const locked = await computeLockedAmountsForChain({
       networkKey,
       currency,
       decimals: assetConfig.decimals,
       baseAmountUsd: baseAmount,
+      pegAmount: amounts.pegAmount,
       feePercent,
       resolvedMode,
       merchantWallet,
@@ -782,6 +880,17 @@ export async function lockOpenInvoiceAmount(
     currency: invoice.currency,
     decimals: Number(invoice.token_decimals),
     baseAmountUsd: baseAmount,
+    // The payer of an open-amount link enters dollars; for EURC that is turned
+    // into euros at the live rate.
+    pegAmount:
+      invoice.currency === "EURC"
+        ? resolveInvoiceAmounts({
+            currency: invoice.currency,
+            amount: baseAmount,
+            amountCurrency: "USD",
+            eurUsdRate: await getEurUsdRateOrPause(),
+          }).pegAmount
+        : undefined,
     feePercent,
     resolvedMode: invoice.settlement_mode,
     merchantWallet: invoice.merchant_wallet,

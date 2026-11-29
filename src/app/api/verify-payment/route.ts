@@ -257,7 +257,8 @@ export async function POST(request: Request) {
     if (
       invoice.currency !== "SOL" &&
       invoice.currency !== "USDC" &&
-      invoice.currency !== "USDT"
+      invoice.currency !== "USDT" &&
+      invoice.currency !== "EURC"
     ) {
       return NextResponse.json(
         {

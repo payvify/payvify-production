@@ -202,17 +202,42 @@ export default function ApiDocsPage() {
                   </th>
                   <td className="font-mono text-xs">number</td>
                   <td>Yes</td>
-                  <td>USD order amount between 0.50 and 1,000,000.00.</td>
+                  <td>
+                    Order amount, in US dollars unless{" "}
+                    <code className="font-mono">amount_currency</code> says
+                    otherwise. Worth between 0.50 and 1,000,000.00 USD.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row" className="font-mono text-xs text-emerald-300">
+                    amount_currency
+                  </th>
+                  <td className="font-mono text-xs">
+                    &quot;USD&quot; | &quot;EUR&quot;
+                  </td>
+                  <td>No</td>
+                  <td>
+                    Currency of <code className="font-mono">amount</code>.
+                    Defaults to USD. With EUR and EURC the customer pays
+                    exactly that many EURC; any other combination is
+                    converted at the live EUR/USD rate when the invoice is
+                    created.
+                  </td>
                 </tr>
                 <tr>
                   <th scope="row" className="font-mono text-xs text-emerald-300">
                     currency
                   </th>
                   <td className="font-mono text-xs">
-                    &quot;USDC&quot; | &quot;USDT&quot;
+                    &quot;USDC&quot; | &quot;USDT&quot; | &quot;EURC&quot; |
+                    &quot;SOL&quot; | &quot;BTC&quot;
                   </td>
                   <td>Yes</td>
-                  <td>Canonical whitelisted ERC-20 stablecoin symbol.</td>
+                  <td>
+                    Asset the customer pays in. USDC and USDT on every EVM
+                    network and Solana; EURC on Base and Solana; SOL on
+                    Solana; BTC on Bitcoin.
+                  </td>
                 </tr>
                 <tr>
                   <th scope="row" className="font-mono text-xs text-emerald-300">

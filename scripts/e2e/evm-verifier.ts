@@ -5,6 +5,7 @@
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
 import { ethers } from "ethers";
+import { withTimeout } from "./_timeout";
 import { encodeFunctionData, parseAbi } from "viem";
 
 const LOCAL = "http://127.0.0.1:8545";
@@ -45,7 +46,11 @@ async function main() {
   ]);
   const read = ["function balanceOf(address) view returns (uint256)", "function decimals() view returns (uint8)"];
 
-  async function findHolder(token: string, minimum: bigint): Promise<string> {
+  const findHolder = (token: string, minimum: bigint) =>
+    withTimeout(findHolderRaw(token, minimum), "Finding a token holder on the local chain copy");
+  const sendAs = (from: string, to: string, data: string) =>
+    withTimeout(sendAsRaw(from, to, data), "Sending a transaction on the local chain copy");
+  async function findHolderRaw(token: string, minimum: bigint): Promise<string> {
     const c = new ethers.Contract(token, read, provider);
     const tip = await provider.getBlockNumber();
     const seen = new Set<string>();
@@ -61,7 +66,7 @@ async function main() {
     }
     throw new Error("no holder found");
   }
-  async function sendAs(from: string, to: string, data: string) {
+  async function sendAsRaw(from: string, to: string, data: string) {
     await provider.send("hardhat_impersonateAccount", [from]);
     await provider.send("hardhat_setBalance", [from, "0x56BC75E2D63100000"]);
     const hash: string = await provider.send("eth_sendTransaction", [{ from, to, data }]);

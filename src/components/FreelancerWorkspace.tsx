@@ -158,6 +158,8 @@ export function FreelancerWorkspace({
         body: JSON.stringify({
           merchant_id: primaryStore.id,
           amount: isOpen ? 0 : Number(amount),
+          // EURC is billed in euros: the client pays exactly this amount.
+          amount_currency: currency === "EURC" ? "EUR" : "USD",
           allow_open_amount: isOpen,
           description: memo.trim() || undefined,
           currency,
@@ -593,7 +595,7 @@ export function FreelancerWorkspace({
                     htmlFor="fl-amount"
                     className="block text-xs font-semibold text-slate-300 mb-1.5"
                   >
-                    Invoice Amount (USD) *
+                    Invoice Amount ({currency === "EURC" ? "EUR" : "USD"}) *
                   </label>
                   <input
                     id="fl-amount"

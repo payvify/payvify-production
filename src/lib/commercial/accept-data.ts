@@ -9,7 +9,7 @@ export interface SupportedAssetNetworkRow {
 }
 
 export interface AcceptTokenEntry {
-  slug: "usdc" | "usdt" | "sol" | "btc";
+  slug: "usdc" | "usdt" | "eurc" | "sol" | "btc";
   symbol: string;
   name: string;
   badge: string;
@@ -240,6 +240,84 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
         question: "Are there any withdrawal fees to move my USDT?",
         answer:
           "Zero. Because Payvify never holds your USDT, 99.5% is already inside your own wallet the moment the invoice confirms.",
+      },
+    ],
+  },
+  eurc: {
+    slug: "eurc",
+    symbol: "EURC",
+    name: "Euro Coin",
+    badge: "Euro stablecoin by Circle · Invoice in euros, get paid in euros",
+    heroTitle:
+      "Accept EURC (Euro Coin) Payments — Invoice in Euros, 0.5% Non-Custodial",
+    metaTitle:
+      "Accept EURC (Euro Coin) Payments | Non-Custodial Euro Stablecoin Checkout",
+    metaDescription:
+      "Bill customers in euros and receive EURC straight into your own wallet on Base or Solana. 0.5% fee, no custody, and no dollar conversion on a euro invoice.",
+    heroSubtitle:
+      "For merchants, SaaS vendors and agencies that price in euros. A euro invoice is paid in exactly that many EURC, sent from the customer's wallet to yours on Base or Solana.",
+    pegAndVolatilityProfile:
+      "Euro-pegged stablecoin issued by Circle. Payvify counts 1 EURC as 1 euro, the same way it counts 1 USDC as 1 dollar; the token's market price can differ slightly from the peg.",
+    settlementSpeed: "Seconds on Base and Solana",
+    typicalGasRange: "<$0.01",
+    whyMerchantsChoose: [
+      {
+        title: "Euro invoices without a dollar detour",
+        description:
+          "State the amount in euros and the customer pays exactly that many EURC. Nothing is converted to dollars and back along the way.",
+      },
+      {
+        title: "Paid into your own wallet",
+        description:
+          "The customer's transaction sends EURC to your wallet and the 0.5% fee to Payvify in the same step: through the router contract on Base, as two transfers on Solana. Payvify never holds the payment.",
+      },
+      {
+        title: "No banking hours",
+        description:
+          "A stablecoin transfer confirms in seconds on a Sunday exactly as it does on a Tuesday.",
+      },
+    ],
+    supportedNetworks: [
+      {
+        network: "Base Mainnet",
+        chainSlug: "base",
+        chainId: 8453,
+        decimals: 6,
+        finality: "~2 sec",
+        avgGas: "<$0.01",
+        contractNote: "0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42 (EURC issued by Circle)",
+      },
+      {
+        network: "Solana Mainnet",
+        chainSlug: "solana",
+        chainId: "Mainnet-Beta",
+        decimals: 6,
+        finality: "~1 sec",
+        avgGas: "~$0.0005",
+        contractNote: "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr (EURC issued by Circle)",
+      },
+    ],
+    sampleMonthlyVolumeUsd: 30000,
+    faqs: [
+      {
+        question: "On which networks can I accept EURC?",
+        answer:
+          "Base and Solana: the two networks Payvify serves on which Circle issues EURC. Circle does not issue EURC on Polygon, Arbitrum or BNB Smart Chain, so it is not offered there.",
+      },
+      {
+        question: "Is the invoice amount in euros or in dollars?",
+        answer:
+          "Either. Create the invoice with amount_currency set to EUR and the customer pays exactly that many EURC. Without it the amount is read as US dollars and converted to euros at the live rate when the invoice is created. Reports and fees use the dollar value recorded at that moment.",
+      },
+      {
+        question: "What is EURC?",
+        answer:
+          "A euro-pegged stablecoin issued by Circle, the company that issues USDC. Circle's own documentation describes how it is backed and regulated.",
+      },
+      {
+        question: "Can one store accept both EURC and USDC?",
+        answer:
+          "Yes. The currency is chosen per invoice, so a store can bill European customers in EURC and others in USDC or USDT with the same payout wallet.",
       },
     ],
   },

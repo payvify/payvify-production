@@ -4,6 +4,8 @@ interface NetworkTokenConfig {
   label: string;
   usdc: string;
   usdt: string;
+  /** Other tokens the router should list from the start. */
+  extra?: string[];
   treasuryEnvKey: string;
 }
 
@@ -12,6 +14,8 @@ const NETWORK_TOKENS: Record<string, NetworkTokenConfig> = {
     label: "Base Mainnet",
     usdc: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
     usdt: "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2",
+    // EURC, issued by Circle on Base.
+    extra: ["0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42"],
     treasuryEnvKey: "TREASURY_WALLET_BASE",
   },
   polygon: {
@@ -93,7 +97,9 @@ async function main(): Promise<void> {
     isEnvValidNonPlaceholder ? treasuryFromEnv : PRODUCTION_EVM_TREASURY
   );
 
-  const uniqueTokens = Array.from(new Set([config.usdc, config.usdt]));
+  const uniqueTokens = Array.from(
+    new Set([config.usdc, config.usdt, ...(config.extra ?? [])])
+  );
 
   console.log("==========================================================");
   console.log(

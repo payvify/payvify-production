@@ -52,7 +52,7 @@ export interface CheckoutInvoiceData {
   fee_amount_units?: string;
   merchant_pay_amount?: string;
   fee_pay_amount?: string;
-  currency: "USDC" | "USDT" | "SOL" | "BTC";
+  currency: "USDC" | "USDT" | "EURC" | "SOL" | "BTC";
   network:
     | "base"
     | "polygon"
@@ -185,7 +185,7 @@ export function CheckoutClient({
     if (invoice.network === "solana") {
       const params = new URLSearchParams();
       params.set("amount", invoice.pay_amount);
-      if (invoice.currency === "USDC" || invoice.currency === "USDT") {
+      if (invoice.currency !== "SOL") {
         params.set("spl-token", invoice.token_address);
       }
       // The reference key lets the server find this payment on-chain without the
@@ -1091,6 +1091,12 @@ export function CheckoutClient({
                 {btcSatoshisLabel && (
                   <p className="text-xs font-mono tabular-metric text-cyan-300 mt-1">
                     {btcSatoshisLabel} &middot; USD Equivalent: $
+                    {invoice.base_amount.toFixed(2)}
+                  </p>
+                )}
+                {invoice.currency === "EURC" && (
+                  <p className="text-xs font-mono tabular-metric text-cyan-300 mt-1">
+                    1 EURC = 1 euro &middot; USD Equivalent: $
                     {invoice.base_amount.toFixed(2)}
                   </p>
                 )}

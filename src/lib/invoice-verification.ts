@@ -54,7 +54,8 @@ export async function verifyAndSettleInvoice(
     if (
       invoice.currency !== "SOL" &&
       invoice.currency !== "USDC" &&
-      invoice.currency !== "USDT"
+      invoice.currency !== "USDT" &&
+      invoice.currency !== "EURC"
     ) {
       return invoice;
     }

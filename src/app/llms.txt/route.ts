@@ -173,6 +173,7 @@ Payvify (${SITE_BASE_URL}) routes ERC-20 USDC and USDT payments through immutabl
 - [Bitcoin Mainnet Payment Gateway](${SITE_BASE_URL}/networks/bitcoin): Direct BIP-21 SegWit (\`bc1q\`) and Taproot (\`bc1p\`) BTC UTXO settlement verified via redundant Esplora indexers.
 - [Accept USDC Payments](${SITE_BASE_URL}/accept/usdc): Multi-chain Circle USDC acceptance across Base, Solana, Polygon, Arbitrum One, and BNB Smart Chain.
 - [Accept USDT Payments](${SITE_BASE_URL}/accept/usdt): Multi-chain Tether USDT acceptance with atomic non-custodial settlement.
+- [Accept EURC Payments](${SITE_BASE_URL}/accept/eurc): Circle's euro stablecoin on Base and Solana; an invoice stated in euros is paid in exactly that many EURC.
 - [Accept Solana (SOL) Payments](${SITE_BASE_URL}/accept/sol): Native SOL checkout with real-time USD conversion and instant wallet settlement.
 - [Accept Bitcoin (BTC) Payments](${SITE_BASE_URL}/accept/btc): Sovereign L1 Bitcoin checkout with zero intermediary custody.
 

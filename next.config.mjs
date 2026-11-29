@@ -55,10 +55,9 @@ const nextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   async redirects() {
-    // EURC and ETH are not accepted; their pages were removed. Old links land
-    // on the stablecoin page instead of a 404. Temporary, in case support is added.
+    // ETH is not accepted and its page was removed; old links land on the
+    // stablecoin page instead of a 404.
     return [
-      { source: "/accept/eurc", destination: "/accept/usdc", permanent: false },
       { source: "/accept/eth", destination: "/accept/usdc", permanent: false },
     ];
   },

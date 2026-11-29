@@ -131,7 +131,7 @@ export interface InvoiceRow {
   fee_percent: number;
   fee_amount: string;
   merchant_amount: string;
-  currency: "USDC" | "USDT" | "SOL" | "BTC";
+  currency: "USDC" | "USDT" | "EURC" | "SOL" | "BTC";
   network:
     | "base"
     | "polygon"
@@ -1620,8 +1620,9 @@ export async function allocateDirectP2pMicroAmount(params: {
   const activeRows = await query<{
     micro_offset: number;
     base_amount: number;
+    pay_amount: string;
   }>(
-    `SELECT micro_offset, base_amount FROM invoices
+    `SELECT micro_offset, base_amount, pay_amount FROM invoices
      WHERE LOWER(merchant_wallet) = LOWER($1)
        AND network = $2
        AND currency = $3
@@ -1631,11 +1632,20 @@ export async function allocateDirectP2pMicroAmount(params: {
     [params.merchantWallet, params.network, params.currency, nowIso]
   );
 
+  // What makes two invoices distinguishable on-chain is the amount the payer
+  // sends, so that is what must not repeat. (Comparing the USD value instead
+  // would let two euro invoices of the same amount collide once the exchange
+  // rate moved between them.)
+  const formatPayAmount = (offset: number): string => {
+    const total = baseCents * 100 + offset;
+    return `${Math.floor(total / 10000)}.${String(total % 10000).padStart(4, "0")}`;
+  };
+  const usedPayAmounts = new Set(
+    activeRows.map((row) => String(row.pay_amount || "").trim())
+  );
   const usedOffsets = new Set<number>();
-  for (const row of activeRows) {
-    if (Math.round(Number(row.base_amount) * 100) === baseCents) {
-      usedOffsets.add(Number(row.micro_offset));
-    }
+  for (let offset = 1; offset <= 9998; offset++) {
+    if (usedPayAmounts.has(formatPayAmount(offset))) usedOffsets.add(offset);
   }
 
   const countRow = await queryOne<{ c: number }>(

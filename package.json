@@ -19,6 +19,7 @@
     "e2e:flow": "tsx scripts/e2e/full-flow.ts",
     "e2e:solana": "tsx scripts/e2e/solana-qr.ts",
     "e2e:scan": "tsx scripts/e2e/real-provider-scan.ts",
+    "e2e:eurc": "tsx scripts/e2e/eurc.ts",
     "deploy:base-sepolia": "hardhat run scripts/deploy-router.ts --network base_sepolia",
     "deploy:base": "hardhat run scripts/deploy-router.ts --network base",
     "deploy:polygon": "hardhat run scripts/deploy-router.ts --network polygon",

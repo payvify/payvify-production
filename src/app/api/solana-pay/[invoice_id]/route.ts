@@ -119,7 +119,12 @@ export async function POST(
   const { invoice, merchantName } = loaded;
   const pub = await serializeInvoicePublic(invoice, merchantName);
   const currency = invoice.currency;
-  if (currency !== "SOL" && currency !== "USDC" && currency !== "USDT") {
+  if (
+    currency !== "SOL" &&
+    currency !== "USDC" &&
+    currency !== "USDT" &&
+    currency !== "EURC"
+  ) {
     return json({ error: "Unsupported currency for this invoice." }, 400);
   }
 

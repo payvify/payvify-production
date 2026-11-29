@@ -107,6 +107,58 @@ export async function readRouterOnChainConfig(
   }
 }
 
+const WHITELIST_ABI = parseAbi([
+  "function whitelistedTokens(address) view returns (bool)",
+]);
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __payvifyRouterWhitelistCache:
+    | Map<string, { fetchedAt: number; allowed: boolean }>
+    | undefined;
+}
+
+/**
+ * Whether the router will move this token, read from the contract. Returns
+ * null when the contract could not be read, so the caller can decline to rely
+ * on the router rather than create an invoice that cannot be paid.
+ */
+export async function isTokenWhitelistedOnRouter(
+  network: EvmNetworkKey,
+  routerAddress: string,
+  tokenAddress: string,
+  options?: { bypassCache?: boolean }
+): Promise<boolean | null> {
+  const router = (routerAddress || "").trim();
+  const token = (tokenAddress || "").trim();
+  if (!isValidEvmAddress(router) || !isValidEvmAddress(token)) return null;
+
+  const cache = (globalThis.__payvifyRouterWhitelistCache ||= new Map());
+  const key = `${network}:${router.toLowerCase()}:${token.toLowerCase()}`;
+  const cached = cache.get(key);
+  if (
+    !options?.bypassCache &&
+    cached &&
+    Date.now() - cached.fetchedAt < ROUTER_CONFIG_TTL_MS
+  ) {
+    return cached.allowed;
+  }
+  try {
+    const allowed = await withRpcFailover(network, (client) =>
+      client.readContract({
+        address: router as Address,
+        abi: WHITELIST_ABI,
+        functionName: "whitelistedTokens",
+        args: [token as Address],
+      })
+    );
+    cache.set(key, { fetchedAt: Date.now(), allowed: Boolean(allowed) });
+    return Boolean(allowed);
+  } catch {
+    return null;
+  }
+}
+
 /** The router's fee as a percentage (50 bps -> 0.5), or null when unreadable. */
 export async function getRouterOnChainFeePercent(
   network: EvmNetworkKey,

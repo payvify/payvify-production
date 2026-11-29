@@ -132,6 +132,16 @@ Whenever a payment settles without its fee, the fee is written to `fee_ledger` b
 
 A store whose payout wallet is the treasury itself owes nothing, and nothing accrues while the fee is set to zero.
 
+## EURC and euro amounts
+
+EURC (Circle's euro stablecoin) is accepted on Base and Solana, the two served networks where Circle issues it. The token addresses in `src/lib/chain-constants.ts` are the ones in Circle's developer documentation; `npm run check:chains` compares them with the chains.
+
+An invoice amount is in US dollars unless `amount_currency` is `EUR`. A euro amount paid in EURC is charged exactly (250 EUR is 250.00 EURC). Every other mix (dollars paid in EURC, euros paid in USDC or BTC) is converted once, when the invoice is created, at a live EUR/USD rate from foreign-exchange sources; without a rate no such invoice is created. `base_amount` always holds the dollar value, which limits, fees and reports use.
+
+On Base the router only moves tokens on its whitelist. Until EURC is listed (`scripts/whitelist-token.ts`, an owner transaction), a EURC invoice there is created as a direct transfer and its fee is recorded as owed; once listed, it goes through the router like USDC. The application reads the whitelist from the contract, so nothing needs redeploying after the listing.
+
+`npm run e2e:eurc` covers both networks.
+
 ## Smart contract
 
 `PayvifyRouter.processPayment` pulls the invoiced tokens from the payer and sends the merchant share and the fee in one transaction. The fee is capped at 5% in the contract. The contract has not been audited by a third party.

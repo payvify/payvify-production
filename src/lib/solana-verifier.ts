@@ -1,4 +1,5 @@
 import {
+  SOLANA_EURC_MINT,
   SOLANA_USDC_MINT,
   SOLANA_USDT_MINT,
   computeAtomicSplitUnits,
@@ -342,7 +343,7 @@ function lamportDelta(
  */
 export async function verifySolanaPayment(params: {
   signature: string;
-  currency: "SOL" | "USDC" | "USDT";
+  currency: "SOL" | "USDC" | "USDT" | "EURC";
   expectedTotalUnits: string | bigint;
   feePercent: number;
   merchantSolanaAddress: string;
@@ -515,9 +516,13 @@ export async function verifySolanaPayment(params: {
       }
     }
   } else {
-    // SPL USDC / USDT (6 decimals): exact canonical mint and owner match
+    // SPL stablecoin (6 decimals): exact canonical mint and owner match
     const expectedCanonicalMint =
-      params.currency === "USDC" ? SOLANA_USDC_MINT : SOLANA_USDT_MINT;
+      params.currency === "USDC"
+        ? SOLANA_USDC_MINT
+        : params.currency === "EURC"
+          ? SOLANA_EURC_MINT
+          : SOLANA_USDT_MINT;
 
     merchantDelta =
       sumOwnerSplTokenUnits(

@@ -64,8 +64,9 @@ async function main() {
 
     if (!firstWorking) continue;
     const client = createPublicClient({ transport: http(firstWorking, { timeout: 20000 }) });
-    for (const symbol of ["USDC", "USDT"]) {
+    for (const symbol of ["USDC", "USDT", "EURC"]) {
       const asset = ALL_SUPPORTED_NETWORKS[net].assets[symbol];
+      if (!asset) continue; // not issued on this network
       try {
         const [decimals, onChainSymbol] = await Promise.all([
           client.readContract({ address: asset.address, abi: erc20, functionName: "decimals" }),
@@ -79,7 +80,7 @@ async function main() {
   }
 
   console.log("[solana]");
-  for (const symbol of ["USDC", "USDT"]) {
+  for (const symbol of ["USDC", "USDT", "EURC"]) {
     const asset = ALL_SUPPORTED_NETWORKS.solana.assets[symbol];
     let decimals: number | null = null;
     for (const url of ["https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"]) {

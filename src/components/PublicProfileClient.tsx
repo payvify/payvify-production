@@ -231,6 +231,8 @@ export function PublicProfileClient({
                       ? "USDC (USD Coin)"
                       : sym === "USDT"
                         ? "USDT (Tether USD)"
+                        : sym === "EURC"
+                          ? "EURC (Euro Coin)"
                         : sym === "SOL"
                           ? "SOL (Native Solana)"
                           : "BTC (Native Bitcoin)"}

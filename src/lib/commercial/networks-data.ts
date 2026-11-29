@@ -51,7 +51,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
       avgBlockTime: "2.0 seconds",
       avgGasFee: "< $0.005 USD",
       confirmationsRequired: 2,
-      supportedTokens: ["Native Circle USDC", "USDT"],
+      supportedTokens: ["Native Circle USDC", "USDT", "Circle EURC"],
       explorerUrl: "https://basescan.org",
       architectureType: "Optimistic Rollup (OP Stack / EIP-4844)",
     },
@@ -312,6 +312,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
       supportedTokens: [
         "SPL USDC (6 dec)",
         "SPL USDT (6 dec)",
+        "SPL EURC (6 dec)",
         "Native SOL (9 dec)",
       ],
       explorerUrl: "https://solscan.io",

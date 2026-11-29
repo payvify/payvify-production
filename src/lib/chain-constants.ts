@@ -37,10 +37,26 @@ export type NetworkKey = EvmNetworkKey | "solana" | "bitcoin";
 export type ChainFamily = "evm" | "solana" | "bitcoin";
 
 export type StablecoinSymbol = "USDC" | "USDT";
-export type SupportedCurrency = "USDC" | "USDT" | "SOL" | "BTC";
+export type SupportedCurrency = "USDC" | "USDT" | "EURC" | "SOL" | "BTC";
 
 export const SOLANA_USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const SOLANA_USDT_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
+
+/**
+ * EURC, Circle's euro stablecoin. Circle issues it natively on Base and Solana
+ * (and on chains Payvify does not serve), not on Polygon, Arbitrum or BNB Smart
+ * Chain. Both addresses are the ones published in Circle's developer
+ * documentation; `npm run check:chains` compares them with the chains.
+ */
+export const BASE_EURC_ADDRESS = "0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42";
+export const SOLANA_EURC_MINT = "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr";
+
+/** The fiat currency a stablecoin is pegged to, or null for SOL and BTC. */
+export function getStablecoinPeg(currency: string): "USD" | "EUR" | null {
+  if (currency === "USDC" || currency === "USDT") return "USD";
+  if (currency === "EURC") return "EUR";
+  return null;
+}
 export const SOLANA_NATIVE_MINT = "native_sol";
 export const BITCOIN_NATIVE_ASSET = "native_btc";
 export const BITCOIN_DUST_LIMIT_SATS = 546n;
@@ -144,6 +160,13 @@ export const SUPPORTED_EVM_NETWORKS: Record<EvmNetworkKey, EvmNetworkConfig> = {
         symbol: "USDT",
         name: "Tether USD",
         address: "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2",
+        decimals: 6,
+        isStablecoin: true,
+      },
+      EURC: {
+        symbol: "EURC",
+        name: "Euro Coin",
+        address: BASE_EURC_ADDRESS,
         decimals: 6,
         isStablecoin: true,
       },
@@ -348,7 +371,7 @@ export const ALL_SUPPORTED_NETWORKS: Record<NetworkKey, UnifiedNetworkConfig> = 
     ...SUPPORTED_EVM_NETWORKS.base,
     chainLabel: "Chain ID 8453",
     avgFinalityLabel: "~2.0s",
-    supportedCurrencies: ["USDC", "USDT"],
+    supportedCurrencies: ["USDC", "USDT", "EURC"],
   },
   polygon: {
     ...SUPPORTED_EVM_NETWORKS.polygon,
@@ -385,7 +408,7 @@ export const ALL_SUPPORTED_NETWORKS: Record<NetworkKey, UnifiedNetworkConfig> = 
     avgFinalityLabel: "~0.4s",
     avgGasUsd: "~$0.0005",
     confirmationsRequired: 1,
-    supportedCurrencies: ["USDC", "USDT", "SOL"],
+    supportedCurrencies: ["USDC", "USDT", "EURC", "SOL"],
     assets: {
       USDC: {
         symbol: "USDC",
@@ -398,6 +421,13 @@ export const ALL_SUPPORTED_NETWORKS: Record<NetworkKey, UnifiedNetworkConfig> = 
         symbol: "USDT",
         name: "Tether USD (SPL)",
         address: SOLANA_USDT_MINT,
+        decimals: 6,
+        isStablecoin: true,
+      },
+      EURC: {
+        symbol: "EURC",
+        name: "Euro Coin (SPL)",
+        address: SOLANA_EURC_MINT,
         decimals: 6,
         isStablecoin: true,
       },

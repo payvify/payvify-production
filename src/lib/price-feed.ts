@@ -23,11 +23,13 @@ const MAX_STALE_PRICE_MS = 10 * 60_000;
  * refuse to create the invoice rather than guess.
  */
 export class PriceFeedUnavailableError extends Error {
-  public readonly currency: "SOL" | "BTC";
+  public readonly currency: "SOL" | "BTC" | "EUR";
 
-  constructor(currency: "SOL" | "BTC") {
+  constructor(currency: "SOL" | "BTC" | "EUR") {
     super(
-      `Live ${currency}/USD price is temporarily unavailable. Try again in a moment or pay with a stablecoin.`
+      currency === "EUR"
+        ? "The live EUR/USD rate is temporarily unavailable. Try again in a moment or pay in USDC or USDT."
+        : `Live ${currency}/USD price is temporarily unavailable. Try again in a moment or pay with a stablecoin.`
     );
     this.name = "PriceFeedUnavailableError";
     this.currency = currency;
@@ -219,11 +221,75 @@ export async function testPriceFeedConnection(): Promise<{
   }
 }
 
+/** EUR/USD outside this band is a broken feed, not a market move. */
+export function isPlausibleEurUsd(rate: unknown): rate is number {
+  return typeof rate === "number" && Number.isFinite(rate) && rate > 0.6 && rate < 2;
+}
+
+/**
+ * The euro's price in dollars, from foreign-exchange sources. EURC is treated
+ * as one euro exactly as USDC is treated as one dollar, so this is the fiat
+ * rate, not the token's own market price.
+ */
+async function fetchLiveEurUsd(): Promise<number | null> {
+  const sources: Array<{ url: string; pick: (json: unknown) => unknown }> = [
+    {
+      url: "https://api.coinbase.com/v2/exchange-rates?currency=EUR",
+      pick: (j) => Number((j as { data?: { rates?: { USD?: string } } }).data?.rates?.USD),
+    },
+    {
+      url: "https://api.kraken.com/0/public/Ticker?pair=EURUSD",
+      pick: (j) => {
+        const result = (j as { result?: Record<string, { c?: string[] }> }).result || {};
+        return Number(Object.values(result)[0]?.c?.[0]);
+      },
+    },
+    {
+      // The European Central Bank's daily reference rate.
+      url: "https://api.frankfurter.app/latest?from=EUR&to=USD",
+      pick: (j) => Number((j as { rates?: { USD?: number } }).rates?.USD),
+    },
+  ];
+  for (const source of sources) {
+    try {
+      const res = await fetch(source.url, {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(2500),
+      });
+      if (!res.ok) continue;
+      const rate = source.pick(await res.json());
+      if (isPlausibleEurUsd(rate)) return rate;
+    } catch {
+      // next source
+    }
+  }
+  return null;
+}
+
+/** Live EUR/USD rate, cached briefly. Throws when no source can be reached. */
+export async function getEurUsdRate(): Promise<number> {
+  const cache = getPriceCache();
+  const now = Date.now();
+  const cached = cache.get("EUR");
+  if (cached && now - cached.fetchedAt < PRICE_TTL_MS) {
+    return cached.usdPrice;
+  }
+  const resolved = resolveSpotPrice({ cached, live: await fetchLiveEurUsd(), now });
+  if (!resolved) {
+    throw new PriceFeedUnavailableError("EUR");
+  }
+  cache.set("EUR", resolved);
+  return resolved.usdPrice;
+}
+
 export async function getAssetUsdSpotPrice(
   currency: SupportedCurrency
 ): Promise<number> {
   if (currency === "USDC" || currency === "USDT") {
     return 1.0;
+  }
+  if (currency === "EURC") {
+    return getEurUsdRate();
   }
 
   const cache = getPriceCache();

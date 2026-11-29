@@ -367,6 +367,8 @@ export function DeveloperWorkspace({
         body: JSON.stringify({
           merchant_id: selectedStore.id,
           amount: Number(invAmount),
+          // EURC is billed in euros: the customer pays exactly this amount.
+          amount_currency: invCurrency === "EURC" ? "EUR" : "USD",
           currency: invCurrency,
           network: invNetwork,
           order_id: invOrderId,
@@ -1151,7 +1153,7 @@ export function DeveloperWorkspace({
             </div>
             <div>
               <label className="block text-xs text-slate-400 mb-1">
-                Amount (USD)
+                Amount ({invCurrency === "EURC" ? "EUR" : "USD"})
               </label>
               <input
                 type="number"

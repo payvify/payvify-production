@@ -25,7 +25,7 @@ export interface SolanaPaymentTxParams {
   merchantWallet: string;
   /** Empty when the invoice has no fee split. */
   treasuryWallet: string;
-  currency: "SOL" | "USDC" | "USDT";
+  currency: "SOL" | "USDC" | "USDT" | "EURC";
   /** SPL mint address; ignored for SOL. */
   tokenMint: string;
   tokenDecimals: number;
