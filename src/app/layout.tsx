@@ -18,6 +18,9 @@ const jetbrainsMono = localFont({
   // that view, so nothing on the page moves (CLS).
   display: "optional",
   preload: false,
+  // No metric-adjusted Arial in front of the list: it is always installed,
+  // so it would win over every monospace fallback below.
+  adjustFontFallback: false,
   fallback: ["ui-monospace", "SFMono-Regular", "Menlo", "Consolas", "monospace"],
   variable: "--font-mono",
   weight: "400 700",

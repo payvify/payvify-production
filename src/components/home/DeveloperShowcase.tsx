@@ -77,9 +77,9 @@ function CodePanel({ title, code, label }: { title: string; code: string; label:
 
 const FACTS = [
   "Invoices in USD or EUR. Let the customer choose the coin, or fix it with currency and network.",
-  "A signed invoice.paid webhook once the payment is final, retried up to five times, with a delivery log you can resend from.",
+  "A signed invoice.paid webhook once the payment is final, with up to five delivery attempts and a delivery log you can resend from.",
   "A WooCommerce plugin in a single PHP file, and hosted payment links that need no code at all.",
-  "Test the whole flow on Base Sepolia with test tokens before you take real payments.",
+  "Test the whole flow with a $1 invoice paid in USDC on Base or Solana, where the network fee is under a cent.",
 ];
 
 /** What an integration looks like: one request to create, one check to trust. */

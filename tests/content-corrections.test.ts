@@ -145,3 +145,25 @@ test("never rewrites identifiers, addresses of pages or citations", () => {
   });
   assert.deepEqual(changes, []);
 });
+
+test("replaces testnet instructions with a small real payment", () => {
+  assert.equal(
+    correctContentText("Yes. Base Sepolia Testnet is enabled out of the box on every Payvify account, complete with a 1-click local payment simulator so engineering teams can verify HMAC-SHA256 webhook fulfillment in minutes before flipping store invoices to Base, Polygon, Arbitrum, or BNB Chain mainnet."),
+    "Yes. Create a $1 invoice and pay it yourself with USDC on Base or Solana, where the network fee is under a cent, so engineering teams can verify HMAC-SHA256 webhook fulfillment in minutes before sending invoices to customers."
+  );
+  // Inside a JSON column the quotes are escaped; the result must still parse.
+  const steps = JSON.stringify([{ body_markdown: 'Trigger `POST /api/checkout/crypto` with `network: "base_sepolia"` and `amount: 12.50`.' }]);
+  const fixed = correctContentRow({ id: "g1", steps_json: steps });
+  assert.equal(fixed.length, 1);
+  assert.equal(JSON.parse(fixed[0].corrected)[0].body_markdown, "Trigger `POST /api/checkout/crypto` with network base and an amount of 1.00.");
+  assert.ok(!correctContentText("the $50.00 test payment appears in your Net Income Ledger").includes("$$"), "a literal dollar sign is written once");
+});
+
+test("keeps accurate technical mentions of the testnet", () => {
+  const untouched = [
+    "An attacker claims free faucet USDC on Base Sepolia, sends 1,000 testnet USDC to your address",
+    "| **Testnet-to-Mainnet Spoof** | Pays on Base Sepolia for a Base Mainnet order |",
+    "every EVM chain (`base`, `polygon`, `arbitrum`, `bsc`, `base_sepolia`) as a self-healing priority pool",
+  ];
+  for (const text of untouched) assert.equal(correctContentText(text), text);
+});

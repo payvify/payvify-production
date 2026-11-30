@@ -56,6 +56,8 @@ interface MerchantDashboardProps {
   whitelabelSurchargeBps?: number;
   /** Totals over the whole history (paid customer payments only). */
   earnings: { paidCount: number; grossUsd: number; feesUsd: number; netUsd: number };
+  /** The last 30 days of payments, rendered on the server. */
+  revenuePanel?: React.ReactNode;
   webhookLogs: WebhookLogRow[];
   affiliateData: MerchantAffiliateDashboardView;
   initialTab?: "freelancer" | "developer" | "affiliates";
@@ -73,6 +75,7 @@ export function MerchantDashboardClient({
   whiteLabel,
   whitelabelSurchargeBps = 50,
   earnings,
+  revenuePanel,
   webhookLogs,
   affiliateData,
   initialTab,
@@ -287,6 +290,8 @@ export function MerchantDashboardClient({
       )}
 
       {mode !== "affiliates" && <FeeBalanceNotice />}
+
+      {mode !== "affiliates" && revenuePanel}
 
       {mode !== "affiliates" && stores[0] && paymentMethods[stores[0].id] && (
         <div className="mb-6">

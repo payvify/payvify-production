@@ -56,8 +56,8 @@ export default function WooCommerceDocsPage() {
               text: "Open WooCommerce > Settings > Payments > Payvify Crypto Gateway and paste your Merchant Store API Key (pvf_live_...) and Webhook Secret (whsec_...).",
             },
             {
-              name: "Test Checkout on Base Sepolia & Switch to Mainnet",
-              text: "Place a test order using Base Sepolia Testnet, verify automatic HMAC webhook order completion, and switch Default Network to Base Mainnet.",
+              name: "Place a $1 Test Order",
+              text: "Place a $1 test order paid with USDC on Base from your own wallet, and verify that the signed webhook completes the WooCommerce order automatically.",
             },
           ],
         }}

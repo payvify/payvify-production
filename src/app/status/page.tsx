@@ -136,7 +136,7 @@ export default async function StatusPage() {
                   <th scope="row">
                     <div className="flex flex-wrap items-center gap-2">
                       <span>{net.name}</span>
-                      <span className="text-[11px] font-mono text-slate-500">
+                      <span className="text-[11px] font-mono text-slate-400">
                         ({net.chain_label})
                       </span>
                       {net.is_testnet && (
@@ -173,7 +173,7 @@ export default async function StatusPage() {
                         {net.avg_latency_ms} ms
                       </span>
                     ) : (
-                      <span className="text-slate-500">&mdash;</span>
+                      <span className="text-slate-400">&mdash;</span>
                     )}
                   </td>
                   <td data-label="Latest Tip" className="font-mono text-xs">
@@ -183,7 +183,7 @@ export default async function StatusPage() {
                         {Number(net.latest_block).toLocaleString("en-US")}
                       </span>
                     ) : (
-                      <span className="text-slate-500">Syncing on demand</span>
+                      <span className="text-slate-400">Syncing on demand</span>
                     )}
                   </td>
                   <td data-label="Explorer">

@@ -104,8 +104,8 @@ function buildHomeFaqs(feePercent: number) {
       answer: "Yes. White-label checkout shows your store name, logo and colour instead of Payvify's branding and removes Payvify's ads from the page. It adds 0.5% per payment on top of the standard fee until the store has settled $20,000, and is free from then on.",
     },
     {
-      question: "Can I test before taking real payments?",
-      answer: "Yes. Add a Base Sepolia address to your store and create test invoices paid with test tokens. The payment page, the on-chain checks and the webhooks work exactly as they do on mainnet.",
+      question: "How do I test before taking customer payments?",
+      answer: "With a small real payment. Create a $1 invoice and pay it yourself with USDC on Base or Solana, where the network fee is under a cent and the 0.5% fee is half a cent. The payment page, the on-chain checks and the signed webhook behave exactly as they will for your customers.",
     },
   ];
 }

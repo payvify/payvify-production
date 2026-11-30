@@ -126,7 +126,7 @@ export function GlossaryClient({
           aria-label={dict.glossary.jumpToLabel}
           className="pt-3 border-t border-slate-800/80 flex flex-wrap items-center gap-1.5"
         >
-          <span className="text-[11px] font-mono uppercase tracking-wider text-slate-500 mr-1.5">
+          <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 mr-1.5">
             {dict.glossary.jumpToLabel}:
           </span>
           {allAlphabet.map((letter) => {

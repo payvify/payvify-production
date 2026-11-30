@@ -189,10 +189,10 @@ export default async function ComparePage({
         <section className="p-6 rounded-2xl bg-carbon-900 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <h2 className="text-base font-bold text-white">
-              Test Non-Custodial 0.5% Settlement Risk-Free
+              Try Non-Custodial 0.5% Settlement With a $1 Payment
             </h2>
             <p className="text-xs text-slate-400">
-              Try Base Sepolia testnet simulation or launch your live mainnet checkout in under 60 seconds.
+              Pay yourself a $1 invoice in USDC on Base or Solana, where the network fee is under a cent, then share your first payment link.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 shrink-0">

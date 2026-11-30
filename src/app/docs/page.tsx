@@ -256,9 +256,8 @@ export default function ApiDocsPage() {
                   <td>No</td>
                   <td>
                     One of: base, polygon, arbitrum, bsc, solana, bitcoin,
-                    litecoin, dogecoin, tron, or base_sepolia for test
-                    payments. Leave it out to let the customer choose (see
-                    Universal checkout below).
+                    litecoin, dogecoin or tron. Leave it out to let the
+                    customer choose (see Universal checkout below).
                   </td>
                 </tr>
                 <tr>

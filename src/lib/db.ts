@@ -15,6 +15,11 @@ import {
   CONTENT_BYLINES_MARKER_KEY,
   TEAM_BYLINES,
 } from "./content-bylines";
+import {
+  CONTENT_VERTICALS_MARKER_KEY,
+  VERTICAL_ARTICLES,
+  VERTICAL_GUIDES,
+} from "./content-verticals";
 
 export interface PlatformSettingsRow {
   id: number;
@@ -1503,6 +1508,129 @@ export async function applyContentBylines(): Promise<{ ok: boolean; changed: num
   }
 }
 
+/**
+ * Adds the articles and guides of the content calendar as scheduled posts,
+ * once: the marker is checked first, so a post the operator later deletes
+ * is not put back by a future bootstrap. Existing slugs are never touched.
+ */
+export async function applyContentVerticals(): Promise<{ ok: boolean; inserted: number }> {
+  try {
+    const done = await rawQueryOne<{ n: number }>(
+      "SELECT COUNT(*)::int AS n FROM system_settings WHERE key = $1",
+      [CONTENT_VERTICALS_MARKER_KEY]
+    );
+    if (Number(done?.n) > 0) return { ok: true, inserted: 0 };
+    const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://payvify.io").replace(/\/$/, "");
+    const now = new Date().toISOString();
+    const inserted = await withRawTransaction(async (client) => {
+      let count = 0;
+      for (const a of VERTICAL_ARTICLES) {
+        const res = await rawExecute(
+          `INSERT INTO blog_posts (
+             id, title, slug, excerpt, meta_title, meta_description, canonical_url,
+             focus_keyword, category, tags_json, key_takeaways_json, faq_json, sources_json,
+             author_name, author_role, author_bio, reviewer_name, reviewer_role,
+             last_reviewed_at, reading_time, reading_time_min, schema_type, featured,
+             content, is_published, publish_status, scheduled_for, published_at, updated_at
+           ) VALUES (
+             $1, $2, $3, $4, $5, $6, $7,
+             $8, $9, $10, $11, $12, $13,
+             $14, $15, $16, $17, $18,
+             $19, $20, $20, $21, 0,
+             $22, 1, 'scheduled', $23, $23, $24
+           ) ON CONFLICT (slug) DO NOTHING`,
+          [
+            a.id,
+            a.title,
+            a.slug,
+            a.excerpt,
+            a.meta_title,
+            a.meta_description,
+            `${baseUrl}/blog/${a.slug}`,
+            a.focus_keyword,
+            a.category,
+            JSON.stringify(a.tags),
+            JSON.stringify(a.key_takeaways),
+            JSON.stringify(a.faqs),
+            JSON.stringify(a.sources),
+            a.author_name,
+            a.author_role,
+            a.author_bio,
+            a.reviewer_name,
+            a.reviewer_role,
+            a.scheduled_for,
+            a.reading_time_min,
+            a.schema_type,
+            a.content,
+            a.scheduled_for,
+            now,
+          ],
+          client
+        );
+        count += res.rowCount;
+      }
+      for (const g of VERTICAL_GUIDES) {
+        const res = await rawExecute(
+          `INSERT INTO guides (
+             id, slug, title, subtitle, meta_title, meta_description,
+             difficulty_level, learning_track, track_order, estimated_minutes,
+             prerequisites_json, key_takeaways_json, intro_markdown, steps_json,
+             deep_dive_markdown, faq_json, sources_json, related_links_json,
+             author_name, author_role, reviewer_name, reviewer_role, last_reviewed_at,
+             publish_status, scheduled_for, created_at, updated_at
+           ) VALUES (
+             $1, $2, $3, $4, $5, $6,
+             $7, $8, $9, $10,
+             $11, $12, $13, $14,
+             $15, $16, $17, $18,
+             $19, $20, $21, $22, $23,
+             'scheduled', $23, $24, $24
+           ) ON CONFLICT (slug) DO NOTHING`,
+          [
+            g.id,
+            g.slug,
+            g.title,
+            g.subtitle,
+            g.meta_title,
+            g.meta_description,
+            g.difficulty_level,
+            g.learning_track,
+            g.track_order,
+            g.estimated_minutes,
+            JSON.stringify(g.prerequisites),
+            JSON.stringify(g.key_takeaways),
+            g.intro_markdown,
+            JSON.stringify(g.steps),
+            g.deep_dive_markdown,
+            JSON.stringify(g.faqs),
+            JSON.stringify(g.sources),
+            JSON.stringify(g.related_links),
+            g.author_name,
+            g.author_role,
+            g.reviewer_name,
+            g.reviewer_role,
+            g.scheduled_for,
+            now,
+          ],
+          client
+        );
+        count += res.rowCount;
+      }
+      return count;
+    });
+    if (inserted > 0) {
+      console.log(`[Payvify DB] Content calendar: ${inserted} scheduled article(s) and guide(s) added.`);
+    }
+    return { ok: true, inserted };
+  } catch (err) {
+    console.error(
+      "[Payvify DB] Content calendar insert failed:",
+      err instanceof Error ? err.message : err
+    );
+    return { ok: false, inserted: 0 };
+  }
+}
+
 async function runBootstrap(forceFullSeed: boolean): Promise<void> {
   if (!forceFullSeed) {
     try {
@@ -1526,6 +1654,7 @@ async function runBootstrap(forceFullSeed: boolean): Promise<void> {
             CONTENT_CORRECTIONS_MARKER_KEY,
             CONTENT_SEO_METADATA_MARKER_KEY,
             CONTENT_BYLINES_MARKER_KEY,
+            CONTENT_VERTICALS_MARKER_KEY,
           ],
           CONTENT_SEED_MARKER_KEY,
         ]
@@ -1534,7 +1663,7 @@ async function runBootstrap(forceFullSeed: boolean): Promise<void> {
         probe &&
         Number(probe.s) >= 1 &&
         Number(probe.s9) >= 1 &&
-        Number(probe.txu) >= MARKED_SCHEMA_MIGRATIONS.length + 3 &&
+        Number(probe.txu) >= MARKED_SCHEMA_MIGRATIONS.length + 4 &&
         Number(probe.seeded) >= 1
       ) {
         globalThis.__payvifyDbReady = true;
@@ -1581,6 +1710,14 @@ async function runBootstrap(forceFullSeed: boolean): Promise<void> {
        VALUES ($1, 'applied', $2)
        ON CONFLICT (key) DO NOTHING`,
       [CONTENT_BYLINES_MARKER_KEY, new Date().toISOString()]
+    );
+  }
+  if ((await applyContentVerticals()).ok) {
+    await rawExecute(
+      `INSERT INTO system_settings (key, value, updated_at)
+       VALUES ($1, 'applied', $2)
+       ON CONFLICT (key) DO NOTHING`,
+      [CONTENT_VERTICALS_MARKER_KEY, new Date().toISOString()]
     );
   }
   globalThis.__payvifyDbReady = true;

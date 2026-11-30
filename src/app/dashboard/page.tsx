@@ -22,6 +22,7 @@ import { isTourDismissed } from "@/lib/tour-state";
 import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
 import { JsonLd } from "@/components/JsonLd";
 import { MerchantDashboardClient } from "@/components/MerchantDashboardClient";
+import { MerchantRevenuePanel, fillRevenueDays } from "@/components/MerchantRevenuePanel";
 
 export const dynamic = "force-dynamic";
 
@@ -117,6 +118,49 @@ export default async function MerchantDashboardPage({
     netUsd: Number(earningsRow?.net ?? 0),
   };
 
+  // The last 30 days for the chart: paid customer invoices valued in USD.
+  const since = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+  const [revenueRows, methodRows] = await Promise.all([
+    query<{ day: string; gross: number; n: number }>(
+      `SELECT substr(i.paid_at, 1, 10) AS day,
+              COALESCE(SUM(i.base_amount), 0)::float8 AS gross,
+              COUNT(*)::int AS n
+       FROM invoices i
+       JOIN merchants m ON m.id = i.merchant_id
+       WHERE m.user_id = $1 AND i.status = 'paid' AND i.paid_at >= $2
+         AND COALESCE(i.kind, 'payment') <> 'fee_settlement'
+       GROUP BY substr(i.paid_at, 1, 10)
+       ORDER BY day`,
+      [auth.user.id, since]
+    ),
+    query<{ currency: string; network: string; gross: number; n: number }>(
+      `SELECT i.currency, i.network,
+              COALESCE(SUM(i.base_amount), 0)::float8 AS gross,
+              COUNT(*)::int AS n
+       FROM invoices i
+       JOIN merchants m ON m.id = i.merchant_id
+       WHERE m.user_id = $1 AND i.status = 'paid' AND i.paid_at >= $2
+         AND COALESCE(i.kind, 'payment') <> 'fee_settlement'
+       GROUP BY i.currency, i.network
+       ORDER BY gross DESC
+       LIMIT 12`,
+      [auth.user.id, since]
+    ),
+  ]);
+  const revenuePanel = (
+    <MerchantRevenuePanel
+      days={fillRevenueDays(
+        revenueRows.map((r) => ({ day: r.day, grossUsd: Number(r.gross), count: Number(r.n) }))
+      )}
+      methods={methodRows.map((r) => ({
+        currency: r.currency,
+        network: r.network,
+        grossUsd: Number(r.gross),
+        count: Number(r.n),
+      }))}
+    />
+  );
+
   const webhookLogs = await getMerchantWebhookLogs(storeIds, 50);
 
   let decryptedEmail: string | null = null;
@@ -167,6 +211,7 @@ export default async function MerchantDashboardPage({
         whiteLabel={whiteLabel}
         whitelabelSurchargeBps={(await getRuntimeConfig()).whitelabelSurchargeBps}
         earnings={earnings}
+        revenuePanel={revenuePanel}
         webhookLogs={webhookLogs}
         affiliateData={affiliateData}
         initialTab={initialTab}

@@ -273,7 +273,7 @@ export function RegisterFormClient({
             placeholder="0x71C7656EC7ab88b098defB751B7401B5f6d8976F"
             className="w-full px-3.5 py-2.5 rounded-xl bg-carbon-950 border border-slate-800 text-xs sm:text-sm font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
           />
-          <p className="text-[11px] text-slate-500 mt-1">
+          <p className="text-[11px] text-slate-400 mt-1">
             Used as initial payout destination across Base, Polygon, Arbitrum & BSC (editable per chain in /dashboard).
           </p>
         </div>
@@ -318,7 +318,7 @@ export function RegisterFormClient({
               aria-describedby="register-email-hint"
               className="w-full px-3.5 py-2.5 rounded-xl bg-carbon-950 border border-slate-800 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
             />
-            <p id="register-email-hint" className="mt-1.5 text-[11px] text-slate-500">
+            <p id="register-email-hint" className="mt-1.5 text-[11px] text-slate-400">
               If you add it, we send you a welcome email with your account details and setup steps.
             </p>
           </div>

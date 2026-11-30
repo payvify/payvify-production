@@ -29,6 +29,7 @@
     "e2e:alt": "tsx scripts/e2e/alt-chains.ts",
     "e2e:analytics": "tsx scripts/e2e/analytics.ts",
     "e2e:whitelabel": "tsx scripts/e2e/whitelabel.ts",
+    "e2e:calendar": "tsx scripts/e2e/content-calendar.ts",
     "deploy:base-sepolia": "hardhat run scripts/deploy-router.ts --network base_sepolia",
     "deploy:base": "hardhat run scripts/deploy-router.ts --network base",
     "deploy:polygon": "hardhat run scripts/deploy-router.ts --network polygon",

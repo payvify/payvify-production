@@ -698,7 +698,7 @@ export default async function GuideDetailPage({
                 Ready to Put This Playbook Into Action?
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Deploy your non-custodial Payvify account in 60 seconds with zero KYC/KYB delays and test Base Sepolia settlement immediately.
+                Open your non-custodial Payvify account in about a minute, without KYC/KYB documents, and test the whole flow with a $1 payment of your own.
               </p>
               <Link
                 href="/register"

@@ -48,6 +48,11 @@ export const TOUR_PAGES: Record<TourArea, TourPage[]> = {
           body: "Payments that cannot carry the 0.5% fee on-chain (Bitcoin, Litecoin, Dogecoin, TRON, native coins) add it here. Pay the balance from this card before it reaches $5, or those payment methods pause until you do.",
         },
         {
+          target: '[data-tour="revenue"]',
+          title: "Payments in the last 30 days",
+          body: "What your customers paid each day over the last 30 days, in US dollars, and which coins and networks they used. Hover a bar to see the day's total and number of payments.",
+        },
+        {
           target: '[data-tour="payment-methods"]',
           title: "Payment methods",
           body: "Every network and coin your customers can pay with, and what each needs. A method marked as needing an address starts working as soon as you add a payout address for that network. Money always goes straight to your own wallet.",
@@ -233,7 +238,7 @@ export const TOUR_PAGES: Record<TourArea, TourPage[]> = {
         {
           target: adminTab("operations"),
           title: "Checkout switches, fee and confirmations",
-          body: "Pause all checkouts, turn single networks on or off, set the platform fee, invoice limits and expiry, and how many confirmations each network needs before a payment counts.",
+          body: "Pause all checkouts, turn single networks on or off, set the platform fee, the white-label surcharge and the volume after which it is free, invoice limits and expiry, and how many confirmations each network needs before a payment counts.",
         },
       ],
     },
