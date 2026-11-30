@@ -268,7 +268,7 @@ const entry: IntegrationPageEntry = {
     },
     {
       symptom: "400 saying a coin is not available or the fee balance is due",
-      cause: "The store has no payout address for that network, or the fee balance reached $5, which pauses every coin whose fee goes on the balance: Bitcoin, Litecoin, Dogecoin, TRON, the native coins, and EURC on Base unless the router lists it.",
+      cause: "The store has no payout address for that network, or the fee balance reached {{fee_limit}}, which pauses every coin whose fee goes on the balance: Bitcoin, Litecoin, Dogecoin, TRON, the native coins, and EURC on Base unless the router lists it.",
       fix: "Add the address in Payment methods, or pay the fee balance from the dashboard.",
     },
   ],

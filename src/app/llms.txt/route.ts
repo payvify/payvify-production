@@ -9,6 +9,8 @@ import {
 import { filterLiveBlogPosts, filterLiveGuides } from "@/lib/content-visibility";
 import { SITE_BASE_URL } from "@/lib/schema";
 import { getRuntimeConfig } from "@/lib/runtime-config";
+import { applySettingsText } from "@/lib/settings-text";
+import { getSettingsTextValues } from "@/lib/settings-text-server";
 import {
   INTEGRATIONS_HUB_PATH,
   WOOCOMMERCE_DOCS_PATH,
@@ -34,9 +36,11 @@ function wooCommerceLine(): string {
 
 export const dynamic = "force-dynamic";
 
+// Minutes, not a day: the text quotes the fee balance limit and the fee set in
+// the super admin, so a change reaches crawlers soon (same as next.config.mjs).
 const LLMS_HEADERS = {
   "Content-Type": "text/plain; charset=utf-8",
-  "Cache-Control": "public, max-age=3600, s-maxage=86400",
+  "Cache-Control": "public, max-age=300, s-maxage=600, stale-while-revalidate=300",
 };
 
 type EvmRouterKey = "base" | "polygon" | "arbitrum" | "bsc";
@@ -161,11 +165,16 @@ export async function GET() {
     )
     .join("\n");
 
-  const markdown = `# Payvify
+  // Settings tokens ({{fee_limit}}) in this text, in stored guide and article
+  // text and in the integration and coin page text become the values set in
+  // the super admin (settings-text.ts). Never throws: defaults on a failure.
+  const settingsText = await getSettingsTextValues();
+
+  const markdown = applySettingsText(`# Payvify
 
 > Non-custodial multi-chain stablecoin payment gateway and atomic smart contract router engineered for sovereign, No-KYC / No-KYB internet commerce.
 
-Payvify (${SITE_BASE_URL}) routes ERC-20 USDC and USDT payments through non-upgradeable \`PayvifyRouter.sol\` smart contracts on Base, Polygon, Arbitrum One, and BNB Smart Chain, alongside native SPL/SOL atomic settlement on Solana, direct BIP-21 UTXO settlement on Bitcoin, Litecoin and Dogecoin, and USDT (TRC-20) and TRX on TRON. It also accepts EURC on Base and Solana, and the native coins ETH (Base, Arbitrum One), POL (Polygon) and BNB (BNB Smart Chain): ${mainnetPairCount()} network and coin pairs in all. On the direct rails (Bitcoin, Litecoin, Dogecoin, TRON and the native ETH, POL and BNB, which the router does not handle) the whole payment goes to the merchant and the fee is added to the merchant's fee balance, which pauses those rails at $5 until it is paid in USDC or USDT. On router and Solana payments, merchants receive ${netMerchantPct}% directly into their own self-custodied wallets while ${activeFee.toFixed(2)}% (${feeBps} bps, capped permanently at 500 bps in Solidity) goes to the treasury in the same transaction. Throughout: zero custody of merchant funds, zero rolling reserves, zero chargebacks, real-time OFAC/AML address screening, and constant-time HMAC-SHA256 signed webhooks. For the complete technical specification, verified contract registry, and full guide/article corpus, read [Complete LLM Knowledge Base (llms-full.txt)](${SITE_BASE_URL}/llms-full.txt).
+Payvify (${SITE_BASE_URL}) routes ERC-20 USDC and USDT payments through non-upgradeable \`PayvifyRouter.sol\` smart contracts on Base, Polygon, Arbitrum One, and BNB Smart Chain, alongside native SPL/SOL atomic settlement on Solana, direct BIP-21 UTXO settlement on Bitcoin, Litecoin and Dogecoin, and USDT (TRC-20) and TRX on TRON. It also accepts EURC on Base and Solana, and the native coins ETH (Base, Arbitrum One), POL (Polygon) and BNB (BNB Smart Chain): ${mainnetPairCount()} network and coin pairs in all. On the direct rails (Bitcoin, Litecoin, Dogecoin, TRON and the native ETH, POL and BNB, which the router does not handle) the whole payment goes to the merchant and the fee is added to the merchant's fee balance, which pauses those rails once it reaches the account's limit ({{fee_limit}} unless the account has its own) until it is paid in USDC or USDT. On router and Solana payments, merchants receive ${netMerchantPct}% directly into their own self-custodied wallets while ${activeFee.toFixed(2)}% (${feeBps} bps, capped permanently at 500 bps in Solidity) goes to the treasury in the same transaction. Throughout: zero custody of merchant funds, zero rolling reserves, zero chargebacks, real-time OFAC/AML address screening, and constant-time HMAC-SHA256 signed webhooks. For the complete technical specification, verified contract registry, and full guide/article corpus, read [Complete LLM Knowledge Base (llms-full.txt)](${SITE_BASE_URL}/llms-full.txt).
 
 ## Core Platform & Documentation
 
@@ -219,7 +228,7 @@ ${guideLines ? `${guideLines}\n` : ""}${blogLines ? `${blogLines}\n` : ""}
 - [Terms and Conditions](${SITE_BASE_URL}/terms): Governing terms for non-custodial software interface and smart contract router usage.
 - [Privacy Policy](${SITE_BASE_URL}/privacy): GDPR-aligned data minimization, AES-256-GCM encryption practices, and user privacy rights.
 - [Cookie Policy](${SITE_BASE_URL}/cookies): Strictly necessary session cookies and opt-in consent controls.
-`;
+`, settingsText);
 
   return new NextResponse(markdown, {
     status: 200,

@@ -217,7 +217,7 @@ and FAIL for anything else.
 | `db.webhook.delivery` | Each settlement sends one `invoice.paid` webhook: `X-Payvify-Signature` is HMAC-SHA256 of the raw body with the store's secret (recomputed independently), `X-Payvify-Event` and `X-Payvify-Delivery` match the body and the log row, every documented field is present in order, and the delivery is logged as successful. |
 | `db.webhook.retry` | A failed delivery is logged with the next attempt number and a new delivery id; a later resend succeeds; the documented total of 5 attempts holds. |
 | `db.webhook.fee-settlement` | A fee-balance payment credits the balance and is never sent to the store's webhook. |
-| `db.fee-balance.limit` | At a $5 balance a direct rail is refused with `FEE_BALANCE_DUE` (also through the API), a router rail still works, and paying the balance re-opens it. |
+| `db.fee-balance.limit` | At the account's fee balance limit (its own, else the platform limit set in the super admin, $5 by default) a direct rail is refused with `FEE_BALANCE_DUE` (also through the API), a router rail still works, and paying the balance re-opens it. |
 | `db.rails.coin-paused` | A paused coin is refused with `COIN_PAUSED` (503 through the API) and is not offered to customers. |
 | `db.rails.limits` | A per-coin minimum and maximum refuse amounts outside them with their codes (400 through the API) and accept amounts inside. |
 | `db.idempotent.create` | The same order (amount, coin, network, or the same customer-choice limits) returns the open invoice; a new amount makes a new one. |

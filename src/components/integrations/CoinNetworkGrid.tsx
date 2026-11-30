@@ -1,5 +1,6 @@
 import React from "react";
 import Link from "next/link";
+import { applySettingsText, type SettingsTextValues } from "@/lib/settings-text";
 import { FEE_BADGE_LABEL, coinsByNetwork, feeLegend, mainnetRailCount, type FeeCollection } from "./coins";
 
 const FEE_BADGE_CLASS: Record<FeeCollection, string> = {
@@ -11,8 +12,10 @@ const FEE_BADGE_CLASS: Record<FeeCollection, string> = {
 /**
  * Every coin a customer can pay with, grouped by network, with the token
  * standard their wallet or exchange shows and how the 0.5% fee is collected.
+ * `settingsText` holds the current super admin values (getSettingsTextValues
+ * on the server); the legend quotes the fee balance limit from it.
  */
-export function CoinNetworkGrid() {
+export function CoinNetworkGrid({ settingsText }: { settingsText: SettingsTextValues }) {
   const groups = coinsByNetwork();
   return (
     <div className="space-y-5" data-tour="integration-coins">
@@ -46,7 +49,7 @@ export function CoinNetworkGrid() {
           </li>
         ))}
       </ul>
-      <p className="text-xs text-slate-400 leading-relaxed max-w-3xl">{feeLegend(groups)}</p>
+      <p className="text-xs text-slate-400 leading-relaxed max-w-3xl">{applySettingsText(feeLegend(groups), settingsText)}</p>
     </div>
   );
 }

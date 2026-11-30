@@ -15,7 +15,7 @@ const article: VerticalArticleBody = {
     "White-label puts your store name, logo and accent colour on the Payvify payment page and removes Payvify's branding and ads, so the last step of checkout looks like your store.",
     "It adds 0.5% per payment, recorded on your fee balance, on top of the standard 0.5% until your store has settled $20,000. After that it costs nothing extra.",
     "The money flow does not change: customers still pay from their own wallet straight to yours, with the same on-chain checks, the same API and the same signed invoice.paid webhook.",
-    "Two limits matter: the page address stays on payvify.io, and branding pauses while the fee balance sits at its $5 limit, until you pay it in USDC or USDT from the dashboard.",
+    "Two limits matter: the page address stays on payvify.io, and branding pauses while the fee balance sits at its {{fee_limit}} limit, until you pay it in USDC or USDT from the dashboard.",
   ],
   faqs: [
     {
@@ -36,7 +36,7 @@ const article: VerticalArticleBody = {
     {
       question: "What happens when my fee balance reaches its limit?",
       answer:
-        "When the balance reaches $5, the payment page shows Payvify's standard branding again and the payment methods that depend on the balance pause. Router and Solana payments keep working, so customers can still pay. Pay the balance in USDC or USDT from the dashboard and your branding returns once that payment confirms.",
+        "When the balance reaches {{fee_limit}}, the payment page shows Payvify's standard branding again and the payment methods that depend on the balance pause. Router and Solana payments keep working, so customers can still pay. Pay the balance in USDC or USDT from the dashboard and your branding returns once that payment confirms.",
     },
     {
       question: "Do I need to change my API integration to use white-label?",
@@ -141,8 +141,8 @@ The surcharge comes to about $100 in total, which is 0.5% of $20,000. On a singl
 
 ### When branding pauses, and other limits
 
-- **The fee balance has a $5 limit.** It collects the white-label surcharge, plus the 0.5% on Bitcoin, Litecoin, Dogecoin and TRON payments and on ETH, POL and BNB sent as native coins. At 0.5%, every $1,000 of white-label payments adds $5.
-- **Branding pauses at the limit.** When the balance reaches $5, the payment page shows Payvify's standard branding again and the payment methods that depend on the balance pause. Router and Solana payments keep working, so customers can still pay. Pay the balance in USDC or USDT from the dashboard and branding returns once that payment confirms. Paying it as it builds up keeps your brand on the page.
+- **The fee balance has a {{fee_limit}} limit.** It collects the white-label surcharge, plus the 0.5% on Bitcoin, Litecoin, Dogecoin and TRON payments and on ETH, POL and BNB sent as native coins. At 0.5%, every $1,000 of white-label payments adds $5.
+- **Branding pauses at the limit.** When the balance reaches {{fee_limit}}, the payment page shows Payvify's standard branding again and the payment methods that depend on the balance pause. Router and Solana payments keep working, so customers can still pay. Pay the balance in USDC or USDT from the dashboard and branding returns once that payment confirms. Paying it as it builds up keeps your brand on the page.
 - **The page address stays on payvify.io.** Each invoice opens at \`payvify.io/pay/<invoice_id>\`, and there is no custom domain. Mention on your checkout that payment happens on payvify.io, so the address bar is no surprise.
 - **The chain stays public.** Router payments call the PayvifyRouter contract, which anyone can see in a block explorer.
 

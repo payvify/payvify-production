@@ -3,12 +3,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  CONTENT_CORRECTIONS_MARKER_KEY,
+  FEE_LIMIT_RULES,
   PLUGIN_AND_API_RULES,
   PROFILE_AND_COUNT_RULES,
   TESTNET_RULES,
   correctContentRow,
   correctContentText,
 } from "../src/lib/content-corrections";
+import { VERTICAL_ARTICLES, VERTICAL_GUIDES } from "../src/lib/content-verticals";
+import { applySettingsText } from "../src/lib/settings-text";
 import { en } from "../src/i18n/en";
 import { SEED_ARTICLES_PART_1 } from "../src/lib/seed-articles-part1";
 import { SEED_ARTICLES_PART_2 } from "../src/lib/seed-articles-part2";
@@ -362,7 +366,7 @@ test("the WooCommerce guide steps stay valid JSON after the rules", () => {
 });
 
 test("no rule writes a double quote, backslash or line break, and every literal $ is written $$", () => {
-  for (const rule of [...TESTNET_RULES, ...PLUGIN_AND_API_RULES, ...PROFILE_AND_COUNT_RULES]) {
+  for (const rule of [...TESTNET_RULES, ...PLUGIN_AND_API_RULES, ...PROFILE_AND_COUNT_RULES, ...FEE_LIMIT_RULES]) {
     assert.ok(!/["\\\n]/.test(rule.replacement), `replacement would break a JSON column: ${rule.replacement.slice(0, 60)}`);
     assert.ok(!rule.replacement.replace(/\$\$/g, "").includes("$"), `a lone $ in: ${rule.replacement.slice(0, 60)}`);
   }
@@ -524,4 +528,217 @@ test("the seeded guides already carry the new labels and no rule of this group m
   const corrected = correctContentText(blog);
   assert.ok(!/10-Second Payment Link|Create Payment Link & QR|20-Guide|60-Piece/.test(corrected));
   assert.doesNotThrow(() => JSON.parse(corrected));
+});
+
+// --- The fee balance limit follows the super admin setting --------------------
+// Stored wording (the calendar articles and guide as they were inserted) and
+// what each rule of FEE_LIMIT_RULES turns it into, one case per rule, in rule
+// order. Pages then replace the tokens with the current values.
+const FEE_LIMIT_CASES: Array<[string, string]> = [
+  [
+    "A plain TRON transfer pays one recipient, so the whole payment goes to you and 0.5% is added to your fee balance: a $200 order adds $1. When the balance reaches $5, which takes $1,000 of such payments, TRON payments pause, together with Bitcoin, Litecoin, Dogecoin and native ETH, POL and BNB, until you pay the balance in USDC or USDT from the dashboard.",
+    "A plain TRON transfer pays one recipient, so the whole payment goes to you and 0.5% is added to your fee balance: a $200 order adds $1. When the balance reaches {{fee_limit}}, which takes {{fee_limit_sales}} of such payments, TRON payments pause, together with Bitcoin, Litecoin, Dogecoin and native ETH, POL and BNB, until you pay the balance in USDC or USDT from the dashboard.",
+  ],
+  [
+    "The payment goes in full to your address and 0.5% of it is added to your Payvify fee balance. When the balance reaches $5, TRON payments and the other fee-balance methods pause until you pay it in USDC or USDT from the dashboard.",
+    "The payment goes in full to your address and 0.5% of it is added to your Payvify fee balance. When the balance reaches {{fee_limit}}, TRON payments and the other fee-balance methods pause until you pay it in USDC or USDT from the dashboard.",
+  ],
+  [
+    "On Bitcoin, Litecoin, Dogecoin and TRON, and for ETH, POL and BNB sent as native coins, the full payment reaches you and the 0.5% is added to your fee balance. When that balance reaches $5, those methods pause until you pay it in USDC or USDT from the dashboard.",
+    "On Bitcoin, Litecoin, Dogecoin and TRON, and for ETH, POL and BNB sent as native coins, the full payment reaches you and the 0.5% is added to your fee balance. When that balance reaches {{fee_limit}}, those methods pause until you pay it in USDC or USDT from the dashboard.",
+  ],
+  [
+    "$5 is the fee on $1,000 of such payments, so a busy platform should settle it on a routine.",
+    "{{fee_limit}} is the fee on {{fee_limit_sales}} of such payments, so a busy platform should settle it on a routine.",
+  ],
+  [
+    "the 0.5% fee is added to your fee balance. When it reaches $5, those methods pause until you pay it in USDC or USDT from the dashboard, and they come back once that payment confirms.",
+    "the 0.5% fee is added to your fee balance. When it reaches {{fee_limit}}, those methods pause until you pay it in USDC or USDT from the dashboard, and they come back once that payment confirms.",
+  ],
+  [
+    "Four $250 tickets paid in Bitcoin are enough to reach $5. USDC and USDT on the router networks, and all Solana payments, take the fee in the same transaction and keep working.",
+    "Selling {{fee_limit_sales}} of tickets for Bitcoin is enough to reach {{fee_limit}}. USDC and USDT on the router networks, and all Solana payments, take the fee in the same transaction and keep working.",
+  ],
+  [
+    "- **USDT on TRON**, if your clients hold it there. The whole payment reaches you and the 0.5% goes to your fee balance. Once it reaches $5, TRON, Bitcoin, Litecoin, Dogecoin and native ETH, POL and BNB payments pause until you pay it in USDC or USDT from the dashboard. One $2,000 sale adds $10, so settle after each large payment; router and Solana payments keep working.",
+    // The last rule rewrites the advice in the same paragraph.
+    "- **USDT on TRON**, if your clients hold it there. The whole payment reaches you and the 0.5% goes to your fee balance. Once it reaches {{fee_limit}}, TRON, Bitcoin, Litecoin, Dogecoin and native ETH, POL and BNB payments pause until you pay it in USDC or USDT from the dashboard. One $2,000 sale adds $10, and {{fee_limit_sales}} of such payments is enough to reach {{fee_limit}}, so pay the fee balance as it builds up; router and Solana payments keep working.",
+  ],
+  [
+    "- **TRON, Bitcoin, Litecoin, Dogecoin and native ETH, POL or BNB.** The whole payment reaches you and the 0.5% goes on your fee balance. At $5, these methods pause until you pay that balance in USDC or USDT from the dashboard; router and Solana payments keep working.",
+    "- **TRON, Bitcoin, Litecoin, Dogecoin and native ETH, POL or BNB.** The whole payment reaches you and the 0.5% goes on your fee balance. At {{fee_limit}}, these methods pause until you pay that balance in USDC or USDT from the dashboard; router and Solana payments keep working.",
+  ],
+  [
+    "The whole TRON payment lands in your own address and 0.5% is added to your fee balance; at $5, TRON payments pause until you pay the balance in USDC or USDT, while router and Solana payments keep working.",
+    "The whole TRON payment lands in your own address and 0.5% is added to your fee balance; at {{fee_limit}}, TRON payments pause until you pay the balance in USDC or USDT, while router and Solana payments keep working.",
+  ],
+  [
+    "the full amount goes to your wallet and 0.5% is added to a fee balance that pauses these methods at $5 until you pay it in USDC or USDT.",
+    "the full amount goes to your wallet and 0.5% is added to a fee balance that pauses these methods at {{fee_limit}} until you pay it in USDC or USDT.",
+  ],
+  [
+    "Two limits matter: the page address stays on payvify.io, and branding pauses while the fee balance sits at its $5 limit, until you pay it in USDC or USDT from the dashboard.",
+    "Two limits matter: the page address stays on payvify.io, and branding pauses while the fee balance sits at its {{fee_limit}} limit, until you pay it in USDC or USDT from the dashboard.",
+  ],
+  [
+    // The fee one sale adds is true at any limit and stays.
+    "- **The fee balance has a $5 limit.** It collects the white-label surcharge, plus the 0.5% on Bitcoin, Litecoin, Dogecoin and TRON payments and on ETH, POL and BNB sent as native coins. At 0.5%, every $1,000 of white-label payments adds $5.",
+    "- **The fee balance has a {{fee_limit}} limit.** It collects the white-label surcharge, plus the 0.5% on Bitcoin, Litecoin, Dogecoin and TRON payments and on ETH, POL and BNB sent as native coins. At 0.5%, every $1,000 of white-label payments adds $5.",
+  ],
+  [
+    "Payments on Bitcoin, Litecoin, Dogecoin and TRON, and ETH, POL and BNB sent as native coins, add the 0.5% fee to your fee balance, and those methods pause when it reaches $5 until you pay it in USDC or USDT.",
+    "Payments on Bitcoin, Litecoin, Dogecoin and TRON, and ETH, POL and BNB sent as native coins, add the 0.5% fee to your fee balance, and those methods pause when it reaches {{fee_limit}} until you pay it in USDC or USDT.",
+  ],
+  [
+    // Advice that only followed from a $5 limit; the fee one payment adds stays.
+    "- **USDT on TRON** if clients already hold it there. The whole payment reaches you and the 0.5% goes to your fee balance. Once it reaches $5, TRON, Bitcoin, Litecoin, Dogecoin and native ETH, POL and BNB payments pause until you pay it in USDC or USDT from the dashboard. A $9,000 balance adds $45, so settle after each large payment; router and Solana payments keep working.",
+    "- **USDT on TRON** if clients already hold it there. The whole payment reaches you and the 0.5% goes to your fee balance. Once it reaches {{fee_limit}}, TRON, Bitcoin, Litecoin, Dogecoin and native ETH, POL and BNB payments pause until you pay it in USDC or USDT from the dashboard. A $9,000 balance adds $45, and {{fee_limit_sales}} of such payments is enough to reach {{fee_limit}}, so pay the fee balance as it builds up; router and Solana payments keep working.",
+  ],
+];
+
+test("the stored fee balance limit becomes a settings token, one case per rule", () => {
+  assert.equal(FEE_LIMIT_CASES.length, FEE_LIMIT_RULES.length, "every rule has a case");
+  for (const [before, after] of FEE_LIMIT_CASES) {
+    const once = correctContentText(before);
+    assert.equal(once, after);
+    assert.equal(correctContentText(once), once, `not idempotent: ${after.slice(0, 60)}`);
+  }
+  FEE_LIMIT_RULES.forEach((rule, i) => {
+    rule.pattern.lastIndex = 0;
+    assert.ok(rule.pattern.test(FEE_LIMIT_CASES[i][0]), `rule ${i} does not match its case`);
+    rule.pattern.lastIndex = 0;
+  });
+  // Rendered with the owner's setting, the corrected text states $150 and the
+  // $30,000 of sales it takes at 0.5%; with the defaults it reads as before.
+  const live = { feeLimitUsd: 150, feePercent: 0.5 };
+  assert.match(applySettingsText(FEE_LIMIT_CASES[0][1], live), /reaches \$150, which takes \$30,000 of such payments,/);
+  assert.equal(applySettingsText(FEE_LIMIT_CASES[3][1], live).startsWith("$150 is the fee on $30,000 of such payments"), true);
+  assert.equal(applySettingsText(FEE_LIMIT_CASES[0][1]), FEE_LIMIT_CASES[0][0]);
+  assert.equal(applySettingsText(FEE_LIMIT_CASES[5][1], live).startsWith("Selling $30,000 of tickets for Bitcoin is enough to reach $150."), true);
+  // The advice holds at any limit: the reader learns what reaches it.
+  const advice = FEE_LIMIT_CASES[FEE_LIMIT_CASES.length - 1][1];
+  assert.match(
+    applySettingsText(advice, live),
+    /A \$9,000 balance adds \$45, and \$30,000 of such payments is enough to reach \$150, so pay the fee balance as it builds up; router/
+  );
+  assert.match(applySettingsText(advice), /adds \$45, and \$1,000 of such payments is enough to reach \$5, so pay/);
+  assert.match(applySettingsText(FEE_LIMIT_CASES[6][1], live), /One \$2,000 sale adds \$10, and \$30,000 of such payments is enough to reach \$150,/);
+});
+
+test("the limit rules match five dollars exactly, never $50, $5,000 or $5.50", () => {
+  const untouched = [
+    "When the balance reaches $5,000, the store is reviewed.",
+    "When the balance reaches $50, nothing happens.",
+    "When that balance reaches $5.50, it is paid.",
+    "At $5.50, these methods pause",
+    "Once it reaches $5,000, TRON, Bitcoin and the rest keep working.",
+    "the fee balance sits at its $50 limit",
+    // Prices, a fee a sale adds and amounts that are not the limit.
+    "With Payvify the fee is 0.5% per payment, so a $5 order costs 2.5 cents.",
+    "At 0.5%, every $1,000 of white-label payments adds $5.",
+    "One $2,000 sale adds $10.",
+    "A $9,000 balance adds $45.",
+  ];
+  for (const text of untouched) assert.equal(correctContentText(text), text);
+  // Whitespace inside a phrase may differ, as with every other rule.
+  assert.equal(correctContentText("When the balance  reaches\n$5, TRON pauses."), "When the balance reaches {{fee_limit}}, TRON pauses.");
+});
+
+test("the corrected fee limit text keeps JSON columns valid", () => {
+  const faqs = JSON.stringify([
+    {
+      question: "What happens when my fee balance reaches its limit?",
+      answer:
+        "When the balance reaches $5, the payment page shows Payvify's standard branding again and the payment methods that depend on the balance pause.",
+    },
+  ]);
+  const [change] = correctContentRow({ id: "blog_cal_03_white_label_checkout", faq_json: faqs });
+  assert.equal(change.column, "faq_json");
+  const parsed = JSON.parse(change.corrected) as Array<{ answer: string }>;
+  assert.ok(parsed[0].answer.startsWith("When the balance reaches {{fee_limit}}, the payment page"));
+  assert.ok(!JSON.parse(applySettingsText(change.corrected, { feeLimitUsd: 150, feePercent: 0.5 }))[0].answer.includes("{{"));
+});
+
+test("the marker version is the one that ships the fee limit rules", () => {
+  // The rules run once per marker; v2 makes the next deploy apply FEE_LIMIT_RULES.
+  assert.equal(CONTENT_CORRECTIONS_MARKER_KEY, "content_corrections_v2");
+  const db = readFileSync(join(__dirname, "..", "src", "lib", "db.ts"), "utf8");
+  // The bootstrap probe and the marker write use the constant, never a literal,
+  // so the new key sends the next cold start through the full bootstrap once.
+  assert.ok(!/content_corrections_v\d/.test(db), "db.ts names a marker version itself");
+  assert.match(db, /MARKED_SCHEMA_MIGRATIONS\.map\(\(m\) => m\.key\),\s*CONTENT_CORRECTIONS_MARKER_KEY,/, "the probe waits for the marker");
+  assert.match(db, /applyStoredContentCorrections\(\)\)\s*\{[\s\S]{0,300}\[CONTENT_CORRECTIONS_MARKER_KEY, new Date\(\)\.toISOString\(\)\]/, "the marker is written after the rules ran");
+});
+
+/** Every string in a value, depth first. */
+function allStrings(value: unknown, out: string[] = []): string[] {
+  if (typeof value === "string") out.push(value);
+  else if (Array.isArray(value)) value.forEach((v) => allStrings(v, out));
+  else if (value && typeof value === "object") Object.values(value).forEach((v) => allStrings(v, out));
+  return out;
+}
+
+/** The sentences of a text that state an amount of exactly five dollars. */
+function fiveDollarSentences(text: string): string[] {
+  const five = /\$5(?![0-9]|[.,][0-9])/;
+  return text
+    .split(/\n+/)
+    .flatMap((line) => line.split(/(?<=[.!?])\s+/))
+    .filter((sentence) => five.test(sentence));
+}
+
+// A sentence about the fee balance limit names the balance, its limit, the
+// pause, reaching it or the fee it stands for.
+const FEE_LIMIT_CONTEXT = /balance|limit|pause|reach|the fee on/i;
+
+test("no seed or calendar text states the fee balance limit as a literal $5", () => {
+  const texts = allStrings([
+    SEED_ARTICLES_PART_1,
+    SEED_ARTICLES_PART_2,
+    SEED_BLOG_LOT_1,
+    SEED_BLOG_LOT_2,
+    SEED_BLOG_LOT_3,
+    SEED_GUIDES_TRACK_1,
+    SEED_GUIDES_TRACK_2,
+    SEED_GUIDES_TRACK_3,
+    SEED_GUIDES_TRACK_4,
+    VERTICAL_ARTICLES,
+    VERTICAL_GUIDES,
+  ]);
+  assert.ok(texts.length > 1000);
+  let fiveDollarMentions = 0;
+  for (const text of texts) {
+    for (const sentence of fiveDollarSentences(text)) {
+      fiveDollarMentions++;
+      assert.ok(!FEE_LIMIT_CONTEXT.test(sentence), `states the fee balance limit as $5: ${sentence.slice(0, 160)}`);
+    }
+  }
+  // Prices such as a $5 order remain, and the check does find the old wording.
+  assert.ok(fiveDollarMentions > 0);
+  for (const [before] of FEE_LIMIT_CASES) {
+    assert.ok(fiveDollarSentences(before).some((s) => FEE_LIMIT_CONTEXT.test(s)), `the check misses: ${before.slice(0, 80)}`);
+  }
+});
+
+test("the calendar modules carry the corrected wording, so fresh installs match production", () => {
+  // A fresh install inserts the calendar after the corrections ran: the
+  // modules must already hold what the rules make of the stored text.
+  const texts = allStrings([VERTICAL_ARTICLES, VERTICAL_GUIDES]);
+  for (const text of texts) assert.equal(correctContentText(text), text, `a rule still changes: ${text.slice(0, 80)}`);
+  const all = texts.join("\n");
+  assert.ok(all.includes("{{fee_limit}}") && all.includes("{{fee_limit_sales}}"));
+  // Only known tokens, and each renders without braces.
+  for (const token of all.match(/\{\{[^}]*\}\}/g) ?? []) {
+    assert.ok(["{{fee_limit}}", "{{fee_limit_sales}}"].includes(token), `unknown token ${token}`);
+  }
+  assert.ok(!applySettingsText(all, { feeLimitUsd: 150, feePercent: 0.5 }).includes("{{"));
+  // The stored rows (JSON columns as db.ts writes them) need nothing either.
+  for (const a of VERTICAL_ARTICLES) {
+    const row = { id: a.id, content: a.content, faq_json: JSON.stringify(a.faqs), key_takeaways_json: JSON.stringify(a.key_takeaways) };
+    assert.deepEqual(correctContentRow(row), [], a.slug);
+  }
+  for (const g of VERTICAL_GUIDES) {
+    const row = { id: g.id, steps_json: JSON.stringify(g.steps), faq_json: JSON.stringify(g.faqs), intro_markdown: g.intro_markdown };
+    assert.deepEqual(correctContentRow(row), [], g.slug);
+  }
 });

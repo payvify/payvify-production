@@ -7,7 +7,7 @@ Document de lucru pentru proprietarul platformei. Scop: să poți dovedi, de la 
 - Fapte care nu se negociază în niciun test:
   - payvify.io nu are testnet. O factură pe `base_sepolia` este refuzată. Testul onest este o plată reală de 1 USD în USDC pe Base sau pe Solana.
   - Un webhook primește cel mult 5 încercări de livrare în total (retrimiterile manuale intră în cele 5). Reîncercările automate sunt verificate la fiecare 15 minute de un program Vercel (`payment-sweep`).
-  - Taxa platformei (implicit 0,5%) pe Bitcoin, Litecoin, Dogecoin, TRON, monedele native (ETH, POL, BNB) și pe transferurile directe EVM se înregistrează pe soldul de taxe al comerciantului (fee balance). La 5 USD datorați, aceste metode se pun pe pauză până la plată. Bitcoin se oprește la 5 USD exact ca Litecoin, Dogecoin și TRON.
+  - Taxa platformei (implicit 0,5%) pe Bitcoin, Litecoin, Dogecoin, TRON, monedele native (ETH, POL, BNB) și pe transferurile directe EVM se înregistrează pe soldul de taxe al comerciantului (fee balance). Când soldul atinge limita, aceste metode se pun pe pauză până la plată. Limita este a platformei (implicit 5 USD; o schimbi în Admin > Kill-Switches & Fees, „Fee balance limit (USD)”), iar un cont poate avea o limită proprie, setată din fișa lui. Mai jos, „limita” înseamnă limita care se aplică contului testat (o vezi în dashboard, „Your limit”). Bitcoin se oprește la aceeași limită, exact ca Litecoin, Dogecoin și TRON. Paginile publice, documentația, ghidurile și articolele arată singure limita platformei (TC-ADM-49).
   - Contractul PayvifyRouter nu este auditat. Nu scrie nicăieri, nici în rezultate de test, că ar fi auditat.
   - Payvify nu ține niciodată banii clienților: plata merge direct în portofelul comerciantului.
 
@@ -144,11 +144,11 @@ Regulă de raportare: pentru fiecare FAIL notează ID-ul TC, ora (UTC), ID-ul fa
 | 9 | OpenCart | TC-OC-01...06 | 6 | 6 (cu API simulat) | 0 |
 | 9 | Magento 2 | TC-MG-01...06 | 6 | 4 (substituenți, fără Magento real) | 2 |
 | 9 | WHMCS | TC-WHMCS-01...05 | 5 | 4 (substituenți, fără WHMCS real) | 1 |
-| 10 | Super admin | TC-ADM-01...48 | 48 | 36 | 12 |
+| 10 | Super admin | TC-ADM-01...49 | 49 | 37 | 12 |
 | 11 | Taxe și venit | TC-REV-01...12 | 12 | 10 | 2 |
 | 12 | Operațiuni | TC-OPS-01...13 | 13 | 11 | 2 |
 | 13 | Securitate | TC-SEC-01...16 | 16 | 12 | 4 |
-| | **Total** | | **366** | **282** | **84** |
+| | **Total** | | **367** | **283** | **84** |
 
 Cazurile marcate [cost] cer o plată reală; restul nu costă nimic.
 
@@ -1190,7 +1190,7 @@ Adresele de test sunt în [Anexa A](#anexa-a-date-de-test). Ele sunt valide ca f
 - **Precondiții:** Magazin cu adrese pe toate cele 9 rețele; nicio pauză.
 - **Pași:**
   1. Deschide Home, panoul „Payment methods”.
-- **Rezultat așteptat:** Insigna „22 of 22 active”. Fiecare rețea are „Active”, iar fiecare monedă arată standardul (de ex. „ERC-20”, „BEP-20”, „SPL token”, „TRC-20”, „Native BTC”) și modul de taxare („on-chain” sau „fee balance”) cu procentul. Textul de jos explică taxa on-chain și soldul de taxe (plătibil de la 1 USD, pauză la 5 USD).
+- **Rezultat așteptat:** Insigna „22 of 22 active”. Fiecare rețea are „Active”, iar fiecare monedă arată standardul (de ex. „ERC-20”, „BEP-20”, „SPL token”, „TRC-20”, „Native BTC”) și modul de taxare („on-chain” sau „fee balance”) cu procentul. Textul de jos explică taxa on-chain și soldul de taxe (plătibil de la 1 USD, pauză la limita contului: „When it reaches your limit of $<limita>, those coins pause until it is paid.”; limita platformei e implicit 5 USD).
 - **Unde verific:** Home.
 - **Automatizat de:** `tests/payment-methods.test.ts`.
 
@@ -1222,11 +1222,11 @@ Adresele de test sunt în [Anexa A](#anexa-a-date-de-test). Ele sunt valide ca f
 - **Automatizat de:** `db.rails.coin-paused`.
 
 #### TC-STORE-20 — Pauză din cauza soldului de taxe (P1)
-- **Scop:** La 5 USD datorați, metodele fără taxă on-chain apar „Paused until the fee balance is paid”.
-- **Precondiții:** Sold de taxe de cel puțin 5 USD (TC-FEEBAL-03).
+- **Scop:** Când soldul atinge limita contului (limita platformei, implicit 5 USD, sau limita proprie a contului), metodele fără taxă on-chain apar „Paused until the fee balance is paid”.
+- **Precondiții:** Sold de taxe cel puțin egal cu limita contului (TC-FEEBAL-03).
 - **Pași:**
   1. Reîncarcă Home.
-- **Rezultat așteptat:** Caseta albastră „Coins that cannot take the fee inside the payment are paused: the fee balance has reached the $5.00 limit. They turn back on as soon as the balance is paid.” Bitcoin, Litecoin, Dogecoin, TRON (USDT și TRX), ETH/POL/BNB și transferurile directe: „Paused until the fee balance is paid”. USDC și USDT prin router rămân active; Solana rămâne activă când platforma are portofel de taxe Solana.
+- **Rezultat așteptat:** Caseta albastră „Coins that cannot take the fee inside the payment are paused: the fee balance has reached your limit of $<limita>. They turn back on as soon as the balance is paid.” (cu „, set by Payvify for your account” când contul are limită proprie). Bitcoin, Litecoin, Dogecoin, TRON (USDT și TRX), ETH/POL/BNB și transferurile directe: „Paused until the fee balance is paid”. USDC și USDT prin router rămân active; Solana rămâne activă când platforma are portofel de taxe Solana.
 - **Unde verific:** Home.
 - **Automatizat de:** `db.fee-balance.limit`.
 
@@ -1808,7 +1808,7 @@ Rezultatul comun așteptat (pe lângă ce spune fiecare TC): statusul trece `pen
 
 #### TC-INV-31 — Ce vede clientul la alegere (P2)
 - **Scop:** Lista de rețele și monede corespunde metodelor active, cu sume și motive.
-- **Precondiții:** Magazin cu toate rețelele; o monedă pe pauză; sold de taxe la 5 USD (opțional).
+- **Precondiții:** Magazin cu toate rețelele; o monedă pe pauză; sold de taxe la limita contului (opțional).
 - **Pași:**
   1. Deschide o factură cu alegere.
 - **Rezultat așteptat:** Fiecare rețea arată standardele, „network fee paid in <gaz>”, „Confirms in <timp>” și „typical fee <cost>”. Monedele arată „Send <sumă> <monedă>” (exactă) sau „About <sumă> <monedă>” cu „At the current price; fixed when you choose it.” Monedele indisponibile sunt dezactivate cu motivul (pauză, limită, sold de taxe). Fără nicio rețea: „No payment network is available for this invoice at the moment...”.
@@ -1851,27 +1851,27 @@ Rezultatul comun așteptat (pe lângă ce spune fiecare TC): statusul trece `pen
 - **Precondiții:** Sold 0; o plată LTC, DOGE, TRON, BTC sau nativă (de ex. TC-RAIL-21).
 - **Pași:**
   1. După plată deschide Home și caseta soldului de taxe; deschide „Fee balance history”.
-- **Rezultat așteptat:** „Fee balance: $0.01 of $5.00.” (sau valoarea corespunzătoare); intrarea „Fee owed on a payment” = valoarea în USD x taxa (0,5%), cu link spre `/dashboard/payments/<id>`. Webhook-ul plății are `fee_amount: "0.00"`, `fee_percent: 0` și `merchant_amount` = întreaga sumă.
+- **Rezultat așteptat:** „Fee balance: $0.01” și „Your limit: $<limita>” (limita platformei, implicit 5 USD, sau limita proprie a contului; sau valorile corespunzătoare); intrarea „Fee owed on a payment” = valoarea în USD x taxa (0,5%), cu link spre `/dashboard/payments/<id>`. Webhook-ul plății are `fee_amount: "0.00"`, `fee_percent: 0` și `merchant_amount` = întreaga sumă.
 - **Unde verific:** Home; „Fee balance history”; webhook.
 - **Automatizat de:** `db.settle.direct`, `tests/fee-ledger.test.ts`.
 
 #### TC-FEEBAL-02 — Caseta soldului sub limită (P2)
-- **Scop:** Sub 5 USD comerciantul vede soldul și ce se va opri la limită.
-- **Precondiții:** Sold între 0,01 și 4,99 USD.
+- **Scop:** Sub limita contului comerciantul vede soldul și ce se va opri la limită.
+- **Precondiții:** Sold peste 0 și sub limita contului (de ex. între 0,01 și 4,99 USD cu limita implicită de 5 USD).
 - **Pași:**
   1. Deschide Home.
-- **Rezultat așteptat:** Textul „Fee balance: $X of $5.00. The 0.5% platform fee on payments that go straight to your wallet cannot be taken on-chain, so it is added here, together with any white-label surcharge...” și lista „Payment methods paused at the limit”. Butonul de plată apare doar de la 1 USD.
+- **Rezultat așteptat:** „Fee balance: $X”, „Your limit: $<limita>” și textul „The 0.5% platform fee on payments that go straight to your wallet cannot be taken on-chain, so it is added here, together with any white-label surcharge. When the balance reaches your limit of $<limita>, these payment methods pause until you pay it:” cu lista „Payment methods paused at the limit”. Butonul de plată apare doar de la 1 USD.
 - **Unde verific:** Home.
 - **Automatizat de:** `tests/fee-ledger.test.ts`.
 
-#### TC-FEEBAL-03 — Pauza la 5 USD (P1)
-- **Scop:** La 5 USD datorați, Bitcoin, Litecoin, Dogecoin, TRON (USDT și TRX), ETH/POL/BNB și transferurile directe se opresc; USDC/USDT prin router merg în continuare.
-- **Precondiții:** Sold de 5 USD sau mai mult (adminul poate adăuga o ajustare de test, TC-ADM-45, apoi o anulează).
+#### TC-FEEBAL-03 — Pauza la limita soldului (P1)
+- **Scop:** Când soldul atinge limita contului (limita platformei, implicit 5 USD, sau limita proprie a contului), Bitcoin, Litecoin, Dogecoin, TRON (USDT și TRX), ETH/POL/BNB și transferurile directe se opresc; USDC/USDT prin router merg în continuare.
+- **Precondiții:** Sold cel puțin egal cu limita contului. Ca să nu acumulezi o sumă mare când limita platformei e ridicată, setează contului de test o limită proprie mică în fișa lui (secțiunea Fee ledger), apoi adaugă o ajustare de test (TC-ADM-45); după test anulează ajustarea și revino la „Use the platform default”.
 - **Pași:**
   1. Deschide Home.
   2. Creează prin API facturi pe `bitcoin`/`BTC`, `litecoin`/`LTC`, `dogecoin`/`DOGE`, `tron`/`USDT`, `tron`/`TRX`, `base`/`ETH` și `base`/`USDC`.
   3. Deschide o factură cu alegere.
-- **Rezultat așteptat:** Caseta „Some payment methods are paused until you pay your fee balance” cu „Paused payment methods” și „Payment methods that keep working” („USDC and USDT through the Payvify router”, Solana dacă are portofel de taxe). API: 400 `FEE_BALANCE_DUE` pentru BTC, LTC, DOGE, TRON, ETH (mesaj de tipul „Bitcoin payments are paused for this store: its Payvify fee balance has reached $5.00 (limit $5.00)...”); `base`/`USDC` primește 201. Checkout-ul cu alegere arată metodele oprite ca indisponibile.
+- **Rezultat așteptat:** Caseta „Some payment methods are paused until you pay your fee balance” cu „Paused payment methods” și „Payment methods that keep working” („USDC and USDT through the Payvify router”, Solana dacă are portofel de taxe). API: 400 `FEE_BALANCE_DUE` pentru BTC, LTC, DOGE, TRON, ETH (mesaj de tipul „Bitcoin payments are paused for this store: its Payvify fee balance has reached $<sold> (limit $<limita>)...”); `base`/`USDC` primește 201. Checkout-ul cu alegere arată metodele oprite ca indisponibile.
 - **Unde verific:** Home; răspunsuri API; `/pay/<id>`.
 - **Automatizat de:** `db.fee-balance.limit`.
 
@@ -1948,8 +1948,8 @@ Rezultatul comun așteptat (pe lângă ce spune fiecare TC): statusul trece `pen
 - **Automatizat de:** `tests/whitelabel.test.ts`.
 
 #### TC-WL-04 — Marca se oprește când soldul e la limită (P2)
-- **Scop:** La 5 USD datorați, checkout-ul revine la marca Payvify, dar plățile nu sunt blocate.
-- **Precondiții:** White-label activ; sold de cel puțin 5 USD.
+- **Scop:** Când soldul atinge limita contului, checkout-ul revine la marca Payvify, dar plățile nu sunt blocate.
+- **Precondiții:** White-label activ; sold cel puțin egal cu limita contului (vezi TC-FEEBAL-03).
 - **Pași:**
   1. Deschide o factură USDC on Base.
 - **Rezultat așteptat:** Insigna „Paused: fee balance due”; checkout-ul arată Payvify; plata prin router merge.
@@ -3315,7 +3315,7 @@ Regulă generală: orice acțiune sensibilă cere „step-up” (PIN-ul master s
 - **Pași:**
   1. Citește opțiunile „Direct Merchant Verified (Single UTXO BIP-21)” și „Atomic Multi-Output (≥ 546 sats Dust Guard)” și nota de sub ele.
   2. Salvează fără schimbare, apoi încearcă o schimbare fără step-up.
-- **Rezultat așteptat:** Schimbarea fără step-up este refuzată; cu step-up apare în `policy_changes.btc_fee_mode`. Indiferent de mod, Bitcoin se pune pe pauză la 5 USD datorați, ca Litecoin, Dogecoin și TRON (TC-FEEBAL-03).
+- **Rezultat așteptat:** Schimbarea fără step-up este refuzată; cu step-up apare în `policy_changes.btc_fee_mode`. Indiferent de mod, Bitcoin se pune pe pauză când soldul atinge limita contului, ca Litecoin, Dogecoin și TRON (TC-FEEBAL-03).
 - **Unde verific:** Fila; Audit Trail.
 - **Automatizat de:** `tests/fee-ledger.test.ts`.
 
@@ -3460,9 +3460,9 @@ Regulă generală: orice acțiune sensibilă cere „step-up” (PIN-ul master s
 - **Scop:** `/admin/merchants` găsește orice cont după nume, ID, magazin sau adresă.
 - **Precondiții:** Conturile `qa_`.
 - **Pași:**
-  1. Deschide `/admin/merchants`; citește „Accounts”, „Active”, „Banned”, „Stores”, „Settled volume”, „At the $5.00 fee limit”.
+  1. Deschide `/admin/merchants`; citește „Accounts”, „Active”, „Banned”, „Stores”, „Settled volume”, „At their fee limit” (fiecare cont față de limita lui: cea proprie sau limita platformei).
   2. Caută „qa_”, un ID de magazin, o adresă de plată (parțial).
-  3. Folosește „Status”, „Role”, 2FA („On or off”), „White-label”, „Fee balance” („Owes a balance”, „At the $5.00 limit”), „Sort by” („Newest first”, „Settled volume”, „Paid invoices”, „Last sign-in”); „Search” și „Clear”.
+  3. Folosește „Status”, „Role”, 2FA („On or off”), „White-label”, „Fee balance” („Owes a balance”, „At their limit”, „Has a custom limit”), „Sort by” („Newest first”, „Settled volume”, „Paid invoices”, „Last sign-in”); „Search” și „Clear”.
 - **Rezultat așteptat:** 50 de conturi pe pagină; coloanele „Account”, „Status”, „Verified”, „2FA”, „Stores”, „Settled volume”, „Paid invoices”, „Fee balance”, „Last sign-in”, „Joined”. Fără potriviri: „No account matches these filters.”
 - **Unde verific:** `/admin/merchants`.
 - **Automatizat de:** `tests/admin-merchant-detail.test.ts` (filtre, escaparea LIKE).
@@ -3575,6 +3575,18 @@ Regulă generală: orice acțiune sensibilă cere „step-up” (PIN-ul master s
 - **Unde verific:** `/admin/analytics`.
 - **Automatizat de:** `tests/analytics.test.ts`, `e2e:analytics`.
 
+#### TC-ADM-49 — Kill-Switches & Fees: limita soldului de taxe pe paginile publice (P1)
+- **Scop:** Limita platformei („Fee balance limit (USD)”) se schimbă doar cu step-up, iar paginile publice, documentația, ghidurile de integrare, ghidurile și articolele o arată singure, fără deploy.
+- **Precondiții:** Consola deblocată; notează limita curentă (de ex. 150).
+- **Pași:**
+  1. Admin > Kill-Switches & Fees: citește nota de sub „Fee balance limit (USD)” („From $1 to $100,000. Built-in default: $5.”) și textul de lângă câmp.
+  2. Deschide în alte file `/docs` (secțiunea „Networks and coins” și rândul `FEE_BALANCE_DUE` din „Errors”), `/accept/btc`, `/networks/tron`, `/integrations/magento` (întrebarea „What does it cost?”), `/docs/woocommerce` (secțiunea „Coins and networks”), pagina principală (secțiunea „Where the money goes” și întrebarea „How does Payvify collect its fee on Bitcoin, Litecoin, Dogecoin and TRON?”), `/about`, `/llms-full.txt` și un ghid sau un articol care pomenește limita.
+  3. Mărește limita cu 10 (de ex. la 160) și salvează cu step-up. Așteaptă 15 secunde și reîncarcă paginile de la pasul 2.
+  4. Readu valoarea notată, tot cu step-up.
+- **Rezultat așteptat:** La pasul 1 textul spune că paginile publice, documentația, ghidurile de integrare, ghidurile și blogul arată această limită și o actualizează singure în 15 secunde, fără deploy. La pasul 2 fiecare pagină arată limita notată (de ex. „$150”); la pasul 3 arată noua valoare („$160”), în text și în datele structurate (FAQ-ul din sursa paginii), iar mesajul de salvare se termină cu „applies to every account without a limit of its own and shows on the public pages, docs and guides.” Nicăieri nu apare textul `{{fee_limit}}`. Un cont cu limită proprie își vede în continuare limita lui în dashboard („Your limit”). Audit Trail `UPDATE_FEE_BALANCE_LIMIT` cu valoarea veche și cea nouă.
+- **Unde verific:** Fila; paginile de mai sus și sursa lor („View page source”); Audit Trail.
+- **Automatizat de:** `tests/integrations-pages.test.ts` și `tests/commercial-pages.test.ts` (paginile redate cu limita 150), `tests/admin-networks.test.ts` (textul filei).
+
 ---
 
 ## 11. Taxe și venit
@@ -3585,7 +3597,7 @@ Cum ajunge taxa de 0,5% la proprietar, pe fiecare cale:
 |---|---|---|---|
 | Router EVM | USDC și USDT pe Base, Polygon, Arbitrum, BNB Smart Chain (și EURC pe Base dacă e pe lista routerului) | contractul PayvifyRouter (neauditat) împarte plata în aceeași tranzacție: partea comerciantului la comerciant, taxa la trezoreria EVM a rețelei | explorerul rețelei, adresa de trezorerie din Admin > Wallets & Contracts |
 | Solana | USDC, USDT, EURC, SOL | al doilea transfer în aceeași tranzacție, spre portofelul de taxe Solana (dacă e setat) | solscan.io, portofelul de taxe Solana |
-| Sold de taxe | BTC, LTC, DOGE, USDT/TRX pe TRON, ETH/POL/BNB nativ, transferuri directe EVM, plăți Solana fără al doilea transfer | comerciantul primește tot; taxa se înregistrează pe sold; la 5 USD aceste metode se opresc până la plată | plata soldului ajunge la trezoreria platformei pe Base, Polygon, Arbitrum, BNB Smart Chain, Solana sau TRON |
+| Sold de taxe | BTC, LTC, DOGE, USDT/TRX pe TRON, ETH/POL/BNB nativ, transferuri directe EVM, plăți Solana fără al doilea transfer | comerciantul primește tot; taxa se înregistrează pe sold; la limita contului (limita platformei, implicit 5 USD, sau una proprie) aceste metode se opresc până la plată | plata soldului ajunge la trezoreria platformei pe Base, Polygon, Arbitrum, BNB Smart Chain, Solana sau TRON |
 | Suprataxă white-label | orice plată a unui magazin white-label sub prag | 0,5% implicit pe soldul de taxe, peste taxa normală | ca soldul de taxe |
 
 Cum deschizi o adresă de trezorerie pe explorer (aceleași formate le folosește dashboard-ul): `https://basescan.org/address/<adresă>`, `https://polygonscan.com/address/<adresă>`, `https://arbiscan.io/address/<adresă>`, `https://bscscan.com/address/<adresă>`, `https://solscan.io/account/<adresă>`, `https://mempool.space/address/<adresă>`, `https://litecoinspace.org/address/<adresă>`, `https://dogechain.com/address/<adresă>`, `https://tronscan.org/#/address/<adresă>`. Tranzacțiile: `/tx/<hash>` (TRON: `/#/transaction/<hash>`).
@@ -4051,7 +4063,7 @@ Bifează fiecare punct; un punct nebifat P1 blochează lansarea.
 - [ ] Confirmările nu sunt sub valorile implicite (System check „Confirmations”).
 - [ ] Cel puțin un RPC privat pe fiecare rețea EVM și pe Solana (System check avertizează dacă sunt doar publice).
 - [ ] Plăți reale de 1 USD trecute: USDC on Base (TC-RAIL-01), USDC on Solana (TC-RAIL-14), USDT on TRON (TC-RAIL-21), plus BTC (TC-RAIL-18).
-- [ ] Soldul de taxe: pauza la 5 USD (TC-FEEBAL-03) și plata pe EVM și pe Solana sau TRON (TC-FEEBAL-04/05/06) verificate; taxele ajung în trezorerie (TC-REV-06).
+- [ ] Soldul de taxe: pauza la limita contului (TC-FEEBAL-03), plata pe EVM și pe Solana sau TRON (TC-FEEBAL-04/05/06) și limita platformei arătată singură pe paginile publice (TC-ADM-49) verificate; taxele ajung în trezorerie (TC-REV-06).
 
 **Notificări și securitate**
 - [ ] Super adminul are TOTP și Telegram înrolate, codurile de recuperare păstrate offline, PIN puternic (TC-ADM-24).
@@ -4181,7 +4193,7 @@ Compară rezultatul cu antetul `X-Payvify-Signature` al livrării (corpul brut, 
 | cheie API | API key (`X-Payvify-Key`, `pvf_live_...`) | Pentru serverul tău, la crearea facturilor. |
 | cheie personală | Personal Access API Key (`pvf_user_...`) | A treia credențială la autentificare. |
 | secret de webhook | webhook secret (`whsec_...`) | Cheia HMAC cu care verifici webhook-urile. |
-| sold de taxe | fee balance | Taxele care nu s-au putut lua on-chain; pauză la 5 USD. |
+| sold de taxe | fee balance | Taxele care nu s-au putut lua on-chain; pauză la limita contului (limita platformei, implicit 5 USD, sau una proprie). |
 | împărțire prin router | router split (`router_split`) | Taxa separată de contractul PayvifyRouter în aceeași tranzacție. |
 | transfer direct | direct transfer (`direct_p2p`) | Toată suma la comerciant; taxa pe sold. |
 | decontare | settlement | Marcarea facturii ca plătită după verificarea on-chain. |
@@ -4228,7 +4240,7 @@ Compară rezultatul cu antetul `X-Payvify-Signature` al livrării (corpul brut, 
 | 400 | `AMOUNT_BELOW_RAIL_MINIMUM` / `AMOUNT_ABOVE_RAIL_MAXIMUM` | limitele unei perechi |
 | 400 | `AMOUNT_OUTSIDE_RAIL_LIMITS` | alegerea clientului: nicio monedă nu acceptă suma |
 | 400 | `AMOUNT_BELOW_COIN_MINIMUM` | sub minimul monedei (de ex. sub 1 DOGE) |
-| 400 | `FEE_BALANCE_DUE` | soldul de taxe la 5 USD (BTC, LTC, DOGE, TRON, monede native, transferuri directe) |
+| 400 | `FEE_BALANCE_DUE` | soldul de taxe la limita contului, implicit 5 USD (BTC, LTC, DOGE, TRON, monede native, transferuri directe) |
 | 401 | - | cheie lipsă, malformată sau necunoscută |
 | 403 | - | proprietarul magazinului blocat sau inactiv |
 | 429 | - | limită de rată (`Retry-After` la creare) |

@@ -180,7 +180,7 @@ For euro prices, [EURC](/accept/eurc) on Base and Solana keeps the amount in eur
 
 BTC, LTC, DOGE, ETH, POL, BNB, SOL and TRX are converted at the live rate when the member picks them. They suit members who already hold them, but some take longer to count: about 10 minutes for one Bitcoin block, 5 minutes on Litecoin and 6 on Dogecoin.
 
-Watch the fee balance. On Bitcoin, Litecoin, Dogecoin and TRON, and for ETH, POL and BNB sent as native coins, the whole payment reaches you and the 0.5% fee is added to your fee balance. When that balance reaches $5, those methods pause until you pay it in USDC or USDT from the dashboard. $5 is the fee on $1,000 of such payments, so a busy platform should settle it on a routine. USDC and USDT on the router networks, and all Solana payments, take the fee in the same transaction and keep working.
+Watch the fee balance. On Bitcoin, Litecoin, Dogecoin and TRON, and for ETH, POL and BNB sent as native coins, the whole payment reaches you and the 0.5% fee is added to your fee balance. When that balance reaches {{fee_limit}}, those methods pause until you pay it in USDC or USDT from the dashboard. {{fee_limit}} is the fee on {{fee_limit_sales}} of such payments, so a busy platform should settle it on a routine. USDC and USDT on the router networks, and all Solana payments, take the fee in the same transaction and keep working.
 
 White-label checkout shows your name, logo and colour instead of Payvify's branding, for an extra 0.5% per payment until the store has settled $20,000.
 

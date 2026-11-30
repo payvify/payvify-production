@@ -691,7 +691,13 @@ test("Operations lists every network with its real coins and tells the truth abo
   assert.match(text, /From \$1 to \$100,000\. Built-in default: \$5\./);
   assert.match(text, /When an account's balance reaches this limit, those payment methods pause for that account until the balance is paid/);
   assert.match(text, /A custom limit set on a merchant's profile .* overrides this default for that account/);
-  assert.match(text, /The public pages, the docs and the guides describe the \$5 default/);
+  // Public text quotes the platform default through the {{fee_limit}} token, so it follows this setting.
+  assert.match(
+    text,
+    /The public pages, the docs, the integration guides, the guides and the blog quote this default and show a new value on their own within 15 seconds, with no deploy\./
+  );
+  assert.equal(text.includes("do not change with this setting"), false, "the old note is gone");
+  assert.equal(/describe the \$5\s+default/.test(text), false, "no claim that public pages describe $5");
   // What a new value reaches and when, as the gate and the 15-second runtime cache apply it.
   assert.match(text, /and so does its white-label branding/);
   assert.match(

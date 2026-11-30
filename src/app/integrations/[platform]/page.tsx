@@ -7,9 +7,17 @@ import {
   routedIntegrationEntries,
 } from "@/lib/integrations";
 import { buildPageMetadata } from "@/lib/schema";
+import { applySettingsText } from "@/lib/settings-text";
+import { getSettingsTextValues } from "@/lib/settings-text-server";
 import { IntegrationGuide } from "@/components/integrations/IntegrationGuide";
 
 export const dynamicParams = false;
+
+/**
+ * Rendered on each request: the guide quotes the super admin settings (the
+ * fee balance limit), read from the database, which a build never touches.
+ */
+export const dynamic = "force-dynamic";
 
 export function generateStaticParams() {
   return routedIntegrationEntries().map((entry) => ({ platform: entry.slug }));
@@ -36,9 +44,10 @@ export async function generateMetadata({
       noindex: true,
     });
   }
+  const settingsText = await getSettingsTextValues();
   return buildPageMetadata({
-    title: entry.metaTitle,
-    description: entry.metaDescription,
+    title: applySettingsText(entry.metaTitle, settingsText),
+    description: applySettingsText(entry.metaDescription, settingsText),
     path: integrationHref(entry),
     keywords: [
       `${entry.name} crypto payments`,
@@ -50,6 +59,10 @@ export async function generateMetadata({
   });
 }
 
+/**
+ * The guide quotes the settings as they are now: the fee balance limit follows
+ * a change in the super admin within the 15 seconds the runtime settings are cached.
+ */
 export default async function IntegrationPlatformPage({
   params,
 }: {
@@ -58,6 +71,14 @@ export default async function IntegrationPlatformPage({
   const { platform } = await params;
   const entry = routedEntry(platform);
   if (!entry) notFound();
+  const settingsText = await getSettingsTextValues();
 
-  return <IntegrationGuide entry={entry} release={pluginReleaseFor(entry)} path={integrationHref(entry)} />;
+  return (
+    <IntegrationGuide
+      entry={entry}
+      release={pluginReleaseFor(entry)}
+      path={integrationHref(entry)}
+      settingsText={settingsText}
+    />
+  );
 }

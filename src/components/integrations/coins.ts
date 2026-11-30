@@ -69,20 +69,24 @@ function joinInEnglish(items: readonly string[]): string {
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
-/** The note under the coin grid that explains each badge. */
+/**
+ * The note under the coin grid that explains each badge. The fee balance
+ * limit is written as the {{fee_limit}} settings token: CoinNetworkGrid
+ * replaces it with the limit set in the super admin (settings-text.ts).
+ */
 export function feeLegend(groups: readonly NetworkCoins[] = coinsByNetwork()): string {
   const parts = [
     `${FEE_BADGE_LABEL.split}: the 0.5% is split off inside the same transaction, so you receive 99.5%.`,
-    `${FEE_BADGE_LABEL.balance}: you receive the full amount and the 0.5% is added to your fee balance; when it reaches $5, those coins pause until you pay it in USDC or USDT from the dashboard.`,
+    `${FEE_BADGE_LABEL.balance}: you receive the full amount and the 0.5% is added to your fee balance; when it reaches {{fee_limit}}, those coins pause until you pay it in USDC or USDT from the dashboard.`,
   ];
   const conditional = splitWhenListedCoins(groups);
   if (conditional.length === 1) {
     parts.push(
-      `${FEE_BADGE_LABEL["split-when-listed"]}: ${conditional[0]} is split inside the payment only when the Payvify router contract lists that token; otherwise you receive the full amount, the fee goes on your fee balance and the coin pauses with the others at $5.`
+      `${FEE_BADGE_LABEL["split-when-listed"]}: ${conditional[0]} is split inside the payment only when the Payvify router contract lists that token; otherwise you receive the full amount, the fee goes on your fee balance and the coin pauses with the others at {{fee_limit}}.`
     );
   } else if (conditional.length > 1) {
     parts.push(
-      `${FEE_BADGE_LABEL["split-when-listed"]}: ${joinInEnglish(conditional)} are split inside the payment only when the Payvify router contract lists those tokens; otherwise you receive the full amount, the fee goes on your fee balance and they pause with the others at $5.`
+      `${FEE_BADGE_LABEL["split-when-listed"]}: ${joinInEnglish(conditional)} are split inside the payment only when the Payvify router contract lists those tokens; otherwise you receive the full amount, the fee goes on your fee balance and they pause with the others at {{fee_limit}}.`
     );
   }
   parts.push("A network that runs without the router contract also pays its tokens to you in full, with the fee on the balance.");

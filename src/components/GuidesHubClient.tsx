@@ -15,6 +15,11 @@ import {
 } from "lucide-react";
 import type { GuideDifficultyLevel, GuideLearningTrack } from "@/lib/db";
 
+/**
+ * One guide card. The text comes from the database with its settings tokens
+ * ({{fee_limit}}, settings-text.ts) already replaced on the server: this client
+ * component has no access to the current values.
+ */
 export interface PublicGuideCardItem {
   id: string;
   slug: string;

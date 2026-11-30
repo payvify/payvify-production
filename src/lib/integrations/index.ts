@@ -39,6 +39,13 @@ export const WOOCOMMERCE_DOCS_PATH = "/docs/woocommerce";
  * Every integration page, in the order the hub lists them. Each entry is one
  * file under ./platforms. Pure data: safe to import from client components,
  * but prefer server components (the entries carry long code samples).
+ *
+ * The fee balance limit is written as the {{fee_limit}} settings token (see
+ * settings-text.ts), never as an amount: the guide page (IntegrationGuide)
+ * replaces it with the limit set in the super admin. The hub, the llms files
+ * and the dashboard show name, heroTitle, heroSubtitle, metaDescription,
+ * summary, requirements and limitations without the guide page, so those
+ * fields hold no tokens (tests/integrations-pages.test.ts checks it).
  */
 export const INTEGRATION_ENTRIES: readonly IntegrationPageEntry[] = [
   // E-commerce plugins

@@ -10,6 +10,8 @@ import {
   filterLiveBlogPosts,
 } from "@/lib/content-visibility";
 import { buildPageMetadata } from "@/lib/schema";
+import { applySettingsTextDeep } from "@/lib/settings-text";
+import { getSettingsTextValues } from "@/lib/settings-text-server";
 import { JsonLd } from "@/components/JsonLd";
 import { AdSlotBanner } from "@/components/AdSlotBanner";
 import {
@@ -53,17 +55,23 @@ export default async function BlogIndexPage({
     undefined,
     1
   );
-  const rawPosts = await dbQuery<BlogPostRow>(
-    `SELECT * FROM blog_posts
-     WHERE is_published = 1 AND ${liveClause}
-     ORDER BY featured DESC, published_at DESC`,
-    [nowIso]
-  );
+  const [rawPosts, settingsText] = await Promise.all([
+    dbQuery<BlogPostRow>(
+      `SELECT * FROM blog_posts
+       WHERE is_published = 1 AND ${liveClause}
+       ORDER BY featured DESC, published_at DESC`,
+      [nowIso]
+    ),
+    getSettingsTextValues(),
+  ]);
   const livePosts = filterLiveBlogPosts(rawPosts);
 
-  const categories = Array.from(new Set(livePosts.map((p) => p.category)));
+  const categories = applySettingsTextDeep(
+    Array.from(new Set(livePosts.map((p) => p.category))),
+    settingsText
+  );
 
-  const cardItems: PublicBlogCardItem[] = livePosts.map((post) => {
+  const cards: PublicBlogCardItem[] = livePosts.map((post) => {
     let tags: string[] = [];
     try {
       tags = JSON.parse(post.tags_json || "[]") as string[];
@@ -88,6 +96,9 @@ export default async function BlogIndexPage({
       featured: post.featured,
     };
   });
+  // Titles, excerpts and tags are stored text: settings tokens ({{fee_limit}})
+  // are replaced here, before the cards reach the client component and JSON-LD.
+  const cardItems = applySettingsTextDeep(cards, settingsText);
 
   return (
     <>

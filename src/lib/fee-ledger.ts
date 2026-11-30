@@ -21,7 +21,9 @@
 
 /**
  * The default amount owed at which fee-less rails are paused, used while the
- * operator has saved no platform-wide limit. Public pages describe this value.
+ * operator has saved no platform-wide limit. Public pages quote the platform
+ * limit in force through the {{fee_limit}} token (settings-text.ts), which is
+ * this value only until one is saved.
  */
 export const FEE_BALANCE_LIMIT_USD = 5;
 

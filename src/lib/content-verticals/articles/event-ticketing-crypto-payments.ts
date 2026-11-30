@@ -171,7 +171,7 @@ Speed matters with a 30-minute window and a queue at the door. By default EVM ne
 
 BTC, LTC, DOGE, ETH, POL, BNB, SOL and TRX are converted at the live rate when the attendee picks them. [Bitcoin](/networks/bitcoin) suits presales but is slow at the door, at about 10 minutes for one block. Litecoin takes about 5 minutes and Dogecoin about 6.
 
-Watch the fee balance before a big on-sale. On Bitcoin, Litecoin, Dogecoin and TRON, and for ETH, POL and BNB sent as native coins, the whole payment reaches you and the 0.5% fee is added to your fee balance. When it reaches $5, those methods pause until you pay it in USDC or USDT from the dashboard, and they come back once that payment confirms. Four $250 tickets paid in Bitcoin are enough to reach $5. USDC and USDT on the router networks, and all Solana payments, take the fee in the same transaction and keep working.
+Watch the fee balance before a big on-sale. On Bitcoin, Litecoin, Dogecoin and TRON, and for ETH, POL and BNB sent as native coins, the whole payment reaches you and the 0.5% fee is added to your fee balance. When it reaches {{fee_limit}}, those methods pause until you pay it in USDC or USDT from the dashboard, and they come back once that payment confirms. Selling {{fee_limit_sales}} of tickets for Bitcoin is enough to reach {{fee_limit}}. USDC and USDT on the router networks, and all Solana payments, take the fee in the same transaction and keep working.
 
 ## Refunds, cancellations and attendee support
 

@@ -16,6 +16,8 @@ import {
   filterLiveGuides,
 } from "@/lib/content-visibility";
 import { buildPageMetadata } from "@/lib/schema";
+import { applySettingsTextDeep } from "@/lib/settings-text";
+import { getSettingsTextValues } from "@/lib/settings-text-server";
 import { JsonLd } from "@/components/JsonLd";
 import {
   GuidesHubClient,
@@ -97,22 +99,25 @@ export default async function GuidesHubPage() {
   };
 
   const { clause, nowIso } = buildLiveContentWhereClause(undefined, 1);
-  const rawGuides = await query<GuideRow>(
-    `SELECT * FROM guides
-     WHERE ${clause}
-     ORDER BY CASE learning_track
-       WHEN 'fundamentals' THEN 1
-       WHEN 'merchants' THEN 2
-       WHEN 'developers' THEN 3
-       WHEN 'security' THEN 4
-       ELSE 5
-     END ASC, track_order ASC`,
-    [nowIso]
-  );
+  const [rawGuides, settingsText] = await Promise.all([
+    query<GuideRow>(
+      `SELECT * FROM guides
+       WHERE ${clause}
+       ORDER BY CASE learning_track
+         WHEN 'fundamentals' THEN 1
+         WHEN 'merchants' THEN 2
+         WHEN 'developers' THEN 3
+         WHEN 'security' THEN 4
+         ELSE 5
+       END ASC, track_order ASC`,
+      [nowIso]
+    ),
+    getSettingsTextValues(),
+  ]);
 
   const liveGuides = filterLiveGuides(rawGuides);
 
-  const guideCards: PublicGuideCardItem[] = liveGuides.map((g) => {
+  const cards: PublicGuideCardItem[] = liveGuides.map((g) => {
     let stepCount = 5;
     try {
       const parsed = JSON.parse(g.steps_json || "[]") as GuideStepItem[];
@@ -136,6 +141,9 @@ export default async function GuidesHubPage() {
       last_reviewed_at: g.last_reviewed_at,
     };
   });
+  // Titles and subtitles are stored text: settings tokens ({{fee_limit}}) are
+  // replaced here, before the cards reach the client component and JSON-LD.
+  const guideCards = applySettingsTextDeep(cards, settingsText);
 
   // Counts come from the live rows: a guide scheduled for later is not counted
   // until it is published.

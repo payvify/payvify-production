@@ -31,6 +31,8 @@ import {
   type CitationSourceItem,
   type FaqSchemaItem,
 } from "@/lib/schema";
+import { applySettingsTextDeep } from "@/lib/settings-text";
+import { getSettingsTextValues } from "@/lib/settings-text-server";
 import {
   MarkdownRenderer,
   extractTocHeadings,
@@ -48,14 +50,17 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const post = await queryOne<BlogPostRow>(
-    "SELECT * FROM blog_posts WHERE slug = $1",
-    [slug]
-  );
+  const [row, settingsText] = await Promise.all([
+    queryOne<BlogPostRow>("SELECT * FROM blog_posts WHERE slug = $1", [slug]),
+    getSettingsTextValues(),
+  ]);
 
-  if (!post || !isContentLive(post)) {
+  if (!row || !isContentLive(row)) {
     return { title: "Article Not Found" };
   }
+  // Stored text may quote admin settings ({{fee_limit}}): the title and
+  // description carry the current values, like the page itself.
+  const post = applySettingsTextDeep({ ...row }, settingsText);
 
   let tags: string[] = [];
   try {
@@ -84,14 +89,18 @@ export default async function BlogArticlePage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const post = await queryOne<BlogPostRow>(
-    "SELECT * FROM blog_posts WHERE slug = $1",
-    [slug]
-  );
+  const [row, settingsText] = await Promise.all([
+    queryOne<BlogPostRow>("SELECT * FROM blog_posts WHERE slug = $1", [slug]),
+    getSettingsTextValues(),
+  ]);
 
-  if (!post || !isContentLive(post)) {
+  if (!row || !isContentLive(row)) {
     notFound();
   }
+  // Settings tokens in the stored text ({{fee_limit}} and the like, see
+  // settings-text.ts) become the values set in the super admin before anything
+  // below reads the row: body, FAQ, takeaways, table of contents and JSON-LD.
+  const post = applySettingsTextDeep({ ...row }, settingsText);
 
   const activeFee = getEffectiveFeePercent(await getPlatformSettings());
   const { clause: liveClause, nowIso } = buildLiveContentWhereClause(
@@ -117,11 +126,14 @@ export default async function BlogArticlePage({
      WHERE is_published = 1 AND ${liveClause} AND slug != $2
      ORDER BY CASE WHEN category = $3 THEN 0 ELSE 1 END ASC, published_at DESC
      LIMIT 6`,
-    [nowIso, slug, post.category]
+    // The stored category, as the column holds it.
+    [nowIso, slug, row.category]
   );
-  const relatedPosts = filterLiveBlogPosts(rawRelatedPosts).slice(0, 3);
+  const relatedPosts = filterLiveBlogPosts(rawRelatedPosts)
+    .slice(0, 3)
+    .map((rel) => applySettingsTextDeep({ ...rel }, settingsText));
 
-  const tocHeadings = extractTocHeadings(post.content);
+  const tocHeadings = extractTocHeadings(post.content, settingsText);
 
   let faqs: FaqSchemaItem[] = [];
   try {
@@ -323,7 +335,7 @@ export default async function BlogArticlePage({
               )}
             </header>
 
-            <MarkdownRenderer content={post.content} />
+            <MarkdownRenderer content={post.content} settings={settingsText} />
 
             {/* Interactive FAQ Accordion (Matching FAQPage JSON-LD) */}
             {faqs.length > 0 && (

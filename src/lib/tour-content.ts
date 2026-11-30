@@ -462,7 +462,7 @@ export const TOUR_PAGES: Record<TourArea, TourPage[]> = {
         {
           target: adminTab("operations"),
           title: "Checkout switches and fees",
-          body: "Pause all checkouts, turn single networks on or off, set the platform fee, the white-label surcharge and the volume after which it is free, invoice limits and expiry, and the fee balance limit at which direct rails pause ($5 by default; a merchant's profile can set its own). Confirmations and single coins are set in Networks & Coins.",
+          body: "Pause all checkouts, turn single networks on or off, set the platform fee, the white-label surcharge and the volume after which it is free, invoice limits and expiry, and the fee balance limit at which direct rails pause (the platform default; a merchant's profile can set its own). Public pages, the docs and the guides show that default and update on their own. Confirmations and single coins are set in Networks & Coins.",
         },
       ],
     },

@@ -17,7 +17,13 @@
  * valid JSON.
  */
 
-export const CONTENT_CORRECTIONS_MARKER_KEY = "content_corrections_v1";
+/**
+ * Recorded once the rules below have run. The rules run only during a full
+ * bootstrap, which starts when a marker is missing, so a new version of the
+ * key makes the next deploy apply the rules added since (v2: FEE_LIMIT_RULES).
+ * Rules that already ran find nothing left to change.
+ */
+export const CONTENT_CORRECTIONS_MARKER_KEY = "content_corrections_v2";
 
 interface CorrectionRule {
   pattern: RegExp;
@@ -30,6 +36,16 @@ function phrase(text: string): RegExp {
     .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
     .replace(/ /g, "\\s+");
   return new RegExp(escaped, "g");
+}
+
+/**
+ * phrase() for text in which "$5" is the fee balance limit: each "$5" of the
+ * text matches only an amount of exactly five dollars, never the start of
+ * "$50", "$5,000" or "$5.20".
+ */
+function limitPhrase(text: string): RegExp {
+  const source = phrase(text).source.replace(/\\\$5(?![0-9])/g, () => "\\$5(?![0-9]|[.,][0-9])");
+  return new RegExp(source, "g");
 }
 
 // --- payvify.io has no testnet: merchants test with a small real payment ------
@@ -543,6 +559,66 @@ export const PROFILE_AND_COUNT_RULES: ReadonlyArray<CorrectionRule> = [
   },
 ];
 
+// --- The fee balance limit follows the super admin setting (2026-11-30) ------
+// The platform fee balance limit (the amount owed at which Bitcoin, Litecoin,
+// Dogecoin, TRON, the native coins and direct transfers pause) is set in the
+// super admin, so stored text no longer states it as "$5". It says
+// {{fee_limit}}, and the sales whose fee reaches the limit {{fee_limit_sales}};
+// every page replaces both with the current values when it renders
+// (settings-text.ts), so a change in the admin shows everywhere at once. Only
+// the limit and the sales derived from it become tokens: a $5 example order, a
+// $5,000 invoice or the fee one sale adds ("every $1,000 adds $5") are true at
+// any limit and stay. The rules match the calendar articles and guide as they
+// were stored (content-verticals, now written with the tokens); the seeded
+// articles and guides never state the limit. No replacement holds a quote,
+// backslash, line break or $.
+export const FEE_LIMIT_RULES: ReadonlyArray<CorrectionRule> = [
+  // Before the shorter rule below, which would leave "$1,000" behind a token.
+  {
+    pattern: limitPhrase("When the balance reaches $5, which takes $1,000 of such payments,"),
+    replacement: "When the balance reaches {{fee_limit}}, which takes {{fee_limit_sales}} of such payments,",
+  },
+  { pattern: limitPhrase("When the balance reaches $5,"), replacement: "When the balance reaches {{fee_limit}}," },
+  { pattern: limitPhrase("When that balance reaches $5,"), replacement: "When that balance reaches {{fee_limit}}," },
+  {
+    pattern: limitPhrase("$5 is the fee on $1,000 of such payments"),
+    replacement: "{{fee_limit}} is the fee on {{fee_limit_sales}} of such payments",
+  },
+  {
+    pattern: limitPhrase("When it reaches $5, those methods pause"),
+    replacement: "When it reaches {{fee_limit}}, those methods pause",
+  },
+  {
+    // Four $250 tickets add $5 at 0.5%: at another limit it takes other sales.
+    pattern: limitPhrase("Four $250 tickets paid in Bitcoin are enough to reach $5."),
+    replacement: "Selling {{fee_limit_sales}} of tickets for Bitcoin is enough to reach {{fee_limit}}.",
+  },
+  { pattern: limitPhrase("Once it reaches $5, TRON,"), replacement: "Once it reaches {{fee_limit}}, TRON," },
+  { pattern: limitPhrase("At $5, these methods pause"), replacement: "At {{fee_limit}}, these methods pause" },
+  {
+    pattern: limitPhrase("fee balance; at $5, TRON payments pause"),
+    replacement: "fee balance; at {{fee_limit}}, TRON payments pause",
+  },
+  {
+    pattern: limitPhrase("pauses these methods at $5 until"),
+    replacement: "pauses these methods at {{fee_limit}} until",
+  },
+  { pattern: limitPhrase("sits at its $5 limit"), replacement: "sits at its {{fee_limit}} limit" },
+  {
+    pattern: limitPhrase("**The fee balance has a $5 limit.**"),
+    replacement: "**The fee balance has a {{fee_limit}} limit.**",
+  },
+  { pattern: limitPhrase("pause when it reaches $5 until"), replacement: "pause when it reaches {{fee_limit}} until" },
+  {
+    // "One $2,000 sale adds $10, so settle after each large payment": the advice
+    // followed only while one large sale passed a $5 limit. The fee a sale adds
+    // stays; the advice now says what reaches the limit in force.
+    pattern: phrase(", so settle after each large payment;"),
+    replacement:
+      ", and {{fee_limit_sales}} of such payments is enough to reach {{fee_limit}}, so pay the fee balance as it builds up;",
+  },
+];
+
 const RULES: ReadonlyArray<CorrectionRule> = [
   // --- The router contract has not been audited -------------------------------
   { pattern: phrase("inside an audited Solidity router"), replacement: "inside a Solidity router" },
@@ -613,6 +689,7 @@ const RULES: ReadonlyArray<CorrectionRule> = [
   ...TESTNET_RULES,
   ...PLUGIN_AND_API_RULES,
   ...PROFILE_AND_COUNT_RULES,
+  ...FEE_LIMIT_RULES,
 ];
 
 /** Applies every correction rule to a piece of stored text. */

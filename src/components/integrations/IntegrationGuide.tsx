@@ -12,6 +12,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import type { IntegrationPageEntry, PluginRelease } from "@/lib/integrations/types";
+import { applySettingsTextDeep, type SettingsTextValues } from "@/lib/settings-text";
 import {
   INTEGRATION_CATEGORY_LABELS,
   INTEGRATION_METHOD_LABELS,
@@ -59,11 +60,17 @@ function SectionHeading({ id, children, lead }: { id: string; children: React.Re
  * download (plugins), how the payment flows, the steps with a check each,
  * code samples, coins, troubleshooting, limitations, FAQ and related links.
  * A server component; the only client code is the copy buttons.
+ *
+ * Entry text may quote super admin settings as tokens ({{fee_limit}}, see
+ * settings-text.ts). They are replaced here, before anything is rendered or
+ * put in the structured data, with `settingsText`: the current values, read
+ * by the page with getSettingsTextValues().
  */
 export function IntegrationGuide({
-  entry,
+  entry: rawEntry,
   release,
   path,
+  settingsText,
   extraDownload,
   afterDownload,
 }: {
@@ -71,11 +78,14 @@ export function IntegrationGuide({
   release?: PluginRelease;
   /** The canonical path of this page. */
   path: string;
+  /** The current super admin values the entry text quotes (getSettingsTextValues). */
+  settingsText: SettingsTextValues;
   /** More download options shown inside the download box. */
   extraDownload?: React.ReactNode;
   /** Shown right after the download box (for example the plugin source). */
   afterDownload?: React.ReactNode;
 }) {
+  const entry = applySettingsTextDeep(rawEntry, settingsText);
   const automatic = updatesOrdersAutomatically(entry.method);
   // A page that passes its own download options (the single WooCommerce PHP
   // file) always shows the download box, even before a package is built.
@@ -333,7 +343,7 @@ export function IntegrationGuide({
           <SectionHeading id="coins" lead={entry.coinsNote ? <InlineText text={entry.coinsNote} /> : undefined}>
             Coins and networks
           </SectionHeading>
-          <CoinNetworkGrid />
+          <CoinNetworkGrid settingsText={settingsText} />
         </section>
 
         {entry.troubleshooting.length > 0 && (

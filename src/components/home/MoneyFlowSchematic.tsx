@@ -1,5 +1,6 @@
 import React from "react";
 import Link from "next/link";
+import { formatUsdForText } from "@/lib/settings-text";
 
 const NODE_FILL = "#0a0f18";
 const NODE_STROKE = "rgba(148, 163, 184, 0.35)";
@@ -52,6 +53,10 @@ interface Amounts {
   fee: string;
   netPct: string;
   feePct: string;
+  /** The fee balance limit as shown, e.g. "$150" (the super admin setting). */
+  limit: string;
+  /** The same limit for screen readers, e.g. "150 dollars". */
+  limitSpoken: string;
 }
 
 function SplitHorizontal({ a, idPrefix }: { a: Amounts; idPrefix: string }) {
@@ -118,7 +123,7 @@ function SplitVertical({ a, idPrefix }: { a: Amounts; idPrefix: string }) {
 
 function DirectHorizontal({ a, coin, idPrefix }: { a: Amounts; coin: string; idPrefix: string }) {
   return (
-    <svg viewBox="0 0 1000 250" className="hidden lg:block w-full h-auto" role="img" aria-label={`Paid in full: the customer's wallet sends the whole ${a.total} dollars in ${coin} to your wallet. Payvify checks the payment on-chain and adds ${a.fee} to your fee balance, which pauses these methods when it reaches 5 dollars.`}>
+    <svg viewBox="0 0 1000 250" className="hidden lg:block w-full h-auto" role="img" aria-label={`Paid in full: the customer's wallet sends the whole ${a.total} dollars in ${coin} to your wallet. Payvify checks the payment on-chain and adds ${a.fee} to your fee balance, which pauses these methods when it reaches ${a.limitSpoken}.`}>
       <defs>
         <Arrow id={`${idPrefix}-pv-direct-h-arrow`} color={EMERALD} />
         <Arrow id={`${idPrefix}-pv-direct-h-arrow-muted`} color={MUTED} />
@@ -146,14 +151,14 @@ function DirectHorizontal({ a, coin, idPrefix }: { a: Amounts; coin: string; idP
 
       <rect x="740" y="160" width="259" height="80" rx="14" fill="rgba(245, 158, 11, 0.08)" stroke={AMBER} strokeWidth="1.5" />
       <text x="764" y="194" fill={TEXT} fontSize="17" fontWeight="700">Your fee balance</text>
-      <text x="764" y="220" fill={AMBER_TEXT} fontSize="14">At $5.00 these methods pause</text>
+      <text x="764" y="220" fill={AMBER_TEXT} fontSize="14">{`At ${a.limit} these methods pause`}</text>
     </svg>
   );
 }
 
 function DirectVertical({ a, coin, idPrefix }: { a: Amounts; coin: string; idPrefix: string }) {
   return (
-    <svg viewBox="0 0 360 472" className="lg:hidden w-full max-w-[420px] mx-auto h-auto" role="img" aria-label={`Paid in full: the customer's wallet sends the whole ${a.total} dollars in ${coin} to your wallet. Payvify checks the payment on-chain and adds ${a.fee} to your fee balance, which pauses these methods when it reaches 5 dollars.`}>
+    <svg viewBox="0 0 360 472" className="lg:hidden w-full max-w-[420px] mx-auto h-auto" role="img" aria-label={`Paid in full: the customer's wallet sends the whole ${a.total} dollars in ${coin} to your wallet. Payvify checks the payment on-chain and adds ${a.fee} to your fee balance, which pauses these methods when it reaches ${a.limitSpoken}.`}>
       <defs>
         <Arrow id={`${idPrefix}-pv-direct-v-arrow`} color={EMERALD} />
         <Arrow id={`${idPrefix}-pv-direct-v-arrow-muted`} color={MUTED} />
@@ -181,30 +186,49 @@ function DirectVertical({ a, coin, idPrefix }: { a: Amounts; coin: string; idPre
 
       <rect x="20" y="400" width="320" height="70" rx="14" fill="rgba(245, 158, 11, 0.08)" stroke={AMBER} strokeWidth="1.5" />
       <text x="180" y="430" textAnchor="middle" fill={TEXT} fontSize="17" fontWeight="700">Your fee balance</text>
-      <text x="180" y="454" textAnchor="middle" fill={AMBER_TEXT} fontSize="14">At $5.00 these methods pause</text>
+      <text x="180" y="454" textAnchor="middle" fill={AMBER_TEXT} fontSize="14">{`At ${a.limit} these methods pause`}</text>
     </svg>
   );
 }
 
-function amountsFor(feePercent: number): Amounts {
+/**
+ * The example amounts of the diagrams, and the fee balance limit they name.
+ * `feeLimitUsd` is the platform limit set in the super admin (the page reads
+ * it with getSettingsTextValues), so the diagrams follow a change at once.
+ */
+function amountsFor(feePercent: number, feeLimitUsd: number): Amounts {
   const feePct = Number.isFinite(feePercent) && feePercent > 0 ? feePercent : 0;
   const total = 1250;
   const fee = Math.round(total * feePct) / 100;
+  const limit = formatUsdForText(feeLimitUsd);
   return {
     total: money(total),
     net: money(total - fee),
     fee: money(fee),
     netPct: String(Number((100 - feePct).toFixed(2))),
     feePct: String(Number(feePct.toFixed(2))),
+    limit,
+    limitSpoken: `${limit.replace(/^\$/, "")} dollars`,
   };
 }
 
 /**
  * One settlement diagram (horizontal on wide screens, vertical on phones),
- * for the network and coin pages.
+ * for the network and coin pages. `feeLimitUsd` is the platform fee balance
+ * limit the direct diagram names.
  */
-export function SettlementLaneFigure({ kind, coin, feePercent }: { kind: "split" | "direct"; coin: string; feePercent: number }) {
-  const a = amountsFor(feePercent);
+export function SettlementLaneFigure({
+  kind,
+  coin,
+  feePercent,
+  feeLimitUsd,
+}: {
+  kind: "split" | "direct";
+  coin: string;
+  feePercent: number;
+  feeLimitUsd: number;
+}) {
+  const a = amountsFor(feePercent, feeLimitUsd);
   return kind === "split" ? (
     <>
       <SplitHorizontal a={a} idPrefix="lane" />
@@ -220,10 +244,12 @@ export function SettlementLaneFigure({ kind, coin, feePercent }: { kind: "split"
 
 /**
  * Where a payment's money goes: split on-chain where the network allows it,
- * otherwise paid in full with the fee added to the merchant's fee balance.
+ * otherwise paid in full with the fee added to the merchant's fee balance,
+ * which pauses those methods at `feeLimitUsd` (the platform limit set in the
+ * super admin).
  */
-export function MoneyFlowSchematic({ feePercent }: { feePercent: number }) {
-  const amounts = amountsFor(feePercent);
+export function MoneyFlowSchematic({ feePercent, feeLimitUsd }: { feePercent: number; feeLimitUsd: number }) {
+  const amounts = amountsFor(feePercent, feeLimitUsd);
 
   return (
     <section id="architecture" aria-labelledby="money-flow-heading" className="cv-auto scroll-mt-24 space-y-10">
@@ -276,9 +302,9 @@ export function MoneyFlowSchematic({ feePercent }: { feePercent: number }) {
           <p className="text-sm text-slate-300 leading-relaxed">
             An ordinary wallet can&apos;t split one Bitcoin, Litecoin, Dogecoin or TRON payment between
             two recipients, so the whole amount goes to you and Payvify adds its {amounts.feePct}% to your
-            fee balance. When the balance reaches $5, these payment methods pause until you pay it from
-            your dashboard in USDC or USDT. USDC and USDT through the router, and every Solana payment,
-            keep working the whole time.
+            fee balance. When the balance reaches {amounts.limit}, these payment methods pause until you pay
+            it from your dashboard in USDC or USDT. USDC and USDT through the router, and every Solana
+            payment, keep working the whole time.
           </p>
         </div>
         <div className="pv-lane-figure">

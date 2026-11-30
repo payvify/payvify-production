@@ -54,7 +54,7 @@ Treat both like passwords. Keep them in environment variables, never in source c
 
 Next, add a payout address for each network you want to accept. Payments go straight to these addresses, so use wallets you control; if self-custody is new to you, read [how to set up a non-custodial wallet](/guides/what-is-non-custodial-wallet-setup-guide) first. Payvify checks each address for format and checksum before saving it. When an invoice does not fix the coin and network, the buyer picks one on the hosted payment page from the networks you have added.
 
-For a fixed monthly price, stablecoins are the simplest choice. [USDC](/accept/usdc) and [USDT](/accept/usdt) on Base, Polygon, Arbitrum One and BNB Smart Chain go through the PayvifyRouter contract, which sends 99.5% to you and 0.5% to Payvify in the same transaction. On Bitcoin, Litecoin, Dogecoin and TRON, and for ETH, POL and BNB sent as native coins, the full payment reaches you and the 0.5% is added to your fee balance. When that balance reaches $5, those methods pause until you pay it in USDC or USDT from the dashboard.
+For a fixed monthly price, stablecoins are the simplest choice. [USDC](/accept/usdc) and [USDT](/accept/usdt) on Base, Polygon, Arbitrum One and BNB Smart Chain go through the PayvifyRouter contract, which sends 99.5% to you and 0.5% to Payvify in the same transaction. On Bitcoin, Litecoin, Dogecoin and TRON, and for ETH, POL and BNB sent as native coins, the full payment reaches you and the 0.5% is added to your fee balance. When that balance reaches {{fee_limit}}, those methods pause until you pay it in USDC or USDT from the dashboard.
 
 Make sure Base or Solana is among the networks you add, because Step 7 tests the whole flow with a $1 USDC payment on one of them. Finally, turn on two-factor authentication: with 2FA on, changing a payout wallet needs a one-time code.`,
       verification:
@@ -393,7 +393,7 @@ This guide is not legal or tax advice; ask a qualified adviser where you operate
     {
       question: "Which coins should a paid community accept?",
       answer:
-        "Stablecoins keep a fixed price simple: USDC and USDT on Base, Polygon, Arbitrum One, BNB Smart Chain and Solana, USDT on TRON, and EURC on Base and Solana if you price in euros. Coins with a market price, such as BTC or SOL, are converted at the live rate when the buyer chooses them. Payments on Bitcoin, Litecoin, Dogecoin and TRON, and ETH, POL and BNB sent as native coins, add the 0.5% fee to your fee balance, and those methods pause when it reaches $5 until you pay it in USDC or USDT.",
+        "Stablecoins keep a fixed price simple: USDC and USDT on Base, Polygon, Arbitrum One, BNB Smart Chain and Solana, USDT on TRON, and EURC on Base and Solana if you price in euros. Coins with a market price, such as BTC or SOL, are converted at the live rate when the buyer chooses them. Payments on Bitcoin, Litecoin, Dogecoin and TRON, and ETH, POL and BNB sent as native coins, add the 0.5% fee to your fee balance, and those methods pause when it reaches {{fee_limit}} until you pay it in USDC or USDT.",
     },
     {
       question: "How long after paying does a member get access?",

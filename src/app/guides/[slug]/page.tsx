@@ -36,6 +36,8 @@ import {
   type CitationSourceItem,
   type FaqSchemaItem,
 } from "@/lib/schema";
+import { applySettingsTextDeep } from "@/lib/settings-text";
+import { getSettingsTextValues } from "@/lib/settings-text-server";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { JsonLd } from "@/components/JsonLd";
@@ -126,14 +128,17 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const guide = await queryOne<GuideRow>(
-    "SELECT * FROM guides WHERE slug = $1",
-    [slug]
-  );
+  const [row, settingsText] = await Promise.all([
+    queryOne<GuideRow>("SELECT * FROM guides WHERE slug = $1", [slug]),
+    getSettingsTextValues(),
+  ]);
 
-  if (!guide || !isContentLive(guide)) {
+  if (!row || !isContentLive(row)) {
     return { title: "Guide Not Found" };
   }
+  // Stored text may quote admin settings ({{fee_limit}}): the title and
+  // description carry the current values, like the page itself.
+  const guide = applySettingsTextDeep({ ...row }, settingsText);
 
   return buildPageMetadata({
     title: guide.meta_title,
@@ -160,14 +165,19 @@ export default async function GuideDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const guide = await queryOne<GuideRow>(
-    "SELECT * FROM guides WHERE slug = $1",
-    [slug]
-  );
+  const [row, settingsText] = await Promise.all([
+    queryOne<GuideRow>("SELECT * FROM guides WHERE slug = $1", [slug]),
+    getSettingsTextValues(),
+  ]);
 
-  if (!guide || !isContentLive(guide)) {
+  if (!row || !isContentLive(row)) {
     notFound();
   }
+  // Settings tokens in the stored text ({{fee_limit}} and the like, see
+  // settings-text.ts) become the values set in the super admin before anything
+  // below reads the row. The JSON columns are replaced as text: no value holds
+  // a quote or backslash, so they still parse.
+  const guide = applySettingsTextDeep({ ...row }, settingsText);
 
   const prerequisites = safeJsonParse<string[]>(guide.prerequisites_json, []);
   const keyTakeaways = safeJsonParse<string[]>(guide.key_takeaways_json, []);
@@ -274,6 +284,9 @@ export default async function GuideDetailPage({
       nextGuideBadgeLabel = handoff.label;
     }
   }
+  // The neighbouring guides' titles are stored text as well.
+  if (prevGuide) prevGuide = applySettingsTextDeep({ ...prevGuide }, settingsText);
+  if (nextGuide) nextGuide = applySettingsTextDeep({ ...nextGuide }, settingsText);
 
   // The last guide of the curriculum links back to the hub with the number of
   // live guides, counted from the rows (never a fixed number).
@@ -525,7 +538,7 @@ export default async function GuideDetailPage({
               <h2 className="text-2xl font-bold tracking-tight text-white mb-4">
                 Operational Overview
               </h2>
-              <MarkdownRenderer content={guide.intro_markdown} />
+              <MarkdownRenderer content={guide.intro_markdown} settings={settingsText} />
             </section>
 
             {/* Structured Step-by-Step Playbook */}
@@ -556,7 +569,7 @@ export default async function GuideDetailPage({
                   </div>
 
                   <div className="px-6 py-4">
-                    <MarkdownRenderer content={step.body_markdown} />
+                    <MarkdownRenderer content={step.body_markdown} settings={settingsText} />
                   </div>
 
                   <div className="px-6 py-3.5 bg-emerald-950/25 border-t border-emerald-500/25 flex items-start gap-2.5 text-xs text-emerald-200 leading-relaxed">
@@ -581,7 +594,7 @@ export default async function GuideDetailPage({
               tabIndex={-1}
               className="scroll-mt-24 focus:outline-none"
             >
-              <MarkdownRenderer content={guide.deep_dive_markdown} />
+              <MarkdownRenderer content={guide.deep_dive_markdown} settings={settingsText} />
             </section>
 
             {/* Interactive FAQs */}

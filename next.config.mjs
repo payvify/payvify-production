@@ -79,6 +79,9 @@ const nextConfig = {
     ];
   },
   async headers() {
+    // The llms files quote values set in the super admin (the fee balance
+    // limit, the fee): cached for minutes, not a day, so a change reaches
+    // crawlers soon after it reaches the pages. The routes send the same value.
     return [
       {
         source: "/llms.txt",
@@ -89,7 +92,7 @@ const nextConfig = {
           },
           {
             key: "Cache-Control",
-            value: "public, max-age=3600, s-maxage=86400",
+            value: "public, max-age=300, s-maxage=600, stale-while-revalidate=300",
           },
         ],
       },
@@ -102,7 +105,7 @@ const nextConfig = {
           },
           {
             key: "Cache-Control",
-            value: "public, max-age=3600, s-maxage=86400",
+            value: "public, max-age=300, s-maxage=600, stale-while-revalidate=300",
           },
         ],
       },

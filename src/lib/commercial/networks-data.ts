@@ -1,3 +1,8 @@
+/**
+ * The /networks/[chain] pages. The fee balance limit is written as the
+ * {{fee_limit}} settings token (settings-text.ts), never as an amount: the page
+ * replaces it with the limit set in the super admin.
+ */
 export interface NetworkPageEntry {
   slug: "base" | "polygon" | "arbitrum" | "bnb-chain" | "solana" | "bitcoin" | "tron" | "litecoin" | "dogecoin";
   internalChainKey: "base" | "polygon" | "arbitrum" | "bsc" | "solana" | "bitcoin" | "tron" | "litecoin" | "dogecoin";
@@ -479,7 +484,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
       },
       {
         question: "How is the 0.5% fee collected on TRON?",
-        answer: "A TRON wallet pays one recipient per transfer, so the whole payment goes to your address and the 0.5% is added to your Payvify fee balance. When the balance reaches $5, TRON payments pause until you pay it in USDC or USDT.",
+        answer: "A TRON wallet pays one recipient per transfer, so the whole payment goes to your address and the 0.5% is added to your Payvify fee balance. When the balance reaches {{fee_limit}}, TRON payments pause until you pay it in USDC or USDT.",
       },
       {
         question: "Which TRON address can I use?",
@@ -536,7 +541,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
       },
       {
         question: "How is the 0.5% fee collected on Litecoin?",
-        answer: "The full payment goes to your address and the 0.5% is added to your fee balance, as for Bitcoin. Litecoin payments pause if the balance reaches $5 and resume as soon as it is paid.",
+        answer: "The full payment goes to your address and the 0.5% is added to your fee balance, as for Bitcoin. Litecoin payments pause if the balance reaches {{fee_limit}} and resume as soon as it is paid.",
       },
     ],
   },

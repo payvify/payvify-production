@@ -12,6 +12,8 @@ import {
 import { filterLiveBlogPosts, filterLiveGuides } from "@/lib/content-visibility";
 import { SITE_BASE_URL } from "@/lib/schema";
 import { getRuntimeConfig } from "@/lib/runtime-config";
+import { applySettingsText } from "@/lib/settings-text";
+import { getSettingsTextValues } from "@/lib/settings-text-server";
 import {
   INTEGRATIONS_HUB_PATH,
   WOOCOMMERCE_DOCS_PATH,
@@ -34,9 +36,11 @@ function wooCommercePluginText(): string {
 
 export const dynamic = "force-dynamic";
 
+// Minutes, not a day: the text quotes the fee balance limit and the fee set in
+// the super admin, so a change reaches crawlers soon (same as next.config.mjs).
 const LLMS_FULL_HEADERS = {
   "Content-Type": "text/plain; charset=utf-8",
-  "Cache-Control": "public, max-age=3600, s-maxage=86400",
+  "Cache-Control": "public, max-age=300, s-maxage=600, stale-while-revalidate=300",
 };
 
 type EvmRouterKey = "base" | "polygon" | "arbitrum" | "bsc";
@@ -222,7 +226,12 @@ ${faqsText ? `### Article FAQs\n${faqsText}\n` : ""}${sourcesText ? `### Externa
     })
     .join("\n\n");
 
-  const fullCorpus = `# Payvify — Complete AI & Technical Knowledge Base (llms-full.txt)
+  // Settings tokens ({{fee_limit}}) in this text, in the stored guides and
+  // articles and in the integration text become the values set in the super
+  // admin (settings-text.ts). Never throws: defaults on a failure.
+  const settingsText = await getSettingsTextValues();
+
+  const fullCorpus = applySettingsText(`# Payvify — Complete AI & Technical Knowledge Base (llms-full.txt)
 
 > Non-custodial multi-chain stablecoin payment gateway and atomic smart contract router engineered for sovereign, No-KYC / No-KYB internet commerce.
 
@@ -260,7 +269,7 @@ Payvify eliminates custodial intermediary risk, rolling reserves, withdrawal del
    - TRON: USDT (TRC-20, contract \`TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\`) is read from the Transfer event in the transaction receipt, never from call data, and TRX from the TransferContract. A payment counts only once its block is solidified (walletsolidity), about a minute after inclusion. Addresses are checksum-validated (Base58Check / bech32 / bech32m) before they are saved.
 
 5. **How the Fee Is Collected on Direct Rails:**
-   - An ordinary wallet cannot split a Bitcoin, Litecoin, Dogecoin or TRON payment between two recipients, and a \`direct_p2p\` invoice pays the merchant only, so on those rails the whole payment goes to the merchant and the ${activeFee.toFixed(2)}% fee is added to the merchant's fee balance. Native ETH (Base, Arbitrum One), POL (Polygon) and BNB (BNB Smart Chain) are plain transfers the router does not handle, so they are settled the same way, as is EURC on Base while the router does not list it. When the balance reaches $5, those rails pause until the merchant pays it in USDC or USDT; router and Solana payments keep working throughout.
+   - An ordinary wallet cannot split a Bitcoin, Litecoin, Dogecoin or TRON payment between two recipients, and a \`direct_p2p\` invoice pays the merchant only, so on those rails the whole payment goes to the merchant and the ${activeFee.toFixed(2)}% fee is added to the merchant's fee balance. Native ETH (Base, Arbitrum One), POL (Polygon) and BNB (BNB Smart Chain) are plain transfers the router does not handle, so they are settled the same way, as is EURC on Base while the router does not list it. When the balance reaches the account's limit ({{fee_limit}} unless the account has its own), those rails pause until the merchant pays it in USDC or USDT; router and Solana payments keep working throughout.
    - White-label checkout (the merchant's own name, logo and colour on the payment page) adds a 0.5% surcharge until a store has settled $20,000, then it is free.
 
 6. **Why No-KYC / No-KYB Applies:**
@@ -361,7 +370,7 @@ ${fullGuides || "Visit https://payvify.io/guides for live operational playbooks.
 ================================================================================
 
 ${fullArticles || "Visit https://payvify.io/blog for live engineering articles."}
-`;
+`, settingsText);
 
   return new NextResponse(fullCorpus, {
     status: 200,

@@ -6,7 +6,9 @@
  * webhook builder, the error mapping, the retry schedule and the 22 rails).
  *
  * Text in backticks is shown as code on the page. Pure data: no database, no
- * server-only imports.
+ * server-only imports. The fee balance limit is written as the {{fee_limit}}
+ * settings token (settings-text.ts); the /docs page replaces it with the limit
+ * set in the super admin.
  */
 import { MAINNET_RAILS } from "../rail-controls";
 import { tokenStandardFor } from "../invoice-rail";
@@ -298,7 +300,7 @@ export const API_ERRORS: readonly ApiErrorDoc[] = [
   {
     status: 400,
     code: "FEE_BALANCE_DUE",
-    when: "Your fee balance reached its limit ($5 by default; Payvify can set a different limit for your account, and `error` names the one that applies), which pauses the coins whose fee goes on the balance until you pay it in the dashboard.",
+    when: "Your fee balance reached its limit ({{fee_limit}} by default; Payvify can set a different limit for your account, and `error` names the one that applies), which pauses the coins whose fee goes on the balance until you pay it in the dashboard.",
   },
   {
     status: 400,

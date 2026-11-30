@@ -53,15 +53,66 @@ import {
   formatTimeRange,
 } from "../src/components/integrations/hub-content";
 import { IntegrationGuide } from "../src/components/integrations/IntegrationGuide";
+import { CoinNetworkGrid } from "../src/components/integrations/CoinNetworkGrid";
 import { FLOW_FEE_CAPTION, flowNodesFor } from "../src/components/integrations/PaymentFlowFigure";
 import IntegrationsHubPage, { generateMetadata as hubMetadata } from "../src/app/integrations/page";
-import WooCommerceDocsPage, { generateMetadata as wooMetadata } from "../src/app/docs/woocommerce/page";
-import {
+import WooCommerceDocsPage, { dynamic as wooDynamic, generateMetadata as wooMetadata } from "../src/app/docs/woocommerce/page";
+import IntegrationPlatformPage, {
+  dynamic as platformDynamic,
+  dynamicParams as platformDynamicParams,
   generateMetadata as platformMetadata,
   generateStaticParams,
 } from "../src/app/integrations/[platform]/page";
+import { SETTINGS_TOKENS, hasSettingsTokens, type SettingsTextValues } from "../src/lib/settings-text";
+import type { PlatformSettingsRow } from "../src/lib/db";
 
 const ROOT = join(__dirname, "..");
+
+// Nothing here may reach a database: the pages read the super admin settings
+// from the runtime settings cache, which withFeeLimit fills.
+delete process.env.DATABASE_URL;
+
+/** The values the pages get when the super admin has set a $150 limit (production on 2026-11-30). */
+const SETTINGS_150: SettingsTextValues = { feeLimitUsd: 150, feePercent: 0.5 };
+
+const PLATFORM_ROW: PlatformSettingsRow = {
+  id: 1,
+  fee_percent: 0.5,
+  promo_zero_fee: 0,
+  treasury_base: "",
+  treasury_polygon: "",
+  treasury_arbitrum: "",
+  treasury_bsc: "",
+  treasury_base_sepolia: "",
+  router_base: "",
+  router_polygon: "",
+  router_arbitrum: "",
+  router_bsc: "",
+  router_base_sepolia: "",
+  updated_at: "2026-11-30T00:00:00.000Z",
+};
+
+/**
+ * Runs `run` as if the super admin had saved `feeLimitUsd` as the fee balance
+ * limit: the runtime settings cache holds it, so getSettingsTextValues() in
+ * the pages returns it without a database.
+ */
+async function withFeeLimit<T>(feeLimitUsd: number, run: () => Promise<T> | T): Promise<T> {
+  const { buildResolvedConfig } = await import("../src/lib/runtime-config");
+  const saved = globalThis.__payvifyRuntimeConfigCache;
+  globalThis.__payvifyRuntimeConfigCache = {
+    expiresAt: Date.now() + 60_000,
+    data: buildResolvedConfig(PLATFORM_ROW, { fee_balance_limit_usd: feeLimitUsd.toFixed(2) }),
+  };
+  try {
+    return await run();
+  } finally {
+    globalThis.__payvifyRuntimeConfigCache = saved;
+  }
+}
+
+/** "$5" or "$5.00" as an amount, not "$50", "$5,000" or "$5.50". */
+const LITERAL_FIVE_DOLLARS = /\$5(?:\.00)?(?!\d|,\d|\.\d)/;
 
 // The BANNED list of tests/content-verticals.test.ts, read from its source so
 // both files always ban the same words (importing a test file would run it).
@@ -487,7 +538,9 @@ test("no page says EURC on Base is always split: only when the router lists EURC
   };
   for (const e of INTEGRATION_ENTRIES) {
     for (const { path, text } of strings(e, e.slug)) add(path, text);
-    const html = renderToStaticMarkup(createElement(IntegrationGuide, { entry: e, release: pluginReleaseFor(e), path: integrationHref(e) }));
+    const html = renderToStaticMarkup(
+      createElement(IntegrationGuide, { entry: e, release: pluginReleaseFor(e), path: integrationHref(e), settingsText: SETTINGS_150 })
+    );
     for (const sentence of sentencesOf(html)) sentences.push({ where: `${e.slug} page`, sentence });
     assert.ok(html.includes(FEE_BADGE_LABEL["split-when-listed"]), `${e.slug}: EURC on Base has no conditional fee badge`);
   }
@@ -769,7 +822,9 @@ function jsonLdTypes(html: string): string[] {
 test("every integration page renders: one h1, ordered headings, structured data, no emoji", () => {
   for (const entry of INTEGRATION_ENTRIES) {
     const release = pluginReleaseFor(entry);
-    const html = renderToStaticMarkup(createElement(IntegrationGuide, { entry, release, path: integrationHref(entry) }));
+    const html = renderToStaticMarkup(
+      createElement(IntegrationGuide, { entry, release, path: integrationHref(entry), settingsText: SETTINGS_150 })
+    );
     assertHeadingOrder(html, entry.slug);
     const types = jsonLdTypes(html);
     assert.ok(types.includes("TechArticle") && types.includes("BreadcrumbList"), `${entry.slug}: JSON-LD types`);
@@ -783,7 +838,9 @@ test("every integration page renders: one h1, ordered headings, structured data,
   }
   // With a published package the download card shows everything a merchant checks.
   const woo = { ...getIntegration("woocommerce")!, pluginSlug: "woocommerce" };
-  const html = renderToStaticMarkup(createElement(IntegrationGuide, { entry: woo, release: FAKE_RELEASE, path: WOOCOMMERCE_DOCS_PATH }));
+  const html = renderToStaticMarkup(
+    createElement(IntegrationGuide, { entry: woo, release: FAKE_RELEASE, path: WOOCOMMERCE_DOCS_PATH, settingsText: SETTINGS_150 })
+  );
   for (const needle of ["2.0.0", "47 KB", "a".repeat(64), "Copy SHA-256", 'download="payvify-woocommerce.zip"', "WooCommerce 9.x", "Checkout Blocks support", "payvify-woocommerce/payvify-woocommerce.php"]) {
     assert.ok(html.includes(needle), `download card misses ${needle}`);
   }
@@ -802,8 +859,8 @@ test("the hub page renders the comparison, the groups and every card", () => {
   assert.deepEqual(meta.alternates, { canonical: "/integrations" });
 });
 
-test("the /docs/woocommerce page keeps its address and offers the zip and the single PHP file", () => {
-  const html = renderToStaticMarkup(createElement(WooCommerceDocsPage));
+test("the /docs/woocommerce page keeps its address and offers the zip and the single PHP file", async () => {
+  const html = renderToStaticMarkup(await withFeeLimit(150, () => WooCommerceDocsPage()));
   assertHeadingOrder(html, "docs/woocommerce");
   assert.ok(html.includes('href="/api/docs/woocommerce-plugin"'), "single PHP file link");
   assert.ok(html.includes('download="payvify-woocommerce.php"'));
@@ -828,9 +885,140 @@ test("/integrations/[platform]: static params, canonical metadata, WooCommerce l
     routedIntegrationEntries().map((e) => e.slug).sort()
   );
   assert.ok(!params.some((p) => p.platform === "woocommerce"));
-  const meta = await platformMetadata({ params: Promise.resolve({ platform: "shopify" }) });
+  const meta = await withFeeLimit(150, () => platformMetadata({ params: Promise.resolve({ platform: "shopify" }) }));
   assert.deepEqual(meta.alternates, { canonical: "/integrations/shopify" });
   assert.equal((meta.title as { absolute: string }).absolute, "Accept Crypto Payments on Shopify | Payvify");
-  const missing = await platformMetadata({ params: Promise.resolve({ platform: "woocommerce" }) });
+  const missing = await withFeeLimit(150, () => platformMetadata({ params: Promise.resolve({ platform: "woocommerce" }) }));
   assert.deepEqual(missing.robots, { index: false, follow: true });
+});
+
+// ---------------------------------------------------------------------------
+// The fee balance limit follows the super admin setting ({{fee_limit}})
+// ---------------------------------------------------------------------------
+
+/** The FAQ answers of a page's FAQPage structured data. */
+function faqAnswersOf(html: string): string[] {
+  const match = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html);
+  assert.ok(match, "no JSON-LD");
+  const graph = JSON.parse(match![1])["@graph"] as Array<{ "@type": string; mainEntity?: Array<{ acceptedAnswer: { text: string } }> }>;
+  const faq = graph.find((n) => n["@type"] === "FAQPage");
+  return (faq?.mainEntity ?? []).map((q) => q.acceptedAnswer.text);
+}
+
+test("no integration entry states the fee balance limit as an amount: it is the {{fee_limit}} token", () => {
+  let tokens = 0;
+  for (const entry of INTEGRATION_ENTRIES) {
+    for (const { path, text } of prose(entry)) {
+      assert.doesNotMatch(text, LITERAL_FIVE_DOLLARS, `${path}: "${text.slice(0, 80)}" states $5; write {{fee_limit}}`);
+      assert.doesNotMatch(text, /\b5 dollars\b|\bfive dollars\b/i, `${path}: states the limit in words`);
+      tokens += text.split(SETTINGS_TOKENS.feeLimit).length - 1;
+      // Only the tokens settings-text.ts knows: anything else would reach the page raw.
+      for (const m of text.matchAll(/\{\{([^}]*)\}\}/g)) {
+        assert.ok(hasSettingsTokens(m[0]), `${path}: unknown token ${m[0]}`);
+      }
+    }
+  }
+  // The coinsNote, FAQ and troubleshooting rows that quote the limit (see the platform files).
+  assert.ok(tokens >= 14, `${tokens} {{fee_limit}} tokens in the entries`);
+  const legend = feeLegend();
+  assert.ok(legend.includes("when it reaches {{fee_limit}}, those coins pause"), "the coin legend quotes the limit as the token");
+  assert.doesNotMatch(legend, LITERAL_FIVE_DOLLARS);
+});
+
+test("the hub, the llms index and the dashboard show some entry fields as written: those hold no tokens", () => {
+  for (const e of INTEGRATION_ENTRIES) {
+    const shownAsWritten = {
+      name: e.name,
+      heroTitle: e.heroTitle,
+      heroSubtitle: e.heroSubtitle,
+      metaTitle: e.metaTitle,
+      metaDescription: e.metaDescription,
+      summary: e.summary,
+      difficulty: e.difficulty,
+      requirements: e.requirements,
+      limitations: e.limitations ?? [],
+    };
+    for (const { path, text } of strings(shownAsWritten, e.slug)) {
+      assert.ok(!text.includes("{{"), `${path}: a token here would reach the hub, llms.txt or the dashboard unreplaced`);
+    }
+  }
+  for (const { path, text } of strings({ HUB_META, HUB_WAYS, HUB_DECISIONS, HUB_FAQS }, "hub")) {
+    assert.ok(!text.includes("{{"), `${path}: the hub does not replace tokens`);
+  }
+  const llms = buildIntegrationsLlmsSection("https://payvify.io", { detailed: true, releases: [] });
+  assert.ok(!llms.includes("{{"), "the llms section carries a raw token");
+});
+
+test("every integration page shows the limit set in the super admin, in the text and in the structured data", () => {
+  const quoting = new Set<string>();
+  for (const entry of INTEGRATION_ENTRIES) {
+    const html = renderToStaticMarkup(
+      createElement(IntegrationGuide, { entry, release: pluginReleaseFor(entry), path: integrationHref(entry), settingsText: SETTINGS_150 })
+    );
+    assert.ok(!html.includes("{{"), `${entry.slug}: a raw token reached the page`);
+    assert.doesNotMatch(sentencesOf(html).join(" "), LITERAL_FIVE_DOLLARS, `${entry.slug}: the page still says $5`);
+    // The coin legend is on every guide.
+    assert.ok(html.includes("when it reaches $150, those coins pause"), `${entry.slug}: the coin legend misses the limit`);
+    // Each sentence of the entry that quotes the limit is on the page with $150 in its place.
+    const pageText = sentencesOf(html).join(" ");
+    for (const { path, text } of prose(entry)) {
+      for (let at = text.indexOf(SETTINGS_TOKENS.feeLimit); at >= 0; at = text.indexOf(SETTINGS_TOKENS.feeLimit, at + 1)) {
+        quoting.add(entry.slug);
+        const end = at + SETTINGS_TOKENS.feeLimit.length;
+        const shown = `${text.slice(Math.max(0, at - 14), at)}$150${text.slice(end, end + 8)}`;
+        assert.ok(pageText.includes(shown), `${path}: "${shown}" is not on the page`);
+      }
+    }
+  }
+  assert.deepEqual(
+    [...quoting].sort(),
+    ["easy-digital-downloads", "magento", "nodejs", "opencart", "payment-links", "prestashop", "squarespace", "webflow", "whmcs", "wix", "woocommerce"]
+  );
+
+  // The FAQ structured data gets the same value as the page.
+  const magento = getIntegration("magento")!;
+  const html = renderToStaticMarkup(
+    createElement(IntegrationGuide, { entry: magento, release: pluginReleaseFor(magento), path: integrationHref(magento), settingsText: SETTINGS_150 })
+  );
+  const cost = faqAnswersOf(html).find((a) => a.startsWith("The module is free."));
+  assert.ok(cost, "the cost FAQ is missing from the structured data");
+  assert.match(cost, /those payments pause at \$150 owed until you pay it\./);
+
+  // Another value, another text: nothing is fixed at $150 either.
+  const small = renderToStaticMarkup(
+    createElement(IntegrationGuide, {
+      entry: magento,
+      release: pluginReleaseFor(magento),
+      path: integrationHref(magento),
+      settingsText: { feeLimitUsd: 12.5, feePercent: 0.5 },
+    })
+  );
+  assert.ok(small.includes("those payments pause at $12.50 owed") && !small.includes("$150"));
+});
+
+test("the coin grid quotes the limit it is given", () => {
+  const html = renderToStaticMarkup(createElement(CoinNetworkGrid, { settingsText: { feeLimitUsd: 1250, feePercent: 0.5 } }));
+  assert.ok(html.includes("when it reaches $1,250, those coins pause until you pay it in USDC or USDT from the dashboard."));
+  assert.ok(html.includes("the coin pauses with the others at $1,250."));
+  assert.ok(!html.includes("{{"));
+});
+
+test("the guide pages read the limit from the super admin settings on each request", async () => {
+  for (const limit of [150, 275]) {
+    const page = renderToStaticMarkup(
+      await withFeeLimit(limit, () => IntegrationPlatformPage({ params: Promise.resolve({ platform: "magento" }) }))
+    );
+    assert.ok(page.includes(`those payments pause at $${limit} owed until you pay it`), `/integrations/magento at $${limit}`);
+    assert.ok(!page.includes("{{"));
+    const woo = renderToStaticMarkup(await withFeeLimit(limit, () => WooCommerceDocsPage()));
+    assert.ok(woo.includes(`those coins pause at $${limit} owed until you pay it`), `/docs/woocommerce at $${limit}`);
+    assert.ok(woo.includes(`when it reaches $${limit}, those coins pause`), `/docs/woocommerce coin legend at $${limit}`);
+    assert.ok(!woo.includes("{{"));
+  }
+  const meta = await withFeeLimit(150, () => platformMetadata({ params: Promise.resolve({ platform: "nodejs" }) }));
+  assert.ok(!JSON.stringify(meta).includes("{{"));
+  // They read the live database, so they render on each request and a build never runs them.
+  assert.equal(platformDynamic, "force-dynamic");
+  assert.equal(wooDynamic, "force-dynamic");
+  assert.equal(platformDynamicParams, false, "unknown platforms still answer 404");
 });

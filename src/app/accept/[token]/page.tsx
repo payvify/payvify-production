@@ -18,6 +18,8 @@ import {
   type AcceptTokenEntry,
 } from "@/lib/commercial/accept-data";
 import { buildPageMetadata } from "@/lib/schema";
+import { applySettingsText, applySettingsTextDeep } from "@/lib/settings-text";
+import { getSettingsTextValues } from "@/lib/settings-text-server";
 import { JsonLd } from "@/components/JsonLd";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { RevealOnScroll } from "@/components/RevealOnScroll";
@@ -26,17 +28,19 @@ import { SettlementLaneFigure } from "@/components/home/MoneyFlowSchematic";
 /**
  * Coins that settle one way on every network they use. USDT and EURC are
  * split on some networks and paid in full on others, so they get no diagram.
+ * {{fee_limit}} is the fee balance limit set in the super admin (replaced
+ * when the page renders, see settings-text.ts).
  */
 const COIN_LANES: Partial<Record<AcceptTokenEntry["slug"], { kind: "split" | "direct"; text: string }>> = {
   usdc: { kind: "split", text: "USDC is split on-chain on every network: one transaction sends 99.5% to your address and 0.5% to Payvify, through PayvifyRouter on the EVM networks and as two transfers in one Solana transaction." },
   sol: { kind: "split", text: "SOL payments are split in a single Solana transaction: 99.5% to your address and 0.5% to Payvify, both or neither." },
-  btc: { kind: "direct", text: "An ordinary Bitcoin wallet can't split one payment between two recipients, so the whole amount goes to your address and Payvify adds its 0.5% to your fee balance. At $5, Bitcoin payments pause until you pay the balance in USDC or USDT." },
-  eth: { kind: "direct", text: "PayvifyRouter moves tokens, not native coins, so an ETH payment on Base or Arbitrum One goes to your address in full and Payvify adds its 0.5% to your fee balance. At $5, ETH payments pause until you pay the balance in USDC or USDT." },
-  pol: { kind: "direct", text: "PayvifyRouter moves tokens, not native coins, so a POL payment goes to your Polygon address in full and Payvify adds its 0.5% to your fee balance. At $5, POL payments pause until you pay the balance in USDC or USDT." },
-  bnb: { kind: "direct", text: "PayvifyRouter moves tokens, not native coins, so a BNB payment goes to your BNB Smart Chain address in full and Payvify adds its 0.5% to your fee balance. At $5, BNB payments pause until you pay the balance in USDC or USDT." },
-  ltc: { kind: "direct", text: "The whole Litecoin payment goes to your address and Payvify adds its 0.5% to your fee balance. At $5, Litecoin payments pause until you pay the balance in USDC or USDT." },
-  doge: { kind: "direct", text: "The whole Dogecoin payment goes to your address and Payvify adds its 0.5% to your fee balance. At $5, Dogecoin payments pause until you pay the balance in USDC or USDT." },
-  trx: { kind: "direct", text: "The whole TRX payment goes to your TRON address and Payvify adds its 0.5% to your fee balance. At $5, TRON payments pause until you pay the balance in USDC or USDT." },
+  btc: { kind: "direct", text: "An ordinary Bitcoin wallet can't split one payment between two recipients, so the whole amount goes to your address and Payvify adds its 0.5% to your fee balance. At {{fee_limit}}, Bitcoin payments pause until you pay the balance in USDC or USDT." },
+  eth: { kind: "direct", text: "PayvifyRouter moves tokens, not native coins, so an ETH payment on Base or Arbitrum One goes to your address in full and Payvify adds its 0.5% to your fee balance. At {{fee_limit}}, ETH payments pause until you pay the balance in USDC or USDT." },
+  pol: { kind: "direct", text: "PayvifyRouter moves tokens, not native coins, so a POL payment goes to your Polygon address in full and Payvify adds its 0.5% to your fee balance. At {{fee_limit}}, POL payments pause until you pay the balance in USDC or USDT." },
+  bnb: { kind: "direct", text: "PayvifyRouter moves tokens, not native coins, so a BNB payment goes to your BNB Smart Chain address in full and Payvify adds its 0.5% to your fee balance. At {{fee_limit}}, BNB payments pause until you pay the balance in USDC or USDT." },
+  ltc: { kind: "direct", text: "The whole Litecoin payment goes to your address and Payvify adds its 0.5% to your fee balance. At {{fee_limit}}, Litecoin payments pause until you pay the balance in USDC or USDT." },
+  doge: { kind: "direct", text: "The whole Dogecoin payment goes to your address and Payvify adds its 0.5% to your fee balance. At {{fee_limit}}, Dogecoin payments pause until you pay the balance in USDC or USDT." },
+  trx: { kind: "direct", text: "The whole TRX payment goes to your TRON address and Payvify adds its 0.5% to your fee balance. At {{fee_limit}}, TRON payments pause until you pay the balance in USDC or USDT." },
 };
 
 /** "an ETH payment", "a USDC payment": symbols read letter by letter that start with a vowel sound. */
@@ -50,6 +54,12 @@ function coinLabel(entry: Pick<AcceptTokenEntry, "symbol" | "name">): string {
 }
 
 export const dynamicParams = false;
+
+/**
+ * Rendered on each request: the page quotes the super admin settings (the fee
+ * balance limit), read from the database, which a build never touches.
+ */
+export const dynamic = "force-dynamic";
 
 export function generateStaticParams() {
   return ACCEPT_TOKEN_LIST.map((item) => ({ token: item.slug }));
@@ -70,9 +80,10 @@ export async function generateMetadata({
     });
   }
 
+  const settingsText = await getSettingsTextValues();
   return buildPageMetadata({
-    title: entry.metaTitle,
-    description: entry.metaDescription,
+    title: applySettingsText(entry.metaTitle, settingsText),
+    description: applySettingsText(entry.metaDescription, settingsText),
     path: `/accept/${entry.slug}`,
     keywords: [
       `accept ${entry.symbol} payments`,
@@ -84,16 +95,25 @@ export async function generateMetadata({
   });
 }
 
+/**
+ * The text quotes the fee balance limit as the {{fee_limit}} token, replaced
+ * here with the limit set in the super admin, in the page and in its
+ * structured data.
+ */
 export default async function AcceptTokenPage({
   params,
 }: {
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
-  const entry = ACCEPT_TOKENS_DATA[token as AcceptTokenEntry["slug"]];
-  if (!entry) {
+  const rawEntry = ACCEPT_TOKENS_DATA[token as AcceptTokenEntry["slug"]];
+  if (!rawEntry) {
     notFound();
   }
+  const settingsText = await getSettingsTextValues();
+  const entry = applySettingsTextDeep(rawEntry, settingsText);
+  const rawLane = COIN_LANES[entry.slug];
+  const lane = rawLane ? { kind: rawLane.kind, text: applySettingsText(rawLane.text, settingsText) } : undefined;
 
   const vol = entry.sampleMonthlyVolumeUsd;
   const txCount = Math.round(vol / 100);
@@ -211,16 +231,21 @@ export default async function AcceptTokenPage({
         </RevealOnScroll>
 
         {/* Where the money goes */}
-        {COIN_LANES[entry.slug] && (
+        {lane && (
           <RevealOnScroll as="section" className="space-y-6">
             <div className="max-w-3xl space-y-3">
               <h2 className="text-2xl font-bold text-white">
                 Where {articleFor(entry.symbol)} {entry.symbol} payment goes
               </h2>
-              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">{COIN_LANES[entry.slug]!.text}</p>
+              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">{lane.text}</p>
             </div>
-            <div className={`pv-lane ${COIN_LANES[entry.slug]!.kind === "direct" ? "pv-lane-direct" : "pv-lane-split"}`}>
-              <SettlementLaneFigure kind={COIN_LANES[entry.slug]!.kind} coin={entry.symbol} feePercent={0.5} />
+            <div className={`pv-lane ${lane.kind === "direct" ? "pv-lane-direct" : "pv-lane-split"}`}>
+              <SettlementLaneFigure
+                kind={lane.kind}
+                coin={entry.symbol}
+                feePercent={0.5}
+                feeLimitUsd={settingsText.feeLimitUsd}
+              />
             </div>
           </RevealOnScroll>
         )}

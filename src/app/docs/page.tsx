@@ -15,6 +15,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { buildPageMetadata } from "@/lib/schema";
+import { applySettingsText, applySettingsTextDeep, formatUsdForText } from "@/lib/settings-text";
+import { getSettingsTextValues } from "@/lib/settings-text-server";
 import { CopyCodeButton } from "@/components/CopyCodeButton";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { JsonLd } from "@/components/JsonLd";
@@ -58,10 +60,17 @@ import {
   prettyJson,
 } from "@/lib/commercial/api-reference";
 
-export function generateMetadata(): Metadata {
+/**
+ * Rendered on each request: the reference quotes the super admin settings (the
+ * fee balance limit), read from the database, which a build never touches.
+ */
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const settingsText = await getSettingsTextValues();
   return buildPageMetadata({
-    title: DOCS_META_TITLE,
-    description: DOCS_META_DESCRIPTION,
+    title: applySettingsText(DOCS_META_TITLE, settingsText),
+    description: applySettingsText(DOCS_META_DESCRIPTION, settingsText),
     path: "/docs",
     keywords: [
       "Payvify API documentation",
@@ -173,7 +182,28 @@ function Endpoint({ method, path }: { method: "GET" | "POST"; path: string }) {
 const sectionClass = "cv-auto space-y-5 pt-10 border-t border-slate-800 scroll-mt-24";
 const proseClass = "text-sm text-slate-300 leading-relaxed max-w-3xl";
 
-export default function ApiDocsPage() {
+/**
+ * The reference data writes the fee balance limit as the {{fee_limit}} token;
+ * it is replaced here with the limit set in the super admin, so the page, its
+ * FAQ and its structured data follow a change within the 15 seconds the
+ * settings are cached.
+ */
+export default async function ApiDocsPage() {
+  const settingsText = await getSettingsTextValues();
+  const ref = applySettingsTextDeep(
+    {
+      fields: CREATE_INVOICE_FIELDS,
+      headers: WEBHOOK_HEADERS,
+      bodyFields: WEBHOOK_BODY_FIELDS,
+      statuses: INVOICE_STATUSES,
+      errors: API_ERRORS,
+      rateLimits: RATE_LIMITS,
+      faqs: DOCS_FAQS,
+      metaDescription: DOCS_META_DESCRIPTION,
+    },
+    settingsText
+  );
+  const feeLimit = formatUsdForText(settingsText.feeLimitUsd);
   const rails = apiRailRows();
   const plugins = INTEGRATION_ENTRIES.filter((e) => e.pluginSlug);
   const codeGuides = INTEGRATION_ENTRIES.filter((e) => e.category === "developer");
@@ -184,7 +214,7 @@ export default function ApiDocsPage() {
       <JsonLd
         docsArticle={{
           headline: "Payvify API reference: invoices, statuses and signed webhooks",
-          description: DOCS_META_DESCRIPTION,
+          description: ref.metaDescription,
           path: "/docs",
           dateModified: DOCS_UPDATED_AT,
           proficiencyLevel: "Expert",
@@ -193,7 +223,7 @@ export default function ApiDocsPage() {
           { name: "Home", path: "/" },
           { name: "API Documentation", path: "/docs" },
         ]}
-        faqs={[...DOCS_FAQS]}
+        faqs={[...ref.faqs]}
       />
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-10">
@@ -327,7 +357,7 @@ export default function ApiDocsPage() {
                 </tr>
               </thead>
               <tbody>
-                {CREATE_INVOICE_FIELDS.map((field) => (
+                {ref.fields.map((field) => (
                   <tr key={field.name}>
                     <th scope="row" className="font-mono text-xs text-emerald-300 align-top">
                       {field.name}
@@ -404,9 +434,9 @@ export default function ApiDocsPage() {
               address and the platform fee (0.5% by default) to Payvify in the same transaction; the contract caps
               its own fee at 5%. On Solana one transaction carries both transfers. On Bitcoin, Litecoin, Dogecoin
               and TRON, and for ETH, POL and BNB sent as native coins, the whole payment goes to your address and
-              the fee is added to your fee balance. When the balance reaches its limit, $5 by default, those coins
-              pause until you pay it in USDC or USDT from the dashboard. Payvify can set a different limit for your
-              account; the dashboard always shows the limit that applies to you.
+              the fee is added to your fee balance. When the balance reaches its limit, {feeLimit} by default, those
+              coins pause until you pay it in USDC or USDT from the dashboard. Payvify can set a different limit for
+              your account; the dashboard always shows the limit that applies to you.
             </p>
             <p>
               EURC on Base goes through PayvifyRouter only when the contract lists the EURC token. Otherwise it is
@@ -564,7 +594,7 @@ export default function ApiDocsPage() {
                 </tr>
               </thead>
               <tbody>
-                {INVOICE_STATUSES.map((s) => (
+                {ref.statuses.map((s) => (
                   <tr key={s.status}>
                     <th scope="row" className="font-mono text-xs text-emerald-300 align-top">
                       {s.status}
@@ -649,7 +679,7 @@ export default function ApiDocsPage() {
                 </tr>
               </thead>
               <tbody>
-                {WEBHOOK_HEADERS.map((h) => (
+                {ref.headers.map((h) => (
                   <tr key={h.name}>
                     <th scope="row" className="font-mono text-xs text-emerald-300 whitespace-nowrap align-top">
                       {h.name}
@@ -668,7 +698,7 @@ export default function ApiDocsPage() {
             Body
           </h3>
           <p className={proseClass}>
-            One JSON object with these {WEBHOOK_BODY_FIELDS.length} keys, always in this order. New keys may be
+            One JSON object with these {ref.bodyFields.length} keys, always in this order. New keys may be
             added at the end; ignore keys you do not know.
           </p>
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
@@ -682,7 +712,7 @@ export default function ApiDocsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {WEBHOOK_BODY_FIELDS.map((f) => (
+                  {ref.bodyFields.map((f) => (
                     <tr key={f.name}>
                       <th scope="row" className="font-mono text-xs text-emerald-300 align-top">
                         {f.name}
@@ -778,7 +808,7 @@ export default function ApiDocsPage() {
                 </tr>
               </thead>
               <tbody>
-                {API_ERRORS.map((e, i) => (
+                {ref.errors.map((e, i) => (
                   <tr key={`${e.status}-${e.code}-${i}`}>
                     <th scope="row" className="font-mono text-xs align-top">
                       {e.status}
@@ -815,7 +845,7 @@ export default function ApiDocsPage() {
                 </tr>
               </thead>
               <tbody>
-                {RATE_LIMITS.map((r) => (
+                {ref.rateLimits.map((r) => (
                   <tr key={r.endpoint}>
                     <th scope="row" className="font-mono text-xs whitespace-nowrap align-top">
                       {r.endpoint}
@@ -930,7 +960,7 @@ export default function ApiDocsPage() {
           </Link>
         </section>
 
-        <FaqAccordion title="Developer questions" items={[...DOCS_FAQS]} />
+        <FaqAccordion title="Developer questions" items={[...ref.faqs]} />
       </div>
     </>
   );

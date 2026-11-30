@@ -1,3 +1,8 @@
+/**
+ * The /accept/[token] pages. The fee balance limit is written as the
+ * {{fee_limit}} settings token (settings-text.ts), never as an amount: the page
+ * replaces it with the limit set in the super admin.
+ */
 export interface SupportedAssetNetworkRow {
   network: string;
   chainSlug?: string;
@@ -530,7 +535,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
       {
         question: "How is the 0.5% fee collected on ETH?",
         answer:
-          "PayvifyRouter moves tokens, not native coins, so an ETH payment goes to your address in full and the 0.5% is added to your fee balance. When the balance reaches $5, ETH payments and the other coins whose fee goes on the balance pause until you pay it in USDC or USDT from your dashboard.",
+          "PayvifyRouter moves tokens, not native coins, so an ETH payment goes to your address in full and the 0.5% is added to your fee balance. When the balance reaches {{fee_limit}}, ETH payments and the other coins whose fee goes on the balance pause until you pay it in USDC or USDT from your dashboard.",
       },
       {
         question: "How does Payvify find an ETH payment?",
@@ -596,7 +601,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
       {
         question: "How is the 0.5% fee collected on POL?",
         answer:
-          "The router contract moves tokens, not native coins, so the whole POL payment goes to your address and the 0.5% is added to your fee balance. When the balance reaches $5, POL payments and the other coins whose fee goes on the balance pause until you pay it in USDC or USDT.",
+          "The router contract moves tokens, not native coins, so the whole POL payment goes to your address and the 0.5% is added to your fee balance. When the balance reaches {{fee_limit}}, POL payments and the other coins whose fee goes on the balance pause until you pay it in USDC or USDT.",
       },
       {
         question: "How does Payvify find a POL payment?",
@@ -657,7 +662,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
       {
         question: "How is the 0.5% fee collected on BNB?",
         answer:
-          "The router contract moves tokens, not native coins, so the whole BNB payment goes to your address and the 0.5% is added to your fee balance. When the balance reaches $5, BNB payments and the other coins whose fee goes on the balance pause until you pay it in USDC or USDT.",
+          "The router contract moves tokens, not native coins, so the whole BNB payment goes to your address and the 0.5% is added to your fee balance. When the balance reaches {{fee_limit}}, BNB payments and the other coins whose fee goes on the balance pause until you pay it in USDC or USDT.",
       },
       {
         question: "How does Payvify find a BNB payment?",
@@ -711,7 +716,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
       },
       {
         question: "How is the 0.5% fee collected?",
-        answer: "The whole payment goes to your address and the 0.5% is added to your Payvify fee balance; TRON payments pause if the balance reaches $5.",
+        answer: "The whole payment goes to your address and the 0.5% is added to your Payvify fee balance; TRON payments pause if the balance reaches {{fee_limit}}.",
       },
       {
         question: "Can I accept USDT and TRX on the same address?",

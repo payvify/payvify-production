@@ -16,6 +16,8 @@ import {
   type NetworkPageEntry,
 } from "@/lib/commercial/networks-data";
 import { buildPageMetadata } from "@/lib/schema";
+import { applySettingsText, applySettingsTextDeep } from "@/lib/settings-text";
+import { getSettingsTextValues } from "@/lib/settings-text-server";
 import { JsonLd } from "@/components/JsonLd";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { RevealOnScroll } from "@/components/RevealOnScroll";
@@ -36,10 +38,11 @@ const NATIVE_COIN: Partial<Record<NetworkPageEntry["internalChainKey"], string>>
   bsc: "BNB",
 };
 
+/** How a payment settles on this network. {{fee_limit}} is replaced when the page renders. */
 function settlementText(entry: NetworkPageEntry): string {
   const direct = DIRECT_RAILS[entry.internalChainKey];
   if (direct) {
-    return `An ordinary ${direct.wallet} wallet can't split one payment between two recipients, so the whole amount goes to your address. Payvify checks the payment on-chain and adds its 0.5% to your fee balance. When the balance reaches $5, ${entry.name} payments pause until you pay it in USDC or USDT from your dashboard, and they turn back on as soon as that payment confirms.`;
+    return `An ordinary ${direct.wallet} wallet can't split one payment between two recipients, so the whole amount goes to your address. Payvify checks the payment on-chain and adds its 0.5% to your fee balance. When the balance reaches {{fee_limit}}, ${entry.name} payments pause until you pay it in USDC or USDT from your dashboard, and they turn back on as soon as that payment confirms.`;
   }
   if (entry.internalChainKey === "solana") {
     return "On Solana the checkout builds one transaction that carries two transfers: 99.5% of the payment to your address and 0.5% to Payvify, for USDC, USDT, EURC and SOL alike. Either both transfers happen or neither does, so nothing ever waits in between.";
@@ -49,6 +52,12 @@ function settlementText(entry: NetworkPageEntry): string {
 }
 
 export const dynamicParams = false;
+
+/**
+ * Rendered on each request: the page quotes the super admin settings (the fee
+ * balance limit), read from the database, which a build never touches.
+ */
+export const dynamic = "force-dynamic";
 
 export function generateStaticParams() {
   return NETWORKS_COMMERCIAL_LIST.map((n) => ({ chain: n.slug }));
@@ -69,9 +78,10 @@ export async function generateMetadata({
     });
   }
 
+  const settingsText = await getSettingsTextValues();
   return buildPageMetadata({
-    title: entry.metaTitle,
-    description: entry.metaDescription,
+    title: applySettingsText(entry.metaTitle, settingsText),
+    description: applySettingsText(entry.metaDescription, settingsText),
     path: `/networks/${entry.slug}`,
     keywords: [
       `${entry.name} crypto payment gateway`,
@@ -82,16 +92,23 @@ export async function generateMetadata({
   });
 }
 
+/**
+ * The text quotes the fee balance limit as the {{fee_limit}} token, replaced
+ * here with the limit set in the super admin, in the page and in its
+ * structured data.
+ */
 export default async function NetworkProcessorPage({
   params,
 }: {
   params: Promise<{ chain: string }>;
 }) {
   const { chain } = await params;
-  const entry = NETWORKS_COMMERCIAL_DATA[chain as NetworkPageEntry["slug"]];
-  if (!entry) {
+  const rawEntry = NETWORKS_COMMERCIAL_DATA[chain as NetworkPageEntry["slug"]];
+  if (!rawEntry) {
     notFound();
   }
+  const settingsText = await getSettingsTextValues();
+  const entry = applySettingsTextDeep(rawEntry, settingsText);
 
   return (
     <>
@@ -221,13 +238,16 @@ export default async function NetworkProcessorPage({
         <RevealOnScroll as="section" className="space-y-6">
           <div className="max-w-3xl space-y-3">
             <h2 className="text-2xl font-bold text-white">Where the money goes on {entry.name}</h2>
-            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">{settlementText(entry)}</p>
+            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+              {applySettingsText(settlementText(entry), settingsText)}
+            </p>
           </div>
           <div className={`pv-lane ${DIRECT_RAILS[entry.internalChainKey] ? "pv-lane-direct" : "pv-lane-split"}`}>
             <SettlementLaneFigure
               kind={DIRECT_RAILS[entry.internalChainKey] ? "direct" : "split"}
               coin={DIRECT_RAILS[entry.internalChainKey]?.coin ?? "USDC"}
               feePercent={0.5}
+              feeLimitUsd={settingsText.feeLimitUsd}
             />
           </div>
         </RevealOnScroll>

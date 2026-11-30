@@ -85,6 +85,11 @@ test("the fee line follows the platform setting", () => {
   const one = buildWelcomeEmail({ ...details, feePercent: 1, feeBalanceLimitUsd: 7.5 });
   assert.match(one.text, /1\.00% per payment\./);
   assert.match(one.text, /reaches \$7\.50/);
+  // The limit is written as on the public pages: whole dollars without cents, thousands separated.
+  for (const [limit, shown] of [[150, "$150"], [1500, "$1,500"], [100_000, "$100,000"]] as const) {
+    const email = buildWelcomeEmail({ ...details, feeBalanceLimitUsd: limit });
+    for (const body of [email.text, email.html]) assert.ok(body.includes(`once that balance reaches ${shown}, `), `${limit}: ${shown}`);
+  }
 });
 
 test("the sent email names the platform-wide fee balance limit, not a fixed $5", async () => {

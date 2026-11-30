@@ -47,7 +47,9 @@ test("facts the page must never contradict", () => {
   assert.ok(!/\baudited\b/i.test(pageText), "never calls the router audited");
   assert.ok(pageText.includes("$1") && /USDC on Base or Solana/.test(pageText), "the honest test is a real $1 USDC payment on Base or Solana");
   assert.ok(pageText.includes("up to 5 delivery attempts in total"), "webhook attempts");
-  assert.ok(/fee balance/.test(entry.coinsNote) && /\$5 owed/.test(entry.coinsNote), "fee balance rule");
+  // The limit is the {{fee_limit}} token: the page shows the value set in the super admin.
+  assert.ok(/fee balance/.test(entry.coinsNote) && /\{\{fee_limit\}\} owed/.test(entry.coinsNote), "fee balance rule");
+  assert.ok(!/\$5 owed/.test(pageText), "never a fixed $5 limit");
   assert.ok(/never holds customer funds/.test(pageText), "non-custodial");
   assert.ok(pageText.includes("payvify.ocmod.zip"), "names the file to upload");
 });

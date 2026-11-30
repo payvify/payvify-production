@@ -1,5 +1,6 @@
 import React from "react";
 import { withProtectedEmails } from "@/components/ProtectedEmail";
+import { applySettingsText, type SettingsTextValues } from "@/lib/settings-text";
 
 export interface TocHeading {
   id: string;
@@ -17,8 +18,13 @@ export function slugifyHeading(text: string): string {
     .slice(0, 80);
 }
 
-export function extractTocHeadings(markdown: string): TocHeading[] {
-  const lines = markdown.split(/\r?\n/);
+/**
+ * The ## and ### headings of stored Markdown, with settings tokens replaced
+ * the way MarkdownRenderer replaces them, so each entry and its id match the
+ * heading on the page.
+ */
+export function extractTocHeadings(markdown: string, settings?: SettingsTextValues): TocHeading[] {
+  const lines = applySettingsText(markdown, settings).split(/\r?\n/);
   const headings: TocHeading[] = [];
   let inCodeBlock = false;
 
@@ -100,8 +106,20 @@ function renderInlineFormatting(text: string): React.ReactNode[] {
   });
 }
 
-export function MarkdownRenderer({ content }: { content: string }) {
-  const lines = content.split(/\r?\n/);
+/**
+ * Renders stored Markdown (articles and guides). Settings tokens such as
+ * {{fee_limit}} (settings-text.ts) are replaced with `settings`, the values a
+ * page reads with getSettingsTextValues(); without them the built-in defaults
+ * are used, so a raw token never reaches the page.
+ */
+export function MarkdownRenderer({
+  content,
+  settings,
+}: {
+  content: string;
+  settings?: SettingsTextValues;
+}) {
+  const lines = applySettingsText(content, settings).split(/\r?\n/);
   const blocks: React.ReactNode[] = [];
 
   let i = 0;

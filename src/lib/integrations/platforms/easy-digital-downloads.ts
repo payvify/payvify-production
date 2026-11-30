@@ -110,7 +110,7 @@ const entry: IntegrationPageEntry = {
     },
   ],
   coinsNote:
-    "By default the gateway lets the buyer choose: the invoice is created without a coin, and the Payvify payment page offers every network and coin that has a payout address in your store, from USDC on Base or Solana to Bitcoin, Litecoin, Dogecoin or USDT on TRON (22 network and coin pairs in all). If you pick one pair under Coins offered, for example \"USDC on Base\", every invoice is made for that coin only. On USDC and USDT paid through the Payvify router on the EVM networks, and on Solana, the platform fee is split off in the same transaction; for Bitcoin, Litecoin, Dogecoin, TRON, native ETH, POL or BNB and direct transfers the fee is added to your Payvify fee balance, and those coins pause at $5 owed until you pay it.",
+    "By default the gateway lets the buyer choose: the invoice is created without a coin, and the Payvify payment page offers every network and coin that has a payout address in your store, from USDC on Base or Solana to Bitcoin, Litecoin, Dogecoin or USDT on TRON (22 network and coin pairs in all). If you pick one pair under Coins offered, for example \"USDC on Base\", every invoice is made for that coin only. On USDC and USDT paid through the Payvify router on the EVM networks, and on Solana, the platform fee is split off in the same transaction; for Bitcoin, Litecoin, Dogecoin, TRON, native ETH, POL or BNB and direct transfers the fee is added to your Payvify fee balance, and those coins pause at {{fee_limit}} owed until you pay it.",
   troubleshooting: [
     {
       symptom: "\"Pay with crypto\" is not shown at checkout",

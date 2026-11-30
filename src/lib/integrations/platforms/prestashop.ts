@@ -109,7 +109,7 @@ const entry: IntegrationPageEntry = {
     },
   ],
   coinsNote:
-    "By default the module lets the customer choose: the invoice is created without a coin, and the Payvify payment page offers every network and coin that has a payout address in your store, such as USDC on Base or Solana, USDT on TRON, Bitcoin or Dogecoin. If you pick one pair under Coins offered, for example \"Only USDC on Base\", every invoice is made for that coin only. On USDC and USDT paid through the Payvify router on the EVM networks, and on Solana, the fee is split off on-chain in the same transaction; for Bitcoin, Litecoin, Dogecoin, TRON, native ETH, POL or BNB and direct transfers the fee is added to your Payvify fee balance, and those payments pause at $5 owed until you pay it.",
+    "By default the module lets the customer choose: the invoice is created without a coin, and the Payvify payment page offers every network and coin that has a payout address in your store, such as USDC on Base or Solana, USDT on TRON, Bitcoin or Dogecoin. If you pick one pair under Coins offered, for example \"Only USDC on Base\", every invoice is made for that coin only. On USDC and USDT paid through the Payvify router on the EVM networks, and on Solana, the fee is split off on-chain in the same transaction; for Bitcoin, Litecoin, Dogecoin, TRON, native ETH, POL or BNB and direct transfers the fee is added to your Payvify fee balance, and those payments pause at {{fee_limit}} owed until you pay it.",
   troubleshooting: [
     {
       symptom: "\"Pay with crypto\" is not shown at checkout",
@@ -170,7 +170,7 @@ const entry: IntegrationPageEntry = {
     {
       question: "What does it cost?",
       answer:
-        "The module is free. Payvify charges a fee per payment, 0.5% by default. On USDC and USDT paid through the Payvify router on Base, Polygon, Arbitrum One and BNB Smart Chain, and on Solana payments, the fee is split off in the same transaction. On Bitcoin, Litecoin, Dogecoin, TRON, native ETH, POL or BNB and direct transfers, the whole payment reaches you and the fee goes on your fee balance; those payments pause at $5 owed until you pay it.",
+        "The module is free. Payvify charges a fee per payment, 0.5% by default. On USDC and USDT paid through the Payvify router on Base, Polygon, Arbitrum One and BNB Smart Chain, and on Solana payments, the fee is split off in the same transaction. On Bitcoin, Litecoin, Dogecoin, TRON, native ETH, POL or BNB and direct transfers, the whole payment reaches you and the fee goes on your fee balance; those payments pause at {{fee_limit}} owed until you pay it.",
     },
     {
       question: "How do refunds work?",

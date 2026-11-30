@@ -16,6 +16,11 @@ import {
   Compass,
 } from "lucide-react";
 
+/**
+ * One article card. The text comes from the database with its settings tokens
+ * ({{fee_limit}}, settings-text.ts) already replaced on the server: this client
+ * component has no access to the current values.
+ */
 export interface PublicBlogCardItem {
   id: string;
   slug: string;

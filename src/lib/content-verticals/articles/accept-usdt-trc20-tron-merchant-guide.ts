@@ -15,7 +15,7 @@ const article: VerticalArticleBody = {
     "Many customers already hold USDT on TRON because exchanges commonly offer it as a withdrawal network, so accepting TRC-20 lets them pay from a wallet or an exchange without moving funds to another network first.",
     "A USDT transfer costs the sender energy, roughly $1 to $4 worth of TRX unless they have staked or rented energy, while plain TRX transfers are often free thanks to a daily bandwidth allowance; both costs vary.",
     "Payvify credits a TRC-20 payment only from the Transfer event in the receipt of the official USDT contract, and only once its block is solidified, about a minute after sending, so a failed transfer is never counted.",
-    "The whole TRON payment lands in your own address and 0.5% is added to your fee balance; at $5, TRON payments pause until you pay the balance in USDC or USDT, while router and Solana payments keep working.",
+    "The whole TRON payment lands in your own address and 0.5% is added to your fee balance; at {{fee_limit}}, TRON payments pause until you pay the balance in USDC or USDT, while router and Solana payments keep working.",
   ],
   faqs: [
     {
@@ -41,7 +41,7 @@ const article: VerticalArticleBody = {
     {
       question: "How is the 0.5% fee collected on TRON?",
       answer:
-        "The payment goes in full to your address and 0.5% of it is added to your Payvify fee balance. When the balance reaches $5, TRON payments and the other fee-balance methods pause until you pay it in USDC or USDT from the dashboard. They turn back on when that payment confirms.",
+        "The payment goes in full to your address and 0.5% of it is added to your Payvify fee balance. When the balance reaches {{fee_limit}}, TRON payments and the other fee-balance methods pause until you pay it in USDC or USDT from the dashboard. They turn back on when that payment confirms.",
     },
     {
       question: "Can a customer reverse a TRON payment?",
@@ -124,7 +124,7 @@ TRON blocks are produced by 27 elected Super Representatives. A block is solidif
 
 A TRON address has 34 characters and starts with \`T\`. Its checksum is verified when you save it, so a typo is refused instead of receiving your customers' money.
 
-A plain TRON transfer pays one recipient, so the whole payment goes to you and 0.5% is added to your fee balance: a $200 order adds $1. When the balance reaches $5, which takes $1,000 of such payments, TRON payments pause, together with Bitcoin, Litecoin, Dogecoin and native ETH, POL and BNB, until you pay the balance in USDC or USDT from the dashboard. They turn back on when that payment confirms. Router and Solana payments keep working, so check the balance before a busy period.
+A plain TRON transfer pays one recipient, so the whole payment goes to you and 0.5% is added to your fee balance: a $200 order adds $1. When the balance reaches {{fee_limit}}, which takes {{fee_limit_sales}} of such payments, TRON payments pause, together with Bitcoin, Litecoin, Dogecoin and native ETH, POL and BNB, until you pay the balance in USDC or USDT from the dashboard. They turn back on when that payment confirms. Router and Solana payments keep working, so check the balance before a busy period.
 
 ## Card processor, custodial gateway and Payvify
 

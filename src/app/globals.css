@@ -511,6 +511,30 @@ input[type="range"].payvify-range-custom:focus-visible {
   border-block-end: 3px solid #10b981;
 }
 
+/* Super admin modules: every tab stays visible, wrapping onto more rows
+   instead of scrolling sideways out of sight. */
+.payvify-tablist-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.payvify-tablist-wrap [role="tab"] {
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 0.75rem;
+  background-color: rgba(2, 6, 23, 0.35);
+}
+
+.payvify-tablist-wrap [role="tab"]:hover {
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+.payvify-tablist-wrap [role="tab"][aria-selected="true"] {
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.55);
+  background-color: rgba(16, 185, 129, 0.12);
+}
+
 /* Modern Web Guidance: Native Modal <dialog> Scroll Containment */
 dialog:modal {
   overscroll-behavior: contain;

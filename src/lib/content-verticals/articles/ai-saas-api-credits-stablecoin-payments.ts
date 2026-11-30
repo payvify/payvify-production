@@ -189,7 +189,7 @@ export async function onPayvifyWebhook(rawBody, signature, creditOnce) {
 - **USDC and USDT on Base, Arbitrum One or Polygon.** These go through the router, so the fee is settled inside the payment and nothing goes on your fee balance. A payment counts after 2 to 3 blocks, which takes seconds, so credits can appear while the customer is still on the page. BNB Smart Chain works the same way. See [Base](/networks/base), [Arbitrum](/networks/arbitrum) and [Polygon](/networks/polygon).
 - **USDC and USDT on Solana.** The checkout builds one transaction with both transfers, and a payment counts in about a second ([Solana](/networks/solana)).
 - **EURC on Base or Solana.** It suits customers who hold euros and packs priced in EUR ([EURC](/accept/eurc)).
-- **TRON, Bitcoin, Litecoin, Dogecoin and native ETH, POL or BNB.** The whole payment reaches you and the 0.5% goes on your fee balance. At $5, these methods pause until you pay that balance in USDC or USDT from the dashboard; router and Solana payments keep working. Bitcoin also takes about 10 minutes to count, so it suits large packs better than quick top-ups.
+- **TRON, Bitcoin, Litecoin, Dogecoin and native ETH, POL or BNB.** The whole payment reaches you and the 0.5% goes on your fee balance. At {{fee_limit}}, these methods pause until you pay that balance in USDC or USDT from the dashboard; router and Solana payments keep working. Bitcoin also takes about 10 minutes to count, so it suits large packs better than quick top-ups.
 
 The [stablecoin guide](/guides/understanding-stablecoins-usdc-usdt-eurc) explains how [USDC](/accept/usdc), [USDT](/accept/usdt) and EURC differ.
 

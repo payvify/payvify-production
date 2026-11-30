@@ -1513,8 +1513,12 @@ export function AdminBlogClient({
                   required
                   value={form.content}
                   onChange={(e) => setForm({ ...form, content: e.target.value })}
+                  aria-describedby="blog-body-settings-hint"
                   className="w-full p-3.5 rounded-xl bg-carbon-950 border border-slate-800 font-mono text-xs text-slate-200 leading-relaxed"
                 />
+                <p id="blog-body-settings-hint" className="mt-1.5 text-[11px] text-slate-500 leading-relaxed">
+                  Write <code className="font-mono text-slate-300">{"{{fee_limit}}"}</code> for the platform fee balance limit and <code className="font-mono text-slate-300">{"{{fee_limit_sales}}"}</code> for the sales that reach it; published pages show the current values from Settings.
+                </p>
               </div>
 
               {/* Publish Status, Schedule & Save Controls */}

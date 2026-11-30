@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NETWORKS_COMMERCIAL_LIST, NETWORKS_COMMERCIAL_DATA } from "../src/lib/commercial/networks-data";
@@ -34,10 +36,84 @@ import {
   buildInvoiceWebhookPayload,
   webhookRetryBackoffMs,
 } from "../src/lib/webhooks";
-import type { InvoiceRow } from "../src/lib/db";
+import type { InvoiceRow, PlatformSettingsRow } from "../src/lib/db";
 import { buildSearchTitle } from "../src/lib/schema";
+import { SETTINGS_TOKENS, hasSettingsTokens, type SettingsTextValues } from "../src/lib/settings-text";
 import { VERIFY_WEBHOOK as HOME_WEBHOOK_SAMPLE } from "../src/components/home/DeveloperShowcase";
-import ApiDocsPage from "../src/app/docs/page";
+import { MoneyFlowSchematic, SettlementLaneFigure } from "../src/components/home/MoneyFlowSchematic";
+import { buildHomeFaqs } from "../src/components/home/home-faqs";
+import ApiDocsPage, { dynamic as docsDynamic, generateMetadata as docsMetadata } from "../src/app/docs/page";
+import AcceptTokenPage, {
+  dynamic as acceptDynamic,
+  dynamicParams as acceptDynamicParams,
+  generateMetadata as acceptMetadata,
+} from "../src/app/accept/[token]/page";
+import NetworkProcessorPage, {
+  dynamic as networkDynamic,
+  dynamicParams as networkDynamicParams,
+  generateMetadata as networkMetadata,
+} from "../src/app/networks/[chain]/page";
+import IndustrySolutionPage, {
+  dynamic as solutionDynamic,
+  dynamicParams as solutionDynamicParams,
+  generateMetadata as solutionMetadata,
+} from "../src/app/solutions/[industry]/page";
+import ComparePage, {
+  dynamic as compareDynamic,
+  dynamicParams as compareDynamicParams,
+  generateMetadata as compareMetadata,
+} from "../src/app/compare/[slug]/page";
+
+// Nothing here may reach a database: the pages read the super admin settings
+// from the runtime settings cache, which withFeeLimit fills.
+delete process.env.DATABASE_URL;
+
+const ROOT = join(__dirname, "..");
+
+const PLATFORM_ROW: PlatformSettingsRow = {
+  id: 1,
+  fee_percent: 0.5,
+  promo_zero_fee: 0,
+  treasury_base: "",
+  treasury_polygon: "",
+  treasury_arbitrum: "",
+  treasury_bsc: "",
+  treasury_base_sepolia: "",
+  router_base: "",
+  router_polygon: "",
+  router_arbitrum: "",
+  router_bsc: "",
+  router_base_sepolia: "",
+  updated_at: "2026-11-30T00:00:00.000Z",
+};
+
+/**
+ * Runs `run` as if the super admin had saved `feeLimitUsd` as the fee balance
+ * limit: the runtime settings cache holds it, so getSettingsTextValues() in
+ * the pages returns it without a database.
+ */
+async function withFeeLimit<T>(feeLimitUsd: number, run: () => Promise<T> | T): Promise<T> {
+  const { buildResolvedConfig } = await import("../src/lib/runtime-config");
+  const saved = globalThis.__payvifyRuntimeConfigCache;
+  globalThis.__payvifyRuntimeConfigCache = {
+    expiresAt: Date.now() + 60_000,
+    data: buildResolvedConfig(PLATFORM_ROW, { fee_balance_limit_usd: feeLimitUsd.toFixed(2) }),
+  };
+  try {
+    return await run();
+  } finally {
+    globalThis.__payvifyRuntimeConfigCache = saved;
+  }
+}
+
+/** The values the pages get when the super admin has set a $150 limit (production on 2026-11-30). */
+const SETTINGS_150: SettingsTextValues = { feeLimitUsd: 150, feePercent: 0.5 };
+
+/** "$5" or "$5.00" as an amount, not "$50", "$5,000" or "$5.50". */
+const LITERAL_FIVE_DOLLARS = /\$5(?:\.00)?(?!\d|,\d|\.\d)/;
+
+/** Words that make a sentence about the fee balance limit. */
+const FEE_LIMIT_CONTEXT = /fee balance|\bpause|\blimit\b|\bowed\b/i;
 
 /** Every string inside a value, however deeply nested. */
 function strings(value: unknown, out: string[] = []): string[] {
@@ -130,7 +206,7 @@ test("the ETH, POL and BNB pages say how native coins are paid and charged", () 
     assert.ok((PRICE_QUOTED_CURRENCIES as readonly string[]).includes(page.symbol), `${slug}: not a priced coin`);
     assert.match(text, /fee balance/, `${slug}: the fee balance is not explained`);
     assert.match(text, /transaction hash/, `${slug}: matching by transaction hash is not explained`);
-    assert.match(text, /\$5/, `${slug}: the $5 limit is not mentioned`);
+    assert.ok(text.includes(SETTINGS_TOKENS.feeLimit), `${slug}: the fee balance limit ({{fee_limit}}) is not mentioned`);
     assert.doesNotMatch(text, /split (on-chain|by PayvifyRouter)|router splits/i, `${slug}: native coins are never split`);
     for (const row of page.supportedNetworks) assert.match(row.contractNote, /^Native /);
   }
@@ -301,14 +377,14 @@ function pageText(html: string): string {
     .replace(/\s+/g, " ");
 }
 
-test("/docs: an open invoice comes back with 200 only when the whole request matches", () => {
+test("/docs: an open invoice comes back with 200 only when the whole request matches", async () => {
   assert.deepEqual(
     [...apiRef.IDEMPOTENCY_MATCH_FIELDS],
     ["order_id", "amount", "amount_currency", "network", "currency", "callback_url", "success_url", "description", "metadata"]
   );
   const fields = new Set(Object.keys(BaseCreateInvoiceSchema.shape));
   for (const f of apiRef.IDEMPOTENCY_MATCH_FIELDS) assert.ok(fields.has(f), `${f} is not a request field`);
-  const text = pageText(renderToStaticMarkup(createElement(ApiDocsPage)));
+  const text = pageText(renderToStaticMarkup(await withFeeLimit(150, () => ApiDocsPage())));
   assert.match(
     text,
     /returned with HTTP 200 instead of a second one being created, but only when the whole request matches it: the same order_id, amount, amount_currency, network, currency, callback_url, success_url, description and metadata\./
@@ -323,16 +399,24 @@ test("/docs: an open invoice comes back with 200 only when the whole request mat
   }
 });
 
-test("/docs: the fee balance limit is $5 by default and can be set per account", () => {
-  const text = pageText(renderToStaticMarkup(createElement(ApiDocsPage)));
-  assert.match(text, /When the balance reaches its limit, \$5 by default, those coins pause until you pay it in USDC or USDT/);
+test("/docs: the fee balance limit is the one set in the super admin, and can be set per account", async () => {
+  const html = renderToStaticMarkup(await withFeeLimit(150, () => ApiDocsPage()));
+  const text = pageText(html);
+  assert.match(text, /When the balance reaches its limit, \$150 by default, those coins pause until you pay it in USDC or USDT/);
   assert.match(text, /Payvify can set a different limit for your account; the dashboard always shows the limit that applies to you\./);
   assert.match(text, /it pauses with those coins when the balance reaches its limit\./);
-  assert.doesNotMatch(text, /reaches \$5,|at \$5\./, "no sentence says the limit is always $5");
+  assert.doesNotMatch(text, LITERAL_FIVE_DOLLARS, "the page still says $5");
+  assert.ok(!html.includes("{{"), "a raw token reached /docs");
   const due = apiRef.API_ERRORS.find((e) => e.code === "FEE_BALANCE_DUE");
   assert.ok(due);
-  assert.match(due.when, /reached its limit \(\$5 by default; Payvify can set a different limit for your account/);
-  assert.match(text, /reached its limit \(\$5 by default; Payvify can set a different limit for your account/);
+  assert.match(due.when, /reached its limit \(\{\{fee_limit\}\} by default; Payvify can set a different limit for your account/);
+  assert.match(text, /reached its limit \(\$150 by default; Payvify can set a different limit for your account/);
+  // A later change shows on the next request.
+  const later = pageText(renderToStaticMarkup(await withFeeLimit(40, () => ApiDocsPage())));
+  assert.match(later, /When the balance reaches its limit, \$40 by default/);
+  assert.match(later, /reached its limit \(\$40 by default;/);
+  const meta = await withFeeLimit(150, () => docsMetadata());
+  assert.ok(!JSON.stringify(meta).includes("{{"));
 });
 
 // --- Webhook verification samples on /docs and the homepage -----------------
@@ -580,5 +664,198 @@ test("the reference page text fits search results and makes no false claims", ()
     assert.match(sample, /15 \* 60/);
     assert.match(sample, /test/);
     assert.doesNotMatch(sample, /pvf_live_[0-9a-f]{8}|whsec_[0-9a-f]{8}/, "a real-looking secret in a sample");
+  }
+});
+
+// --- The fee balance limit follows the super admin setting ({{fee_limit}}) --
+
+/** The text of a server-rendered page, one line per element (unlike pageText, elements never run together). */
+function pageLines(html: string): string {
+  return html
+    .replace(/<(script|style)[\s\S]*?<\/\1>/g, "\n")
+    .replace(/<[^>]+>/g, "\n")
+    .replace(/&#x27;|&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+/** Fails when a sentence of `text` states the fee balance limit as $5 (example prices such as a $5 tip are fine). */
+function assertNoFixedFeeLimit(text: string, where: string): number {
+  let examples = 0;
+  for (const sentence of text.split(/\n+|(?<=[.!?])\s+/)) {
+    if (!LITERAL_FIVE_DOLLARS.test(sentence)) continue;
+    examples++;
+    assert.doesNotMatch(sentence, FEE_LIMIT_CONTEXT, `${where}: "${sentence.slice(0, 120)}" states the fee balance limit as $5; write {{fee_limit}}`);
+  }
+  return examples;
+}
+
+/** The FAQ answers of a page's FAQPage structured data. */
+function faqAnswersOf(html: string): string[] {
+  const match = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html);
+  assert.ok(match, "no JSON-LD");
+  const graph = JSON.parse(match![1])["@graph"] as Array<{ "@type": string; mainEntity?: Array<{ acceptedAnswer: { text: string } }> }>;
+  return (graph.find((n) => n["@type"] === "FAQPage")?.mainEntity ?? []).map((q) => q.acceptedAnswer.text);
+}
+
+test("the commercial pages and the API reference write the fee balance limit as {{fee_limit}}, never as $5", () => {
+  const data = {
+    networks: NETWORKS_COMMERCIAL_LIST,
+    accept: ACCEPT_TOKEN_LIST,
+    solutions: SOLUTIONS_INDUSTRY_LIST,
+    compare: COMPARE_PAGES_LIST,
+    api: [
+      apiRef.CREATE_INVOICE_FIELDS,
+      apiRef.WEBHOOK_BODY_FIELDS,
+      apiRef.WEBHOOK_HEADERS,
+      apiRef.INVOICE_STATUSES,
+      apiRef.API_ERRORS,
+      apiRef.RATE_LIMITS,
+      apiRef.DOCS_FAQS,
+      apiRef.DOCS_META_TITLE,
+      apiRef.DOCS_META_DESCRIPTION,
+    ],
+  };
+  let tokens = 0;
+  let examples = 0;
+  for (const text of strings(data)) {
+    tokens += text.split(SETTINGS_TOKENS.feeLimit).length - 1;
+    examples += assertNoFixedFeeLimit(text, "data");
+    assert.doesNotMatch(text, /\b5 dollars\b|\bfive dollars\b/i);
+    for (const m of text.matchAll(/\{\{([^}]*)\}\}/g)) assert.ok(hasSettingsTokens(m[0]), `unknown token ${m[0]}`);
+  }
+  // ETH, POL, BNB and TRX coin pages, the TRON and Litecoin network pages, and FEE_BALANCE_DUE on /docs.
+  assert.ok(tokens >= 7, `${tokens} {{fee_limit}} tokens`);
+  // The example prices ($5 API credits, a $5 tip, a $5.00 order) are prices, not the limit, and stay.
+  assert.ok(examples >= 5, `${examples} example prices of $5`);
+  // The meta titles and descriptions hold no token (they are also read without the pages, by llms.txt).
+  for (const page of [...NETWORKS_COMMERCIAL_LIST, ...ACCEPT_TOKEN_LIST, ...SOLUTIONS_INDUSTRY_LIST, ...COMPARE_PAGES_LIST]) {
+    assert.ok(!hasSettingsTokens(page.metaTitle + page.metaDescription), `${page.slug}: a token in the search title or description`);
+  }
+});
+
+test("coin and network pages show the limit set in the super admin: text, diagram and structured data", async () => {
+  for (const coin of ACCEPT_TOKEN_LIST) {
+    const html = renderToStaticMarkup(
+      await withFeeLimit(150, () => AcceptTokenPage({ params: Promise.resolve({ token: coin.slug }) }))
+    );
+    assert.ok(!html.includes("{{"), `/accept/${coin.slug}: a raw token reached the page`);
+    assertNoFixedFeeLimit(pageLines(html),`/accept/${coin.slug}`);
+    const meta = await withFeeLimit(150, () => acceptMetadata({ params: Promise.resolve({ token: coin.slug }) }));
+    assert.ok(!JSON.stringify(meta).includes("{{"), `/accept/${coin.slug}: metadata`);
+  }
+  const btc = renderToStaticMarkup(await withFeeLimit(150, () => AcceptTokenPage({ params: Promise.resolve({ token: "btc" }) })));
+  assert.match(pageText(btc), /At \$150, Bitcoin payments pause until you pay the balance in USDC or USDT\./);
+  assert.ok(btc.includes("At $150 these methods pause"), "the diagram names the limit");
+  assert.ok(btc.includes("which pauses these methods when it reaches 150 dollars."), "the diagram's label names the limit");
+  const eth = renderToStaticMarkup(await withFeeLimit(150, () => AcceptTokenPage({ params: Promise.resolve({ token: "eth" }) })));
+  assert.match(pageText(eth), /When the balance reaches \$150, ETH payments and the other coins whose fee goes on the balance pause/);
+  assert.ok(faqAnswersOf(eth).some((a) => a.includes("When the balance reaches $150, ETH payments")), "/accept/eth FAQ structured data");
+  const trx = renderToStaticMarkup(await withFeeLimit(150, () => AcceptTokenPage({ params: Promise.resolve({ token: "trx" }) })));
+  assert.ok(faqAnswersOf(trx).some((a) => a.endsWith("TRON payments pause if the balance reaches $150.")), "/accept/trx FAQ structured data");
+
+  for (const network of NETWORKS_COMMERCIAL_LIST) {
+    const html = renderToStaticMarkup(
+      await withFeeLimit(150, () => NetworkProcessorPage({ params: Promise.resolve({ chain: network.slug }) }))
+    );
+    assert.ok(!html.includes("{{"), `/networks/${network.slug}: a raw token reached the page`);
+    assertNoFixedFeeLimit(pageLines(html),`/networks/${network.slug}`);
+    const meta = await withFeeLimit(150, () => networkMetadata({ params: Promise.resolve({ chain: network.slug }) }));
+    assert.ok(!JSON.stringify(meta).includes("{{"), `/networks/${network.slug}: metadata`);
+  }
+  const tron = renderToStaticMarkup(await withFeeLimit(150, () => NetworkProcessorPage({ params: Promise.resolve({ chain: "tron" }) })));
+  assert.match(pageText(tron), /When the balance reaches \$150, TRON Mainnet payments pause until you pay it in USDC or USDT from your dashboard/);
+  assert.ok(faqAnswersOf(tron).some((a) => a.includes("When the balance reaches $150, TRON payments pause")), "/networks/tron FAQ structured data");
+  const ltc = renderToStaticMarkup(await withFeeLimit(150, () => NetworkProcessorPage({ params: Promise.resolve({ chain: "litecoin" }) })));
+  assert.ok(faqAnswersOf(ltc).some((a) => a.includes("Litecoin payments pause if the balance reaches $150 and resume")));
+
+  // A change in the super admin shows on the next request.
+  const later = renderToStaticMarkup(await withFeeLimit(1000, () => NetworkProcessorPage({ params: Promise.resolve({ chain: "bitcoin" }) })));
+  assert.match(pageText(later), /When the balance reaches \$1,000, Bitcoin Mainnet payments pause/);
+  assert.ok(later.includes("At $1,000 these methods pause"));
+});
+
+test("solution and comparison pages pass their text through the settings and keep their example prices", async () => {
+  for (const s of SOLUTIONS_INDUSTRY_LIST) {
+    const html = renderToStaticMarkup(
+      await withFeeLimit(150, () => IndustrySolutionPage({ params: Promise.resolve({ industry: s.slug }) }))
+    );
+    assert.ok(!html.includes("{{"), `/solutions/${s.slug}: a raw token reached the page`);
+    assertNoFixedFeeLimit(pageLines(html),`/solutions/${s.slug}`);
+    const meta = await withFeeLimit(150, () => solutionMetadata({ params: Promise.resolve({ industry: s.slug }) }));
+    assert.ok(!JSON.stringify(meta).includes("{{"));
+  }
+  for (const c of COMPARE_PAGES_LIST) {
+    const html = renderToStaticMarkup(await withFeeLimit(150, () => ComparePage({ params: Promise.resolve({ slug: c.slug }) })));
+    assert.ok(!html.includes("{{"), `/compare/${c.slug}: a raw token reached the page`);
+    assertNoFixedFeeLimit(pageLines(html),`/compare/${c.slug}`);
+    const meta = await withFeeLimit(150, () => compareMetadata({ params: Promise.resolve({ slug: c.slug }) }));
+    assert.ok(!JSON.stringify(meta).includes("{{"));
+  }
+  const creators = renderToStaticMarkup(
+    await withFeeLimit(150, () => IndustrySolutionPage({ params: Promise.resolve({ industry: "creators" }) }))
+  );
+  assert.ok(pageText(creators).includes("Are $5 micro-tips viable with Payvify?"), "an example price is not the limit");
+});
+
+test("the home page FAQ and money-flow diagrams show the limit set in the super admin", () => {
+  const faqs = buildHomeFaqs(0.5, SETTINGS_150);
+  const fee = faqs.find((f) => f.question === "How does Payvify collect its fee on Bitcoin, Litecoin, Dogecoin and TRON?");
+  assert.ok(fee);
+  assert.match(fee.answer, /the 0\.5% is added to your fee balance, which your dashboard shows at all times\. When it reaches \$150, payments on these networks/);
+  for (const f of faqs) {
+    assert.ok(!f.question.includes("{{") && !f.answer.includes("{{"), `home FAQ "${f.question}": a raw token`);
+    assertNoFixedFeeLimit(f.answer, `home FAQ "${f.question}"`);
+  }
+  const other = buildHomeFaqs(1, { feeLimitUsd: 25, feePercent: 1 }).find((f) => f.question === fee.question);
+  assert.match(other!.answer, /the 1% is added to your fee balance[^.]*\. When it reaches \$25,/);
+
+  const html = renderToStaticMarkup(createElement(MoneyFlowSchematic, { feePercent: 0.5, feeLimitUsd: 150 }));
+  const text = pageText(html);
+  assert.match(text, /When the balance reaches \$150, these payment methods pause until you pay it from your dashboard/);
+  assert.ok(html.includes("At $150 these methods pause"), "the diagram names the limit");
+  assert.ok(html.includes("which pauses these methods when it reaches 150 dollars."), "the diagram's label names the limit");
+  assert.doesNotMatch(html, /\$5\.00|5 dollars|reaches \$5\b/);
+
+  const lane = renderToStaticMarkup(createElement(SettlementLaneFigure, { kind: "direct", coin: "LTC", feePercent: 0.5, feeLimitUsd: 12.5 }));
+  assert.ok(lane.includes("At $12.50 these methods pause") && lane.includes("when it reaches 12.50 dollars."));
+});
+
+test("pages that quote the super admin settings render on each request, so no build reads the database", () => {
+  // getSettingsTextValues() reads the live database (and may run its bootstrap):
+  // force-dynamic keeps that out of `next build`, and the page current.
+  for (const [page, value] of Object.entries({
+    "/docs": docsDynamic,
+    "/accept/[token]": acceptDynamic,
+    "/networks/[chain]": networkDynamic,
+    "/solutions/[industry]": solutionDynamic,
+    "/compare/[slug]": compareDynamic,
+  })) {
+    assert.equal(value, "force-dynamic", `${page} must be force-dynamic`);
+  }
+  // Unknown slugs are still answered with 404.
+  for (const value of [acceptDynamicParams, networkDynamicParams, solutionDynamicParams, compareDynamicParams]) assert.equal(value, false);
+  for (const file of ["page.tsx", join("about", "page.tsx")]) {
+    assert.match(readFileSync(join(ROOT, "src", "app", file), "utf8"), /export const dynamic = "force-dynamic";/, file);
+  }
+});
+
+test("the home and about pages read the limit from the super admin settings", () => {
+  // Both pages also read the database (fee, latest posts), so their wiring is checked in the source.
+  const home = readFileSync(join(ROOT, "src", "app", "page.tsx"), "utf8");
+  assert.match(home, /getSettingsTextValues\(\)/);
+  assert.match(home, /buildHomeFaqs\(activeFee, settingsText\)/);
+  assert.match(home, /<MoneyFlowSchematic feePercent=\{activeFee\} feeLimitUsd=\{settingsText\.feeLimitUsd\} \/>/);
+  // Stored posts may carry tokens once the content corrections run.
+  assert.match(home, /title: applySettingsText\(post\.title, settingsText\)/);
+  assert.match(home, /meta_description: applySettingsText\(post\.meta_description, settingsText\)/);
+  const about = readFileSync(join(ROOT, "src", "app", "about", "page.tsx"), "utf8");
+  assert.match(about, /getSettingsTextValues\(\)/);
+  assert.match(about, /When that balance reaches \{\{fee_limit\}\}, those payment methods pause/);
+  assert.match(about, /applySettingsText\(DIRECT_SETTLEMENT_TEXT, settingsText\)/);
+  for (const [name, source] of [["home", home], ["about", about]] as const) {
+    assertNoFixedFeeLimit(source, `src/app/${name === "home" ? "" : "about/"}page.tsx`);
   }
 });

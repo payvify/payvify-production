@@ -7,7 +7,12 @@
  *   (letters, digits, "_", "." and "-"), so the form cannot be used to send a
  *   message of someone else's making from payvify.io.
  * - No images and no tracking: it reads the same with remote content blocked.
+ * - The fee and the fee balance limit are the values set in the super admin
+ *   when the email is built (welcome-email.ts reads them from the runtime
+ *   settings), written the way the public pages write them.
  */
+
+import { formatUsdForText } from "./settings-text";
 
 export interface WelcomeEmailDetails {
   username: string;
@@ -62,8 +67,9 @@ function formatPercent(value: number): string {
   return `${(Math.round(value * 100) / 100).toFixed(2)}%`;
 }
 
+/** "$150", "$12.50", "$1,500": the same form as the limit on the public pages. */
 function formatUsd(value: number): string {
-  return Number.isInteger(value) ? `$${value}` : `$${value.toFixed(2)}`;
+  return formatUsdForText(value);
 }
 
 /** A line with a bold lead-in. `link` turns the matching words of the body into a link. */

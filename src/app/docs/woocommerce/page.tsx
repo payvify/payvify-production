@@ -6,6 +6,7 @@ import { WOOCOMMERCE_PLUGIN_PHP } from "@/lib/woocommerce-plugin";
 import { WOOCOMMERCE_DOCS_PATH, getIntegration, pluginReleaseFor } from "@/lib/integrations";
 import { MAINNET_RAILS } from "@/lib/rail-controls";
 import { buildPageMetadata } from "@/lib/schema";
+import { getSettingsTextValues } from "@/lib/settings-text-server";
 import { IntegrationGuide } from "@/components/integrations/IntegrationGuide";
 
 /**
@@ -14,6 +15,12 @@ import { IntegrationGuide } from "@/components/integrations/IntegrationGuide";
  * with the same template as /integrations/[platform]. Besides the zip, it
  * still offers the single PHP file served by /api/docs/woocommerce-plugin.
  */
+
+/**
+ * Rendered on each request: the guide quotes the super admin settings (the
+ * fee balance limit), read from the database, which a build never touches.
+ */
+export const dynamic = "force-dynamic";
 
 /** "2.0" for version 2.0.0: the release line named in the title, read from the plugin manifest. */
 function releaseLine(version: string | undefined): string {
@@ -53,9 +60,11 @@ function phpPluginVersion(source: string): string | null {
   return match ? match[1] : null;
 }
 
-export default function WooCommerceDocsPage() {
+/** The guide quotes the fee balance limit as it is set in the super admin right now. */
+export default async function WooCommerceDocsPage() {
   const entry = getIntegration("woocommerce");
   if (!entry) notFound();
+  const settingsText = await getSettingsTextValues();
   const release = pluginReleaseFor(entry);
   const phpVersion = phpPluginVersion(WOOCOMMERCE_PLUGIN_PHP);
   const sourceLines = WOOCOMMERCE_PLUGIN_PHP.split("\n").length;
@@ -98,6 +107,7 @@ export default function WooCommerceDocsPage() {
       entry={entry}
       release={release}
       path={WOOCOMMERCE_DOCS_PATH}
+      settingsText={settingsText}
       extraDownload={singleFile}
       afterDownload={source}
     />

@@ -301,11 +301,12 @@ export function AdminCommandCenterClient({
         </div>
       )}
 
-      {/* Accessible Horizontal Tablist */}
+      {/* Every module is visible at once: the tabs wrap onto more rows
+          instead of scrolling sideways (arrow keys still move between them). */}
       <div
         role="tablist"
         aria-label="Super Admin Control Center Modules"
-        className="payvify-tablist border-b border-slate-800 bg-carbon-900/70 rounded-t-2xl px-2"
+        className="payvify-tablist-wrap p-2 bg-carbon-900/70 border border-slate-800 rounded-2xl"
       >
         {ADMIN_TABS.map((tab, idx) => {
           const Icon = tab.icon;
@@ -318,15 +319,9 @@ export function AdminCommandCenterClient({
               role="tab"
               aria-selected={isSelected}
               tabIndex={isSelected ? 0 : -1}
-              onClick={(e) => {
-                setActiveTab(tab.id);
-                e.currentTarget.scrollIntoView({
-                  block: "nearest",
-                  inline: "nearest",
-                });
-              }}
+              onClick={() => setActiveTab(tab.id)}
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
-              className="inline-flex items-center gap-2 px-3.5 py-3.5 text-xs font-semibold text-slate-300 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 -outline-offset-2 whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-300 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 focus-visible:outline-offset-2 whitespace-nowrap transition-colors"
             >
               <Icon className="w-3.5 h-3.5 shrink-0" />
               <span>{tab.label}</span>

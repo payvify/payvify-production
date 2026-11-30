@@ -42,6 +42,26 @@ test("every tour section points at something that exists in the app", () => {
   }
 });
 
+test("the tour never states the fee balance limit as an amount and carries no settings token", () => {
+  // The limit is set in the super admin; the tour is shown by a client component
+  // that does not replace settings tokens ({{fee_limit}}), so it names neither.
+  for (const [area, pages] of Object.entries(TOUR_PAGES)) {
+    for (const page of pages) {
+      for (const s of page.sections) {
+        const text = `${s.title} ${s.body}`;
+        assert.ok(!text.includes("{{"), `${area}/${page.key}: a settings token would show raw in the tour`);
+        if (/fee balance|limit/i.test(text)) {
+          assert.doesNotMatch(text, /\$\d|\d+ dollars/, `${area}/${page.key}: names an amount for the fee balance limit`);
+        }
+      }
+    }
+  }
+  const operations = TOUR_PAGES.admin.find((p) => p.key === "operations");
+  assert.ok(operations);
+  assert.match(operations.sections[0].body, /the fee balance limit at which direct rails pause \(the platform default; a merchant's profile can set its own\)/);
+  assert.match(operations.sections[0].body, /Public pages, the docs and the guides show that default and update on their own\./);
+});
+
 test("the admin tour visits every admin tab", () => {
   const tabs = ["overview", "networks", "system", "rpc", "integrations", "wallets", "security", "operations", "aml", "affiliates", "inbox", "ads", "blog", "audit"];
   const visited = new Set(TOUR_PAGES.admin.map((p) => p.tab).filter(Boolean));

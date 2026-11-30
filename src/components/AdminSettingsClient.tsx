@@ -420,7 +420,7 @@ export function AdminSettingsClient({
         text: feeLimitChanged
           ? `Saved the fee and invoice policy. New invoices use it at once, and within 15 seconds the fee balance limit of ${
               savedLimit.ok ? formatLimitUsd(savedLimit.value) : `$${saved.feeLimit}`
-            } applies to every account without a limit of its own.`
+            } applies to every account without a limit of its own and shows on the public pages, docs and guides.`
           : "Saved the fee and invoice policy. New invoices use it at once.",
       });
       router.refresh();
@@ -823,8 +823,9 @@ export function AdminSettingsClient({
               </p>
               <p>
                 A custom limit set on a merchant&apos;s profile (Merchants, then the account&apos;s Fee ledger section)
-                overrides this default for that account. The public pages, the docs and the guides describe the $5
-                default and do not change with this setting. Changing it needs the Master PIN or 2FA code below.
+                overrides this default for that account. The public pages, the docs, the integration guides, the
+                guides and the blog quote this default and show a new value on their own within 15 seconds, with no
+                deploy. Changing it needs the Master PIN or 2FA code below.
               </p>
             </div>
           </div>

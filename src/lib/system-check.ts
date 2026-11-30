@@ -2121,6 +2121,8 @@ export function evaluateFeeBalances(p: {
  * fee_balance_limit_usd, "" when never set) against the one the runtime uses,
  * and the accounts with a limit of their own. A saved value the runtime
  * cannot use is flagged: the default then applies without anyone noticing.
+ * Public pages, docs and guides quote the value in force through the
+ * {{fee_limit}} token (settings-text.ts), so the report says so at any value.
  */
 export function evaluateFeeBalanceLimitSetting(p: {
   saved: string;
@@ -2150,13 +2152,9 @@ export function evaluateFeeBalanceLimitSetting(p: {
     };
   }
   const source = saved ? "set in Kill-Switches & Fees" : "the built-in default";
-  const publicNote =
-    p.effectiveUsd !== FEE_BALANCE_LIMIT_USD
-      ? ` The public pages, docs and guides describe the ${formatUsd(FEE_BALANCE_LIMIT_USD)} default.`
-      : "";
   return {
     status: "info",
-    detail: `Platform default ${effective} (${source}): rails whose fee goes on the balance pause for an account when it owes this much.${customText}${publicNote}`,
+    detail: `Platform default ${effective} (${source}): rails whose fee goes on the balance pause for an account when it owes this much.${customText} Public pages, docs and guides show this value.`,
   };
 }
 

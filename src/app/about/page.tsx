@@ -13,7 +13,13 @@ import {
 } from "lucide-react";
 import { getEffectiveFeePercent, getPlatformSettings } from "@/lib/db";
 import { buildPageMetadata } from "@/lib/schema";
+import { applySettingsText } from "@/lib/settings-text";
+import { getSettingsTextValues } from "@/lib/settings-text-server";
 import { JsonLd } from "@/components/JsonLd";
+
+/** {{fee_limit}} is the fee balance limit set in the super admin, replaced when the page renders. */
+const DIRECT_SETTLEMENT_TEXT =
+  "Bitcoin payments, and stablecoin payments on a network where no router is deployed, travel peer-to-peer straight to your wallet address. The platform fee cannot be taken from such a payment on-chain, so it is added to a fee balance shown in your dashboard. When that balance reaches {{fee_limit}}, those payment methods pause until you pay it; payments through the router are never affected.";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +40,7 @@ export function generateMetadata(): Metadata {
 }
 
 export default async function AboutPage() {
-  const settings = await getPlatformSettings();
+  const [settings, settingsText] = await Promise.all([getPlatformSettings(), getSettingsTextValues()]);
   const activeFee = getEffectiveFeePercent(settings);
 
   return (
@@ -125,7 +131,7 @@ export default async function AboutPage() {
                 2. Direct P2P Micro-Decimal Settlement (direct_p2p)
               </div>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Bitcoin payments, and stablecoin payments on a network where no router is deployed, travel peer-to-peer straight to your wallet address. The platform fee cannot be taken from such a payment on-chain, so it is added to a fee balance shown in your dashboard. When that balance reaches $5.00, those payment methods pause until you pay it; payments through the router are never affected.
+                {applySettingsText(DIRECT_SETTLEMENT_TEXT, settingsText)}
               </p>
             </div>
           </div>

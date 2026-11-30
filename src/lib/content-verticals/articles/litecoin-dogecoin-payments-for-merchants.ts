@@ -14,7 +14,7 @@ const article: VerticalArticleBody = {
   key_takeaways: [
     "Litecoin produces a block about every 2.5 minutes and Dogecoin about every minute, and network fees on both are usually around a cent, so they suit small orders where Bitcoin's fee and wait can be out of proportion.",
     "Payvify prices each invoice in USD or EUR, converts it at the live rate when the customer picks LTC or DOGE, and matches the payment by that exact amount at your address or by a transaction ID the customer pastes.",
-    "Payments count after 2 confirmations on Litecoin, about 5 minutes, and 6 on Dogecoin, about 6 minutes; the full amount goes to your wallet and 0.5% is added to a fee balance that pauses these methods at $5 until you pay it in USDC or USDT.",
+    "Payments count after 2 confirmations on Litecoin, about 5 minutes, and 6 on Dogecoin, about 6 minutes; the full amount goes to your wallet and 0.5% is added to a fee balance that pauses these methods at {{fee_limit}} until you pay it in USDC or USDT.",
     "Both coins are volatile and Payvify does not convert them, so decide before you start whether to hold what you receive or move it into a stablecoin yourself, and state in your refund policy whether refunds are made in coins or in dollars.",
   ],
   faqs: [
@@ -41,7 +41,7 @@ const article: VerticalArticleBody = {
     {
       question: "How is the 0.5% fee collected on Litecoin and Dogecoin?",
       answer:
-        "The whole payment goes to your address and 0.5% of its value is added to your Payvify fee balance. When the balance reaches $5, Litecoin, Dogecoin and the other fee-balance methods pause until you pay it in USDC or USDT from the dashboard. They turn back on when that payment confirms.",
+        "The whole payment goes to your address and 0.5% of its value is added to your Payvify fee balance. When the balance reaches {{fee_limit}}, Litecoin, Dogecoin and the other fee-balance methods pause until you pay it in USDC or USDT from the dashboard. They turn back on when that payment confirms.",
     },
     {
       question: "Which Dogecoin addresses can I use?",
@@ -127,7 +127,7 @@ Use wallets where you hold the keys. With two-factor authentication on, changing
 
 ### How the 0.5% fee is collected
 
-The whole payment goes to your address and 0.5% of its value is added to your fee balance: a $20 order adds $0.10. When the balance reaches $5, which takes $1,000 of such payments, Bitcoin, Litecoin, Dogecoin, TRON and native ETH, POL and BNB payments pause until you pay the balance in USDC or USDT from the dashboard. They turn back on when that payment confirms, and router and Solana payments keep working in the meantime.
+The whole payment goes to your address and 0.5% of its value is added to your fee balance: a $20 order adds $0.10. When the balance reaches {{fee_limit}}, which takes {{fee_limit_sales}} of such payments, Bitcoin, Litecoin, Dogecoin, TRON and native ETH, POL and BNB payments pause until you pay the balance in USDC or USDT from the dashboard. They turn back on when that payment confirms, and router and Solana payments keep working in the meantime.
 
 ## Card processor, custodial gateway and Payvify
 

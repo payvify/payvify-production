@@ -15,11 +15,19 @@ import {
   type SolutionIndustryEntry,
 } from "@/lib/commercial/solutions-data";
 import { buildPageMetadata } from "@/lib/schema";
+import { applySettingsText, applySettingsTextDeep } from "@/lib/settings-text";
+import { getSettingsTextValues } from "@/lib/settings-text-server";
 import { JsonLd } from "@/components/JsonLd";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { RevealOnScroll } from "@/components/RevealOnScroll";
 
 export const dynamicParams = false;
+
+/**
+ * Rendered on each request: the page passes its text through the super admin
+ * settings, read from the database, which a build never touches.
+ */
+export const dynamic = "force-dynamic";
 
 export function generateStaticParams() {
   return SOLUTIONS_INDUSTRY_LIST.map((s) => ({ industry: s.slug }));
@@ -41,9 +49,10 @@ export async function generateMetadata({
     });
   }
 
+  const settingsText = await getSettingsTextValues();
   return buildPageMetadata({
-    title: entry.metaTitle,
-    description: entry.metaDescription,
+    title: applySettingsText(entry.metaTitle, settingsText),
+    description: applySettingsText(entry.metaDescription, settingsText),
     path: `/solutions/${entry.slug}`,
     keywords: [
       `crypto payments for ${entry.slug}`,
@@ -54,17 +63,23 @@ export async function generateMetadata({
   });
 }
 
+/**
+ * Settings tokens in the text ({{fee_limit}}, see settings-text.ts) are
+ * replaced here with the values set in the super admin, in the page and in
+ * its structured data.
+ */
 export default async function IndustrySolutionPage({
   params,
 }: {
   params: Promise<{ industry: string }>;
 }) {
   const { industry } = await params;
-  const entry =
+  const rawEntry =
     SOLUTIONS_INDUSTRY_DATA[industry as SolutionIndustryEntry["slug"]];
-  if (!entry) {
+  if (!rawEntry) {
     notFound();
   }
+  const entry = applySettingsTextDeep(rawEntry, await getSettingsTextValues());
 
   const sc = entry.savingsScenario;
 

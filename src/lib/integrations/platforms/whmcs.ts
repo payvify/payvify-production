@@ -149,7 +149,7 @@ const entry: IntegrationPageEntry = {
   faqs: [
     {
       question: "What does it cost?",
-      answer: "The module is free. Payvify charges a platform fee per payment (0.5% by default). USDC and USDT through the Payvify router, and payments on Solana, split the fee off in the same transaction. On Bitcoin, Litecoin, Dogecoin, TRON and native coins such as ETH the fee goes on your fee balance, which pauses those coins at $5 owed until you settle it.",
+      answer: "The module is free. Payvify charges a platform fee per payment (0.5% by default). USDC and USDT through the Payvify router, and payments on Solana, split the fee off in the same transaction. On Bitcoin, Litecoin, Dogecoin, TRON and native coins such as ETH the fee goes on your fee balance, which pauses those coins at {{fee_limit}} owed until you settle it.",
     },
     {
       question: "How do refunds work?",

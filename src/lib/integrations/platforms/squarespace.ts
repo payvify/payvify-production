@@ -96,7 +96,7 @@ const entry: IntegrationPageEntry = {
     {
       symptom: "A coin is missing on the payment page",
       cause: "Your store has no payout address for that network, or the coin is paused.",
-      fix: "Add the address in Payment methods. Coins whose fee goes on your fee balance, such as Bitcoin, Litecoin, Dogecoin, TRON and the native coins, also pause while the balance is $5 or more, until you pay it.",
+      fix: "Add the address in Payment methods. Coins whose fee goes on your fee balance, such as Bitcoin, Litecoin, Dogecoin, TRON and the native coins, also pause while the balance is {{fee_limit}} or more, until you pay it.",
     },
   ],
   faqs: [

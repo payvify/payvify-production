@@ -1046,7 +1046,7 @@ test("the fee balance limit setting: the default in force, custom limits, and a 
   assert.equal(builtIn.status, "info");
   assert.equal(
     builtIn.detail,
-    "Platform default $5.00 (the built-in default): rails whose fee goes on the balance pause for an account when it owes this much. No account has a limit of its own."
+    "Platform default $5.00 (the built-in default): rails whose fee goes on the balance pause for an account when it owes this much. No account has a limit of its own. Public pages, docs and guides show this value."
   );
   const set = evaluateFeeBalanceLimitSetting({
     saved: "25.00",
@@ -1056,14 +1056,24 @@ test("the fee balance limit setting: the default in force, custom limits, and a 
   assert.equal(set.status, "info");
   assert.match(set.detail, /^Platform default \$25\.00 \(set in Kill-Switches & Fees\)/);
   assert.match(set.detail, /3 accounts have a limit of their own \(from \$10\.00 to \$500\.00\), set on the merchant profile\./);
-  assert.match(set.detail, /The public pages, docs and guides describe the \$5\.00 default\.$/);
+  // The public text quotes the value in force (the {{fee_limit}} token), never a fixed $5.
+  assert.match(set.detail, /\. Public pages, docs and guides show this value\.$/);
+  assert.doesNotMatch(set.detail, /describe|\$5\.00/);
+  const owner = evaluateFeeBalanceLimitSetting({
+    saved: "150.00",
+    effectiveUsd: 150,
+    custom: { count: 0, lowestUsd: null, highestUsd: null },
+  });
+  assert.equal(
+    owner.detail,
+    "Platform default $150.00 (set in Kill-Switches & Fees): rails whose fee goes on the balance pause for an account when it owes this much. No account has a limit of its own. Public pages, docs and guides show this value."
+  );
   const single = evaluateFeeBalanceLimitSetting({
     saved: "5",
     effectiveUsd: 5,
     custom: { count: 1, lowestUsd: 40, highestUsd: 40 },
   });
-  assert.match(single.detail, /1 account has a limit of its own \(\$40\.00\)/);
-  assert.doesNotMatch(single.detail, /public pages/, "the default the public pages describe needs no note");
+  assert.match(single.detail, /1 account has a limit of its own \(\$40\.00\), set on the merchant profile\. Public pages, docs and guides show this value\.$/);
   // A saved value the runtime cannot use: the fallback applies silently, so it is flagged.
   for (const saved of ["abc", "0.5", "12.345"]) {
     const broken = evaluateFeeBalanceLimitSetting({
