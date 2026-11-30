@@ -464,6 +464,6 @@ export const ru: TranslationDictionary = {
     apiReference: "Документация REST API v1",
     nonCustodialDisclaimer:
       "Payvify — это программный интерфейс оркестрации и индексации блокчейна. Payvify никогда не хранит и не контролирует средства клиентов или мерчантов.",
-    rightsReserved: "Payvify.io Carbon Architecture. Все права защищены.",
+    rightsReserved: "Payvify. Все права защищены.",
   },
 };

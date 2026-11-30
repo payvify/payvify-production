@@ -54,25 +54,25 @@ interface Amounts {
   feePct: string;
 }
 
-function SplitHorizontal({ a }: { a: Amounts }) {
+function SplitHorizontal({ a, idPrefix }: { a: Amounts; idPrefix: string }) {
   return (
     <svg viewBox="0 0 1000 240" className="hidden lg:block w-full h-auto" role="img" aria-label={`Split in one transaction: the customer's wallet sends ${a.total} USDC to the PayvifyRouter contract, or one Solana transaction, which pays ${a.net} to your wallet and ${a.fee} to Payvify in the same block.`}>
       <defs>
-        <Arrow id="pv-split-h-arrow" color={EMERALD} />
+        <Arrow id={`${idPrefix}-pv-split-h-arrow`} color={EMERALD} />
       </defs>
       <rect x="1" y="85" width="220" height="70" rx="14" fill={NODE_FILL} stroke={NODE_STROKE} strokeWidth="1.5" />
       <text x="24" y="114" fill={TEXT} fontSize="17" fontWeight="700">Customer&apos;s wallet</text>
       <text x="24" y="138" fill={MUTED} fontSize="14">Sends {a.total} USDC</text>
 
-      <Flow d="M221 120H328" marker="pv-split-h-arrow" />
+      <Flow d="M221 120H328" marker={`${idPrefix}-pv-split-h-arrow`} />
 
       <rect x="330" y="65" width="290" height="110" rx="16" fill="rgba(16, 185, 129, 0.08)" stroke={EMERALD} strokeWidth="1.5" />
       <text x="354" y="100" fill={TEXT} fontSize="17" fontWeight="700">PayvifyRouter contract</text>
       <text x="354" y="125" fill={MUTED} fontSize="14">or one Solana transaction</text>
       <text x="354" y="152" fill={EMERALD_TEXT} fontSize="14">Both transfers in one block</text>
 
-      <Flow d="M620 120C684 120 676 50 738 50" marker="pv-split-h-arrow" />
-      <Flow d="M620 120C684 120 676 190 738 190" marker="pv-split-h-arrow" />
+      <Flow d="M620 120C684 120 676 50 738 50" marker={`${idPrefix}-pv-split-h-arrow`} />
+      <Flow d="M620 120C684 120 676 190 738 190" marker={`${idPrefix}-pv-split-h-arrow`} />
 
       <rect x="740" y="10" width="259" height="80" rx="14" fill={NODE_FILL} stroke={NODE_STROKE} strokeWidth="1.5" />
       <text x="764" y="44" fill={TEXT} fontSize="17" fontWeight="700">Your wallet</text>
@@ -85,25 +85,25 @@ function SplitHorizontal({ a }: { a: Amounts }) {
   );
 }
 
-function SplitVertical({ a }: { a: Amounts }) {
+function SplitVertical({ a, idPrefix }: { a: Amounts; idPrefix: string }) {
   return (
     <svg viewBox="0 0 360 392" className="lg:hidden w-full max-w-[420px] mx-auto h-auto" role="img" aria-label={`Split in one transaction: the customer's wallet sends ${a.total} USDC to the PayvifyRouter contract, or one Solana transaction, which pays ${a.net} to your wallet and ${a.fee} to Payvify in the same block.`}>
       <defs>
-        <Arrow id="pv-split-v-arrow" color={EMERALD} />
+        <Arrow id={`${idPrefix}-pv-split-v-arrow`} color={EMERALD} />
       </defs>
       <rect x="60" y="1" width="240" height="70" rx="14" fill={NODE_FILL} stroke={NODE_STROKE} strokeWidth="1.5" />
       <text x="180" y="31" textAnchor="middle" fill={TEXT} fontSize="17" fontWeight="700">Customer&apos;s wallet</text>
       <text x="180" y="55" textAnchor="middle" fill={MUTED} fontSize="14">Sends {a.total} USDC</text>
 
-      <Flow d="M180 71V118" marker="pv-split-v-arrow" />
+      <Flow d="M180 71V118" marker={`${idPrefix}-pv-split-v-arrow`} />
 
       <rect x="20" y="120" width="320" height="100" rx="16" fill="rgba(16, 185, 129, 0.08)" stroke={EMERALD} strokeWidth="1.5" />
       <text x="180" y="153" textAnchor="middle" fill={TEXT} fontSize="17" fontWeight="700">PayvifyRouter contract</text>
       <text x="180" y="177" textAnchor="middle" fill={MUTED} fontSize="14">or one Solana transaction</text>
       <text x="180" y="201" textAnchor="middle" fill={EMERALD_TEXT} fontSize="14">Both transfers in one block</text>
 
-      <Flow d="M180 220C180 262 88 254 88 298" marker="pv-split-v-arrow" />
-      <Flow d="M180 220C180 262 272 254 272 298" marker="pv-split-v-arrow" />
+      <Flow d="M180 220C180 262 88 254 88 298" marker={`${idPrefix}-pv-split-v-arrow`} />
+      <Flow d="M180 220C180 262 272 254 272 298" marker={`${idPrefix}-pv-split-v-arrow`} />
 
       <rect x="1" y="300" width="174" height="90" rx="14" fill={NODE_FILL} stroke={NODE_STROKE} strokeWidth="1.5" />
       <text x="88" y="336" textAnchor="middle" fill={TEXT} fontSize="16" fontWeight="700">Your wallet</text>
@@ -116,33 +116,33 @@ function SplitVertical({ a }: { a: Amounts }) {
   );
 }
 
-function DirectHorizontal({ a }: { a: Amounts }) {
+function DirectHorizontal({ a, coin, idPrefix }: { a: Amounts; coin: string; idPrefix: string }) {
   return (
-    <svg viewBox="0 0 1000 250" className="hidden lg:block w-full h-auto" role="img" aria-label={`Paid in full: the customer's wallet sends the whole ${a.total} dollars in BTC to your wallet. Payvify checks the payment on-chain and adds ${a.fee} to your fee balance, which pauses these methods when it reaches 5 dollars.`}>
+    <svg viewBox="0 0 1000 250" className="hidden lg:block w-full h-auto" role="img" aria-label={`Paid in full: the customer's wallet sends the whole ${a.total} dollars in ${coin} to your wallet. Payvify checks the payment on-chain and adds ${a.fee} to your fee balance, which pauses these methods when it reaches 5 dollars.`}>
       <defs>
-        <Arrow id="pv-direct-h-arrow" color={EMERALD} />
-        <Arrow id="pv-direct-h-arrow-muted" color={MUTED} />
-        <Arrow id="pv-direct-h-arrow-amber" color={AMBER} />
+        <Arrow id={`${idPrefix}-pv-direct-h-arrow`} color={EMERALD} />
+        <Arrow id={`${idPrefix}-pv-direct-h-arrow-muted`} color={MUTED} />
+        <Arrow id={`${idPrefix}-pv-direct-h-arrow-amber`} color={AMBER} />
       </defs>
       <rect x="1" y="10" width="220" height="80" rx="14" fill={NODE_FILL} stroke={NODE_STROKE} strokeWidth="1.5" />
       <text x="24" y="44" fill={TEXT} fontSize="17" fontWeight="700">Customer&apos;s wallet</text>
-      <text x="24" y="70" fill={MUTED} fontSize="14">Sends ${a.total} in BTC</text>
+      <text x="24" y="70" fill={MUTED} fontSize="14">Sends ${a.total} in {coin}</text>
 
-      <Flow d="M221 50H738" marker="pv-direct-h-arrow" />
+      <Flow d="M221 50H738" marker={`${idPrefix}-pv-direct-h-arrow`} />
       <text x="476" y="36" textAnchor="middle" fill={EMERALD_TEXT} fontSize="14">The whole payment</text>
 
       <rect x="740" y="10" width="259" height="80" rx="14" fill={NODE_FILL} stroke={NODE_STROKE} strokeWidth="1.5" />
       <text x="764" y="44" fill={TEXT} fontSize="17" fontWeight="700">Your wallet</text>
       <text x="764" y="70" fill={EMERALD_TEXT} fontSize="15">Receives 100%</text>
 
-      <Flow d="M476 56V158" marker="pv-direct-h-arrow-muted" color={MUTED} moving={false} />
+      <Flow d="M476 56V158" marker={`${idPrefix}-pv-direct-h-arrow-muted`} color={MUTED} moving={false} />
       <text x="490" y="112" fill={MUTED} fontSize="13">checked on-chain</text>
 
       <rect x="330" y="160" width="292" height="80" rx="14" fill={NODE_FILL} stroke={NODE_STROKE} strokeWidth="1.5" />
       <text x="354" y="194" fill={TEXT} fontSize="17" fontWeight="700">Payvify records the fee</text>
       <text x="354" y="220" fill={MUTED} fontSize="14">{a.fee} added to your fee balance</text>
 
-      <Flow d="M622 200H738" marker="pv-direct-h-arrow-amber" color={AMBER} />
+      <Flow d="M622 200H738" marker={`${idPrefix}-pv-direct-h-arrow-amber`} color={AMBER} />
 
       <rect x="740" y="160" width="259" height="80" rx="14" fill="rgba(245, 158, 11, 0.08)" stroke={AMBER} strokeWidth="1.5" />
       <text x="764" y="194" fill={TEXT} fontSize="17" fontWeight="700">Your fee balance</text>
@@ -151,33 +151,33 @@ function DirectHorizontal({ a }: { a: Amounts }) {
   );
 }
 
-function DirectVertical({ a }: { a: Amounts }) {
+function DirectVertical({ a, coin, idPrefix }: { a: Amounts; coin: string; idPrefix: string }) {
   return (
-    <svg viewBox="0 0 360 472" className="lg:hidden w-full max-w-[420px] mx-auto h-auto" role="img" aria-label={`Paid in full: the customer's wallet sends the whole ${a.total} dollars in BTC to your wallet. Payvify checks the payment on-chain and adds ${a.fee} to your fee balance, which pauses these methods when it reaches 5 dollars.`}>
+    <svg viewBox="0 0 360 472" className="lg:hidden w-full max-w-[420px] mx-auto h-auto" role="img" aria-label={`Paid in full: the customer's wallet sends the whole ${a.total} dollars in ${coin} to your wallet. Payvify checks the payment on-chain and adds ${a.fee} to your fee balance, which pauses these methods when it reaches 5 dollars.`}>
       <defs>
-        <Arrow id="pv-direct-v-arrow" color={EMERALD} />
-        <Arrow id="pv-direct-v-arrow-muted" color={MUTED} />
-        <Arrow id="pv-direct-v-arrow-amber" color={AMBER} />
+        <Arrow id={`${idPrefix}-pv-direct-v-arrow`} color={EMERALD} />
+        <Arrow id={`${idPrefix}-pv-direct-v-arrow-muted`} color={MUTED} />
+        <Arrow id={`${idPrefix}-pv-direct-v-arrow-amber`} color={AMBER} />
       </defs>
       <rect x="60" y="1" width="240" height="70" rx="14" fill={NODE_FILL} stroke={NODE_STROKE} strokeWidth="1.5" />
       <text x="180" y="31" textAnchor="middle" fill={TEXT} fontSize="17" fontWeight="700">Customer&apos;s wallet</text>
-      <text x="180" y="55" textAnchor="middle" fill={MUTED} fontSize="14">Sends ${a.total} in BTC</text>
+      <text x="180" y="55" textAnchor="middle" fill={MUTED} fontSize="14">Sends ${a.total} in {coin}</text>
 
-      <Flow d="M180 71V148" marker="pv-direct-v-arrow" />
+      <Flow d="M180 71V148" marker={`${idPrefix}-pv-direct-v-arrow`} />
       <text x="194" y="114" fill={EMERALD_TEXT} fontSize="13">The whole payment</text>
 
       <rect x="60" y="150" width="240" height="70" rx="14" fill={NODE_FILL} stroke={NODE_STROKE} strokeWidth="1.5" />
       <text x="180" y="180" textAnchor="middle" fill={TEXT} fontSize="17" fontWeight="700">Your wallet</text>
       <text x="180" y="204" textAnchor="middle" fill={EMERALD_TEXT} fontSize="14">Receives 100%</text>
 
-      <Flow d="M180 220V278" marker="pv-direct-v-arrow-muted" color={MUTED} moving={false} />
+      <Flow d="M180 220V278" marker={`${idPrefix}-pv-direct-v-arrow-muted`} color={MUTED} moving={false} />
       <text x="194" y="253" fill={MUTED} fontSize="13">checked on-chain</text>
 
       <rect x="20" y="280" width="320" height="70" rx="14" fill={NODE_FILL} stroke={NODE_STROKE} strokeWidth="1.5" />
       <text x="180" y="310" textAnchor="middle" fill={TEXT} fontSize="17" fontWeight="700">Payvify records the fee</text>
       <text x="180" y="334" textAnchor="middle" fill={MUTED} fontSize="14">{a.fee} added to your fee balance</text>
 
-      <Flow d="M180 350V398" marker="pv-direct-v-arrow-amber" color={AMBER} />
+      <Flow d="M180 350V398" marker={`${idPrefix}-pv-direct-v-arrow-amber`} color={AMBER} />
 
       <rect x="20" y="400" width="320" height="70" rx="14" fill="rgba(245, 158, 11, 0.08)" stroke={AMBER} strokeWidth="1.5" />
       <text x="180" y="430" textAnchor="middle" fill={TEXT} fontSize="17" fontWeight="700">Your fee balance</text>
@@ -186,21 +186,44 @@ function DirectVertical({ a }: { a: Amounts }) {
   );
 }
 
-/**
- * Where a payment's money goes: split on-chain where the network allows it,
- * otherwise paid in full with the fee added to the merchant's fee balance.
- */
-export function MoneyFlowSchematic({ feePercent }: { feePercent: number }) {
+function amountsFor(feePercent: number): Amounts {
   const feePct = Number.isFinite(feePercent) && feePercent > 0 ? feePercent : 0;
   const total = 1250;
   const fee = Math.round(total * feePct) / 100;
-  const amounts: Amounts = {
+  return {
     total: money(total),
     net: money(total - fee),
     fee: money(fee),
     netPct: String(Number((100 - feePct).toFixed(2))),
     feePct: String(Number(feePct.toFixed(2))),
   };
+}
+
+/**
+ * One settlement diagram (horizontal on wide screens, vertical on phones),
+ * for the network and coin pages.
+ */
+export function SettlementLaneFigure({ kind, coin, feePercent }: { kind: "split" | "direct"; coin: string; feePercent: number }) {
+  const a = amountsFor(feePercent);
+  return kind === "split" ? (
+    <>
+      <SplitHorizontal a={a} idPrefix="lane" />
+      <SplitVertical a={a} idPrefix="lane" />
+    </>
+  ) : (
+    <>
+      <DirectHorizontal a={a} coin={coin} idPrefix="lane" />
+      <DirectVertical a={a} coin={coin} idPrefix="lane" />
+    </>
+  );
+}
+
+/**
+ * Where a payment's money goes: split on-chain where the network allows it,
+ * otherwise paid in full with the fee added to the merchant's fee balance.
+ */
+export function MoneyFlowSchematic({ feePercent }: { feePercent: number }) {
+  const amounts = amountsFor(feePercent);
 
   return (
     <section id="architecture" aria-labelledby="money-flow-heading" className="cv-auto scroll-mt-24 space-y-10">
@@ -233,8 +256,8 @@ export function MoneyFlowSchematic({ feePercent }: { feePercent: number }) {
           </p>
         </div>
         <div className="pv-lane-figure">
-          <SplitHorizontal a={amounts} />
-          <SplitVertical a={amounts} />
+          <SplitHorizontal a={amounts} idPrefix="home" />
+          <SplitVertical a={amounts} idPrefix="home" />
         </div>
       </div>
 
@@ -257,8 +280,8 @@ export function MoneyFlowSchematic({ feePercent }: { feePercent: number }) {
           </p>
         </div>
         <div className="pv-lane-figure">
-          <DirectHorizontal a={amounts} />
-          <DirectVertical a={amounts} />
+          <DirectHorizontal a={amounts} coin="BTC" idPrefix="home" />
+          <DirectVertical a={amounts} coin="BTC" idPrefix="home" />
         </div>
       </div>
     </section>

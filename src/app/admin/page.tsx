@@ -275,6 +275,8 @@ export default async function AdminOverviewPage({
         minInvoiceUsd: runtime.minInvoiceUsd,
         maxInvoiceUsd: runtime.maxInvoiceUsd,
         confirmations: runtime.confirmationsRequired,
+        whitelabelSurchargeBps: runtime.whitelabelSurchargeBps,
+        whitelabelFreeThresholdUsd: runtime.whitelabelFreeThresholdUsd,
       }}
       integrationsView={integrationsView}
       admin2FaStatus={admin2FaStatus}

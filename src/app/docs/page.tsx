@@ -231,16 +231,19 @@ export default function ApiDocsPage() {
                   <td className="font-mono text-xs">
                     &quot;USDC&quot; | &quot;USDT&quot; | &quot;EURC&quot; |
                     &quot;SOL&quot; | &quot;BTC&quot; | &quot;ETH&quot; |
-                    &quot;POL&quot; | &quot;BNB&quot;
+                    &quot;POL&quot; | &quot;BNB&quot; | &quot;LTC&quot; |
+                    &quot;DOGE&quot; | &quot;TRX&quot;
                   </td>
                   <td>No</td>
                   <td>
                     Asset the customer pays in. USDC and USDT on every EVM
-                    network and Solana; EURC on Base and Solana; SOL on
-                    Solana; BTC on Bitcoin; ETH on Base and Arbitrum; POL on
-                    Polygon; BNB on BNB Smart Chain. Native coins (SOL
-                    excepted) are paid straight to your wallet and matched by
-                    transaction hash; their 0.5% fee goes on your fee balance.
+                    network and Solana, and USDT on TRON; EURC on Base and
+                    Solana; SOL on Solana; BTC on Bitcoin; LTC on Litecoin;
+                    DOGE on Dogecoin; TRX on TRON; ETH on Base and Arbitrum;
+                    POL on Polygon; BNB on BNB Smart Chain. Native coins (SOL
+                    excepted) and every payment on Bitcoin, Litecoin, Dogecoin
+                    and TRON go straight to your wallet in full; their 0.5% fee
+                    goes on your fee balance.
                     Leave it out to let the customer
                     choose (see Universal checkout below).
                   </td>
@@ -252,9 +255,10 @@ export default function ApiDocsPage() {
                   <td className="font-mono text-xs">string</td>
                   <td>No</td>
                   <td>
-                    One of: base, polygon, arbitrum, bsc, solana, bitcoin.
-                    Leave it out to let the customer choose (see Universal
-                    checkout below).
+                    One of: base, polygon, arbitrum, bsc, solana, bitcoin,
+                    litecoin, dogecoin, tron, or base_sepolia for test
+                    payments. Leave it out to let the customer choose (see
+                    Universal checkout below).
                   </td>
                 </tr>
                 <tr>

@@ -883,6 +883,6 @@ export const en: TranslationDictionary = {
     apiReference: "REST API Reference v1",
     nonCustodialDisclaimer:
       "Payvify is a non-custodial software orchestration and blockchain indexing interface. Payvify never holds, controls, or transmits customer or merchant funds.",
-    rightsReserved: "Payvify.io Carbon Architecture. All rights reserved.",
+    rightsReserved: "Payvify. All rights reserved.",
   },
 };

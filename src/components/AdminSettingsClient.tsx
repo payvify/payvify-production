@@ -23,6 +23,10 @@ export interface InitialOperationalPolicy {
   minInvoiceUsd: number;
   maxInvoiceUsd: number;
   confirmations: Record<NetworkKey, number>;
+  /** Extra fee on white-label stores, in basis points. */
+  whitelabelSurchargeBps: number;
+  /** Settled volume per store after which white-label is free. */
+  whitelabelFreeThresholdUsd: number;
 }
 
 const CHAIN_TOGGLE_ITEMS: Array<{ key: NetworkKey; label: string }> = [
@@ -74,6 +78,9 @@ export function AdminSettingsClient({
   const [confirmations, setConfirmations] = useState<
     Record<NetworkKey, number>
   >(initialPolicy.confirmations);
+
+  const [wlSurchargeBps, setWlSurchargeBps] = useState<number>(initialPolicy.whitelabelSurchargeBps);
+  const [wlFreeThresholdUsd, setWlFreeThresholdUsd] = useState<number>(initialPolicy.whitelabelFreeThresholdUsd);
 
   const [stepUpPin, setStepUpPin] = useState("");
   const [stepUpCode, setStepUpCode] = useState("");
@@ -151,6 +158,8 @@ export function AdminSettingsClient({
           invoice_expiry_minutes: expiryMinutes,
           min_invoice_usd: minUsd,
           max_invoice_usd: maxUsd,
+          whitelabel_surcharge_bps: wlSurchargeBps,
+          whitelabel_free_threshold_usd: wlFreeThresholdUsd,
           confirmations_base: confirmations.base,
           confirmations_polygon: confirmations.polygon,
           confirmations_arbitrum: confirmations.arbitrum,
@@ -434,6 +443,50 @@ export function AdminSettingsClient({
               onChange={(e) => setMaxUsd(Number(e.target.value) || 1000000)}
               className="w-full px-3 py-2 rounded-lg bg-carbon-900 border border-slate-800 text-xs font-mono text-white"
             />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="p-4 rounded-xl bg-carbon-950 border border-slate-800 space-y-1.5">
+            <label htmlFor="admin-wl-bps" className="block text-xs font-semibold text-slate-300">
+              White-label surcharge (basis points)
+            </label>
+            <input
+              id="admin-wl-bps"
+              type="number"
+              min={0}
+              max={200}
+              step={5}
+              required
+              value={wlSurchargeBps}
+              onChange={(e) => setWlSurchargeBps(Math.max(0, Math.min(200, Math.round(Number(e.target.value) || 0))))}
+              className="w-full px-3 py-2 rounded-lg bg-carbon-900 border border-slate-800 text-xs font-mono text-white"
+            />
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Added to the fee on stores that show their own brand at checkout, until
+              the store has settled the amount on the right. {wlSurchargeBps} bps ={" "}
+              {(wlSurchargeBps / 100).toFixed(2)}%. It goes on the store's fee balance.
+            </p>
+          </div>
+          <div className="p-4 rounded-xl bg-carbon-950 border border-slate-800 space-y-1.5">
+            <label htmlFor="admin-wl-threshold" className="block text-xs font-semibold text-slate-300">
+              White-label is free after this settled volume (USD)
+            </label>
+            <input
+              id="admin-wl-threshold"
+              type="number"
+              min={0}
+              max={10000000}
+              step={1000}
+              required
+              value={wlFreeThresholdUsd}
+              onChange={(e) => setWlFreeThresholdUsd(Math.max(0, Math.min(10000000, Number(e.target.value) || 0)))}
+              className="w-full px-3 py-2 rounded-lg bg-carbon-900 border border-slate-800 text-xs font-mono text-white"
+            />
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Counted per store from its paid invoices. Set 0 to make white-label free
+              for every store. Changing either value needs the Master PIN or 2FA code below.
+            </p>
           </div>
         </div>
 

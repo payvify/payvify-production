@@ -21,6 +21,20 @@ import { buildPageMetadata } from "@/lib/schema";
 import { JsonLd } from "@/components/JsonLd";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { RevealOnScroll } from "@/components/RevealOnScroll";
+import { SettlementLaneFigure } from "@/components/home/MoneyFlowSchematic";
+
+/**
+ * Coins that settle one way on every network they use. USDT and EURC are
+ * split on some networks and paid in full on others, so they get no diagram.
+ */
+const COIN_LANES: Partial<Record<AcceptTokenEntry["slug"], { kind: "split" | "direct"; text: string }>> = {
+  usdc: { kind: "split", text: "USDC is split on-chain on every network: one transaction sends 99.5% to your address and 0.5% to Payvify, through PayvifyRouter on the EVM networks and as two transfers in one Solana transaction." },
+  sol: { kind: "split", text: "SOL payments are split in a single Solana transaction: 99.5% to your address and 0.5% to Payvify, both or neither." },
+  btc: { kind: "direct", text: "An ordinary Bitcoin wallet can't split one payment between two recipients, so the whole amount goes to your address and Payvify adds its 0.5% to your fee balance. At $5 Bitcoin payments pause until you pay the balance in USDC or USDT." },
+  ltc: { kind: "direct", text: "The whole Litecoin payment goes to your address and Payvify adds its 0.5% to your fee balance. At $5 Litecoin payments pause until you pay the balance in USDC or USDT." },
+  doge: { kind: "direct", text: "The whole Dogecoin payment goes to your address and Payvify adds its 0.5% to your fee balance. At $5 Dogecoin payments pause until you pay the balance in USDC or USDT." },
+  trx: { kind: "direct", text: "The whole TRX payment goes to your TRON address and Payvify adds its 0.5% to your fee balance. At $5 TRON payments pause until you pay the balance in USDC or USDT." },
+};
 
 export const dynamicParams = false;
 
@@ -182,6 +196,19 @@ export default async function AcceptTokenPage({
             ))}
           </div>
         </RevealOnScroll>
+
+        {/* Where the money goes */}
+        {COIN_LANES[entry.slug] && (
+          <RevealOnScroll as="section" className="space-y-6">
+            <div className="max-w-3xl space-y-3">
+              <h2 className="text-2xl font-bold text-white">Where a {entry.symbol} payment goes</h2>
+              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">{COIN_LANES[entry.slug]!.text}</p>
+            </div>
+            <div className={`pv-lane ${COIN_LANES[entry.slug]!.kind === "direct" ? "pv-lane-direct" : "pv-lane-split"}`}>
+              <SettlementLaneFigure kind={COIN_LANES[entry.slug]!.kind} coin={entry.symbol} feePercent={0.5} />
+            </div>
+          </RevealOnScroll>
+        )}
 
         {/* Supported Networks Matrix */}
         <RevealOnScroll as="section" className="space-y-4">

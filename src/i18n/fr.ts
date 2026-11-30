@@ -464,6 +464,6 @@ export const fr: TranslationDictionary = {
     apiReference: "Référence API REST v1",
     nonCustodialDisclaimer:
       "Payvify est une interface logicielle non-custodiale d'orchestration et d'indexation blockchain. Payvify ne détient jamais les fonds des marchands.",
-    rightsReserved: "Payvify.io Carbon Architecture. Tous droits réservés.",
+    rightsReserved: "Payvify. Tous droits réservés.",
   },
 };

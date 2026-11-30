@@ -193,7 +193,7 @@ export default async function HomePage() {
 
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20 space-y-24">
           {/* HERO: what Payvify does, next to the receipt of a payment it never held */}
-          <section className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-start">
             <div className="lg:col-span-7 space-y-7">
               <p className="pv-kicker">
                 <span className="payvify-status-dot" aria-hidden="true" />
@@ -244,7 +244,7 @@ export default async function HomePage() {
               </ul>
             </div>
 
-            <div className="lg:col-span-5">
+            <div className="lg:col-span-5 lg:pt-12">
               <SettlementReceipt feePercent={activeFee} />
             </div>
           </section>

@@ -464,6 +464,6 @@ export const es: TranslationDictionary = {
     apiReference: "Referencia API REST v1",
     nonCustodialDisclaimer:
       "Payvify es un software de orquestación e indexación blockchain no custodial. Payvify nunca retiene ni controla fondos de clientes o comerciantes.",
-    rightsReserved: "Payvify.io Carbon Architecture. Todos los derechos reservados.",
+    rightsReserved: "Payvify. Todos los derechos reservados.",
   },
 };

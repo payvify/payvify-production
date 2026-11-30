@@ -52,7 +52,7 @@ function CodeLines({ code }: { code: string }) {
         const trimmed = line.trimStart();
         const isComment = trimmed.startsWith("//") || trimmed.startsWith("#");
         return (
-          <span key={i} className={isComment ? "text-slate-500" : undefined}>
+          <span key={i} className={isComment ? "text-slate-400" : undefined}>
             {line}
             {"\n"}
           </span>

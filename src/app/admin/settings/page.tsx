@@ -29,6 +29,8 @@ export default async function AdminSettingsPage() {
         minInvoiceUsd: runtime.minInvoiceUsd,
         maxInvoiceUsd: runtime.maxInvoiceUsd,
         confirmations: runtime.confirmationsRequired,
+        whitelabelSurchargeBps: runtime.whitelabelSurchargeBps,
+        whitelabelFreeThresholdUsd: runtime.whitelabelFreeThresholdUsd,
       }}
     />
   );

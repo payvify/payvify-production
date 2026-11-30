@@ -19,6 +19,34 @@ import { buildPageMetadata } from "@/lib/schema";
 import { JsonLd } from "@/components/JsonLd";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { RevealOnScroll } from "@/components/RevealOnScroll";
+import { SettlementLaneFigure } from "@/components/home/MoneyFlowSchematic";
+
+/** Networks where the whole payment goes to the merchant and the fee goes on the balance. */
+const DIRECT_RAILS: Partial<Record<NetworkPageEntry["internalChainKey"], { coin: string; wallet: string }>> = {
+  bitcoin: { coin: "BTC", wallet: "Bitcoin" },
+  litecoin: { coin: "LTC", wallet: "Litecoin" },
+  dogecoin: { coin: "DOGE", wallet: "Dogecoin" },
+  tron: { coin: "USDT", wallet: "TRON" },
+};
+
+const NATIVE_COIN: Partial<Record<NetworkPageEntry["internalChainKey"], string>> = {
+  base: "ETH",
+  arbitrum: "ETH",
+  polygon: "POL",
+  bsc: "BNB",
+};
+
+function settlementText(entry: NetworkPageEntry): string {
+  const direct = DIRECT_RAILS[entry.internalChainKey];
+  if (direct) {
+    return `An ordinary ${direct.wallet} wallet can't split one payment between two recipients, so the whole amount goes to your address. Payvify checks the payment on-chain and adds its 0.5% to your fee balance. When the balance reaches $5, ${entry.name} payments pause until you pay it in USDC or USDT from your dashboard, and they turn back on as soon as that payment confirms.`;
+  }
+  if (entry.internalChainKey === "solana") {
+    return "On Solana the checkout builds one transaction that carries two transfers: 99.5% of the payment to your address and 0.5% to Payvify, for USDC, USDT, EURC and SOL alike. Either both transfers happen or neither does, so nothing ever waits in between.";
+  }
+  const native = NATIVE_COIN[entry.internalChainKey];
+  return `On ${entry.name}, USDC and USDT pass through PayvifyRouter, a contract that sends 99.5% of each payment to your address and 0.5% to Payvify in the same transaction, and that caps its own fee at 5%.${native ? ` ${native} sent as a native coin goes to you in full, with the fee added to your fee balance.` : ""}`;
+}
 
 export const dynamicParams = false;
 
@@ -188,6 +216,21 @@ export default async function NetworkProcessorPage({
             </div>
           </div>
         </section>
+
+        {/* Where the money goes on this network */}
+        <RevealOnScroll as="section" className="space-y-6">
+          <div className="max-w-3xl space-y-3">
+            <h2 className="text-2xl font-bold text-white">Where the money goes on {entry.name}</h2>
+            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">{settlementText(entry)}</p>
+          </div>
+          <div className={`pv-lane ${DIRECT_RAILS[entry.internalChainKey] ? "pv-lane-direct" : "pv-lane-split"}`}>
+            <SettlementLaneFigure
+              kind={DIRECT_RAILS[entry.internalChainKey] ? "direct" : "split"}
+              coin={DIRECT_RAILS[entry.internalChainKey]?.coin ?? "USDC"}
+              feePercent={0.5}
+            />
+          </div>
+        </RevealOnScroll>
 
         {/* Multi-RPC Failover Reliability Summary */}
         <RevealOnScroll

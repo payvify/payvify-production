@@ -439,7 +439,7 @@ export function Footer({ dict }: FooterProps) {
 
         <div className="pt-8 border-t border-white/[0.08] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-slate-400">
           <p className="max-w-2xl leading-relaxed">{dict.footer.nonCustodialDisclaimer}</p>
-          <p className="whitespace-nowrap font-mono text-slate-400">
+          <p className="sm:whitespace-nowrap font-mono text-slate-400">
             &copy; {new Date().getFullYear()} {dict.footer.rightsReserved}
           </p>
         </div>

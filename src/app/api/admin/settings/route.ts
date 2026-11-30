@@ -109,6 +109,8 @@ const UpdateSettingsSchema = z.object({
   invoice_expiry_minutes: z.number().int().min(5).max(1440).optional(),
   min_invoice_usd: z.number().min(0.1).max(100000).optional(),
   max_invoice_usd: z.number().min(1).max(10000000).optional(),
+  whitelabel_surcharge_bps: z.number().int().min(0).max(200).optional(),
+  whitelabel_free_threshold_usd: z.number().min(0).max(10000000).optional(),
   confirmations_base: z.number().int().min(1).max(64).optional(),
   confirmations_polygon: z.number().int().min(1).max(128).optional(),
   confirmations_arbitrum: z.number().int().min(1).max(64).optional(),
@@ -404,6 +406,12 @@ export async function PUT(request: Request) {
     (parsed.data.btc_min_confirmations !== undefined &&
       String(parsed.data.btc_min_confirmations) !==
         String(currentSys.btc_min_confirmations ?? ""));
+  // The white-label surcharge is a fee: changing it needs the same step-up.
+  const whitelabelChanged =
+    (parsed.data.whitelabel_surcharge_bps !== undefined &&
+      String(parsed.data.whitelabel_surcharge_bps) !== String(currentSys.whitelabel_surcharge_bps ?? "50")) ||
+    (parsed.data.whitelabel_free_threshold_usd !== undefined &&
+      String(parsed.data.whitelabel_free_threshold_usd) !== String(currentSys.whitelabel_free_threshold_usd ?? "20000"));
   const rpcEndpointsChanged = (
     [
       "solana_rpc_primary",
@@ -416,6 +424,7 @@ export async function PUT(request: Request) {
 
   if (
     feeChanged ||
+    whitelabelChanged ||
     treasuryChanged ||
     routerChanged ||
     deployerWalletChanged ||
@@ -537,6 +546,8 @@ export async function PUT(request: Request) {
     "confirmations_base_sepolia",
     "confirmations_litecoin",
     "confirmations_dogecoin",
+    "whitelabel_surcharge_bps",
+    "whitelabel_free_threshold_usd",
   ] as const;
 
   for (const pk of numericPolicyKeys) {
@@ -576,7 +587,7 @@ export async function PUT(request: Request) {
     deployerWalletChanged ||
     solanaGasWalletChanged
       ? "UPDATE_WALLET_OR_ROUTER"
-      : feeChanged
+      : feeChanged || whitelabelChanged
         ? "UPDATE_FEE_POLICY"
         : "UPDATE_INVOICE_POLICY";
 
@@ -598,6 +609,8 @@ export async function PUT(request: Request) {
       invoice_expiry_minutes: parsed.data.invoice_expiry_minutes,
       min_invoice_usd: parsed.data.min_invoice_usd,
       max_invoice_usd: parsed.data.max_invoice_usd,
+      whitelabel_surcharge_bps: parsed.data.whitelabel_surcharge_bps,
+      whitelabel_free_threshold_usd: parsed.data.whitelabel_free_threshold_usd,
       btc_fee_mode: parsed.data.btc_fee_mode,
     },
     ipAddress: ip,

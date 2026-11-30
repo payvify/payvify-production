@@ -464,6 +464,6 @@ export const de: TranslationDictionary = {
     apiReference: "REST-API Referenz v1",
     nonCustodialDisclaimer:
       "Payvify ist eine Non-Custodial-Orchestrierungs- und Blockchain-Indexierungssoftware. Payvify verwahrt niemals Gelder von Kunden oder Händlern.",
-    rightsReserved: "Payvify.io Carbon Architecture. Alle Rechte vorbehalten.",
+    rightsReserved: "Payvify. Alle Rechte vorbehalten.",
   },
 };
