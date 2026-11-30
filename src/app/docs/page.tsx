@@ -168,7 +168,9 @@ function Endpoint({ method, path }: { method: "GET" | "POST"; path: string }) {
   );
 }
 
-const sectionClass = "space-y-5 pt-10 border-t border-slate-800 scroll-mt-24";
+// cv-auto: sections below the fold are laid out only when they come near the
+// viewport (the reference is long), which keeps the first load light on phones.
+const sectionClass = "cv-auto space-y-5 pt-10 border-t border-slate-800 scroll-mt-24";
 const proseClass = "text-sm text-slate-300 leading-relaxed max-w-3xl";
 
 export default function ApiDocsPage() {

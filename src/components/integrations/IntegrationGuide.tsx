@@ -300,7 +300,7 @@ export function IntegrationGuide({
         )}
 
         {codeSamples.length > 0 && (
-          <section aria-labelledby="code" className="space-y-5">
+          <section aria-labelledby="code" className="cv-auto space-y-5">
             <SectionHeading
               id="code"
               lead="Copy the samples into your project and replace the database functions with your own. Keys come from environment variables, never from code."
@@ -329,7 +329,7 @@ export function IntegrationGuide({
           </section>
         )}
 
-        <section aria-labelledby="coins" className="space-y-5">
+        <section aria-labelledby="coins" className="cv-auto space-y-5">
           <SectionHeading id="coins" lead={entry.coinsNote ? <InlineText text={entry.coinsNote} /> : undefined}>
             Coins and networks
           </SectionHeading>
@@ -337,7 +337,7 @@ export function IntegrationGuide({
         </section>
 
         {entry.troubleshooting.length > 0 && (
-          <section aria-labelledby="troubleshooting" className="space-y-5">
+          <section aria-labelledby="troubleshooting" className="cv-auto space-y-5">
             <SectionHeading id="troubleshooting">Troubleshooting</SectionHeading>
             <div tabIndex={0} role="region" aria-labelledby="troubleshooting" className="table-wrapper">
               <table className="responsive-stack">
@@ -369,7 +369,7 @@ export function IntegrationGuide({
         )}
 
         {limitations.length > 0 && (
-          <section aria-labelledby="limitations" className="space-y-5">
+          <section aria-labelledby="limitations" className="cv-auto space-y-5">
             <SectionHeading id="limitations">Limitations</SectionHeading>
             <ul className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {limitations.map((item) => (
