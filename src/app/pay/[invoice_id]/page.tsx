@@ -17,6 +17,8 @@ import {
   type CheckoutInvoiceData,
 } from "@/components/CheckoutClient";
 import { AdSlotBanner } from "@/components/AdSlotBanner";
+import { getWhiteLabelStatus } from "@/lib/whitelabel";
+import { CheckoutBrandHeader, type CheckoutBranding } from "@/components/CheckoutBrandHeader";
 import { JsonLd } from "@/components/JsonLd";
 
 export const dynamic = "force-dynamic";
@@ -38,10 +40,22 @@ export default async function HostedCheckoutPage({
     notFound();
   }
 
-  const merchant = await queryOne<Pick<MerchantRow, "name">>(
-    "SELECT name FROM merchants WHERE id = $1",
+  const merchant = await queryOne<MerchantRow>(
+    "SELECT * FROM merchants WHERE id = $1",
     [invoice.merchant_id]
   );
+  // A white-label store's own branding replaces Payvify's (whitelabel.ts);
+  // its customers see no Payvify name, logo, link or ad.
+  const whiteLabel = merchant ? await getWhiteLabelStatus(merchant) : null;
+  const branding: CheckoutBranding | null =
+    merchant && whiteLabel?.active
+      ? {
+          brandName: whiteLabel.brandName || merchant.name,
+          logoUrl: whiteLabel.logoUrl,
+          accentColor: whiteLabel.accentColor,
+          supportEmail: whiteLabel.supportEmail,
+        }
+      : null;
 
   const verifyingSlot = await queryOne<AdSlotRow>(
     "SELECT * FROM ad_slots WHERE slot_key = 'checkout_verifying'"
@@ -57,9 +71,10 @@ export default async function HostedCheckoutPage({
       invoice.status === "pending" ? await listCustomerRailOptions(invoice) : [];
     return (
       <>
-        <JsonLd />
+        {!branding && <JsonLd />}
         <div className="max-w-2xl mx-auto px-4 sm:px-6 py-10 space-y-5">
-          <AdSlotBanner slotKey="checkout_top" />
+          {!branding && <AdSlotBanner slotKey="checkout_top" />}
+          {branding && <CheckoutBrandHeader branding={branding} />}
           <RailSelector
             invoice={{
               invoice_id: invoice.id,
@@ -78,7 +93,7 @@ export default async function HostedCheckoutPage({
             }}
             options={options}
           />
-          <AdSlotBanner slotKey="checkout_bottom" />
+          {!branding && <AdSlotBanner slotKey="checkout_bottom" />}
         </div>
       </>
     );
@@ -91,15 +106,16 @@ export default async function HostedCheckoutPage({
 
   return (
     <>
-      <JsonLd />
+      {!branding && <JsonLd />}
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-10 space-y-5">
-        <AdSlotBanner slotKey="checkout_top" />
+        {!branding && <AdSlotBanner slotKey="checkout_top" />}
 
         <CheckoutClient
           initialInvoice={initialData}
           dict={dict}
+          branding={branding}
           verifyingAdHtml={
-            verifyingSlot && Number(verifyingSlot.is_enabled) === 1
+            !branding && verifyingSlot && Number(verifyingSlot.is_enabled) === 1
               ? verifyingSlot.html_code
               : null
           }
@@ -108,7 +124,7 @@ export default async function HostedCheckoutPage({
           }
         />
 
-        <AdSlotBanner slotKey="checkout_bottom" />
+        {!branding && <AdSlotBanner slotKey="checkout_bottom" />}
       </div>
     </>
   );

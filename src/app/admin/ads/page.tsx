@@ -2,6 +2,7 @@ import React from "react";
 import { query, type AdSlotRow } from "@/lib/db";
 import { getUnlockedSuperAdmin } from "@/lib/admin-guard";
 import { AdminAdsClient } from "@/components/AdminAdsClient";
+import { AdminMediaUploader } from "@/components/AdminMediaUploader";
 
 export const dynamic = "force-dynamic";
 
@@ -14,5 +15,10 @@ export default async function AdminAdsPage() {
     "SELECT * FROM ad_slots ORDER BY slot_key ASC"
   );
 
-  return <AdminAdsClient initialSlots={slots} />;
+  return (
+    <div className="space-y-6">
+      <AdminMediaUploader />
+      <AdminAdsClient initialSlots={slots} />
+    </div>
+  );
 }

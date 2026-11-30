@@ -140,6 +140,14 @@ function connectingAddress(headers: Headers): string {
   return (headers.get("x-real-ip") || "").trim();
 }
 
+/**
+ * Whether the request reached the platform through Cloudflare, so that the
+ * other headers Cloudflare adds (such as `cf-ipcountry`) can be believed.
+ */
+export function isViaCloudflare(headers: Headers): boolean {
+  return isCloudflareIp(connectingAddress(headers));
+}
+
 export function resolveClientIp(headers: Headers): string {
   const connecting = connectingAddress(headers);
   const viaCloudflare = (headers.get("cf-connecting-ip") || "").trim();

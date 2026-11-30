@@ -159,11 +159,20 @@ export default async function AdminOverviewPage({
       two_fa_enabled: number;
       default_payout_wallet: string;
       store_count: number;
+      whitelabel_stores: number;
+      settled_usd: number;
+      whitelabel_fees_usd: number;
       created_at: string;
     }>(
       `SELECT u.id, u.username, u.role, u.status, u.is_verified, u.two_fa_enabled,
               u.default_payout_wallet, u.created_at,
-              COUNT(m.id)::int AS store_count
+              COUNT(m.id)::int AS store_count,
+              COUNT(m.id) FILTER (WHERE m.is_whitelabel = 1)::int AS whitelabel_stores,
+              COALESCE((SELECT SUM(i.base_amount) FROM invoices i JOIN merchants mm ON mm.id = i.merchant_id
+                        WHERE mm.user_id = u.id AND i.status = 'paid'
+                          AND COALESCE(i.kind, 'payment') <> 'fee_settlement'), 0)::float8 AS settled_usd,
+              COALESCE((SELECT SUM(f.amount_usd) FROM fee_ledger f
+                        WHERE f.user_id = u.id AND f.kind = 'surcharge'), 0)::float8 AS whitelabel_fees_usd
        FROM users u
        LEFT JOIN merchants m ON m.user_id = u.id
        GROUP BY u.id

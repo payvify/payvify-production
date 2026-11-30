@@ -3,6 +3,7 @@ import type { LockedInvoiceRow } from "./invoice-rail";
 import { execute, queryOne, type InvoiceRow } from "./db";
 import { getRuntimeConfig } from "./runtime-config";
 import { isUtxoNetwork } from "./chain-constants";
+import { getStoreSettledVolumeUsd, whiteLabelSurchargePercent } from "./whitelabel";
 import { deferTask } from "./defer";
 import { notifyPaymentConfirmed, notifyPaymentDetected } from "./telegram-notify";
 import { isSameWallet, owedFeePercentIfUncollected } from "./fee-ledger";
@@ -146,6 +147,21 @@ export async function settleInvoiceAsPaid(params: {
     ),
   });
 
+  // The white-label surcharge (whitelabel.ts), from the store's volume before
+  // this invoice. Read with SELECT * so it also works before the columns exist.
+  let surchargePercent = 0;
+  if ((invoice.kind ?? "payment") !== "fee_settlement") {
+    const store = await queryOne<Record<string, unknown>>("SELECT * FROM merchants WHERE id = $1", [invoice.merchant_id]);
+    if (Number(store?.is_whitelabel ?? 0) === 1) {
+      surchargePercent = whiteLabelSurchargePercent({
+        enabled: true,
+        settledVolumeUsd: await getStoreSettledVolumeUsd(invoice.merchant_id),
+        thresholdUsd: runtime.whitelabelFreeThresholdUsd,
+        surchargeBps: runtime.whitelabelSurchargeBps,
+      });
+    }
+  }
+
   let rowCount = 0;
   try {
     const res = await queryOne<{ updated: number }>(
@@ -188,6 +204,20 @@ export async function settleInvoiceAsPaid(params: {
             )
          ON CONFLICT DO NOTHING
          RETURNING 1
+       ),
+       surcharge AS (
+         INSERT INTO fee_ledger
+           (id, user_id, merchant_id, kind, amount_usd, invoice_id, network, note, created_at)
+         SELECT $12, m.user_id, upd.merchant_id, 'surcharge',
+                ROUND(upd.base_amount::numeric * $13::numeric / 100, 6),
+                upd.id, upd.network, 'White-label surcharge', $5
+         FROM upd
+         JOIN merchants m ON m.id = upd.merchant_id
+         WHERE $13::numeric > 0
+           AND upd.kind <> 'fee_settlement'
+           AND ROUND(upd.base_amount::numeric * $13::numeric / 100, 6) > 0
+         ON CONFLICT DO NOTHING
+         RETURNING 1
        )
        SELECT (SELECT COUNT(*) FROM upd)::int AS updated`,
       [
@@ -202,6 +232,8 @@ export async function settleInvoiceAsPaid(params: {
         `fl_${randomBytes(12).toString("hex")}`,
         owedFeePercent,
         invoice.network,
+        `fl_${randomBytes(12).toString("hex")}`,
+        surchargePercent,
       ]
     );
     rowCount = Number(res?.updated ?? 0);

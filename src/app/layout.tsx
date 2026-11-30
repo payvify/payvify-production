@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import "./globals.css";
 
 const plusJakarta = localFont({
@@ -34,6 +34,7 @@ import {
   CookieConsentProvider,
 } from "@/components/CookieConsentProvider";
 import { AffiliateRefCapture } from "@/components/AffiliateRefCapture";
+import { VisitBeacon } from "@/components/VisitBeacon";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_BASE_URL),
@@ -90,6 +91,9 @@ export default async function RootLayout({
   children: React.ReactNode;
 }) {
   const cookieStore = await cookies();
+  // Set by proxy.ts on /pay/*: a payment page is shown without the site's
+  // header, footer and banner.
+  const isCheckout = (await headers()).get("x-payvify-checkout") === "1";
   const locale = resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
   const dict = getDictionary(locale);
   const auth = await getAuthenticatedUser();
@@ -116,11 +120,14 @@ export default async function RootLayout({
           dict={dict}
         >
           <AffiliateRefCapture />
-          <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-2">
-            <AdSlotBanner slotKey="header_banner" className="my-1" />
-          </div>
+          <VisitBeacon />
+          {!isCheckout && (
+            <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-2">
+              <AdSlotBanner slotKey="header_banner" className="my-1" />
+            </div>
+          )}
 
-          <Header
+          {!isCheckout && <Header
             locale={locale}
             dict={dict}
             user={
@@ -128,11 +135,11 @@ export default async function RootLayout({
                 ? { username: auth.user.username, role: auth.user.role }
                 : null
             }
-          />
+          />}
 
           <main className="flex-1">{children}</main>
 
-          <Footer dict={dict} />
+          {!isCheckout && <Footer dict={dict} />}
         </CookieConsentProvider>
       </body>
     </html>

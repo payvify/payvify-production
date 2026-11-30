@@ -64,6 +64,10 @@ export async function GET(request: Request) {
   const rawSystemSettings = await getSystemSettingsMap();
   const sanitizedSystemSettings: Record<string, string> = {};
   for (const [k, v] of Object.entries(rawSystemSettings)) {
+    // The visit-counting salt is deleted after its day so that day's visitor
+    // hashes can never be recomputed; a copy in a backup file would undo that.
+    // A restore does not need it: every day creates its own.
+    if (k.startsWith("analytics_salt_")) continue;
     if (
       // Anything that can carry a credential: encrypted values, keys, tokens,
       // and provider URLs (a Bitcoin or RPC endpoint URL may embed an API key).

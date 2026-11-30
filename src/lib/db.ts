@@ -59,6 +59,8 @@ export interface UserRow {
   telegram_username?: string | null;
   /** JSON object of notification switches; see telegram.ts. */
   telegram_prefs?: string | null;
+  /** JSON: the guided tour's state per area ("dismissed" when "Don't show again" was chosen). */
+  guided_tour_state?: string | null;
   /** A chat that pressed Start but still needs confirming (2FA accounts). */
   telegram_pending_chat_id?: string | null;
   telegram_pending_username?: string | null;
@@ -138,6 +140,12 @@ export interface MerchantRow {
   litecoin_payout_address?: string;
   dogecoin_payout_address?: string;
   tron_payout_address?: string;
+  /** White-label checkout (whitelabel.ts). */
+  is_whitelabel?: number;
+  whitelabel_brand_name?: string | null;
+  whitelabel_logo_asset?: string | null;
+  whitelabel_accent_color?: string | null;
+  whitelabel_support_email?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -457,6 +465,30 @@ export interface ContactMessageRow {
   ip_hash: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/**
+ * One page view (see analytics.ts). There is no address and no user agent:
+ * `visitor_hash` is made with that day's salt, and once the salt is deleted it
+ * can no longer be matched to anyone.
+ */
+export interface PageViewRow {
+  id: string;
+  /** TIMESTAMPTZ, which pg returns as a Date. */
+  created_at: Date;
+  /** UTC day of the view. A DATE comes back from pg as a local-time Date; select it with to_char. */
+  day: Date;
+  /** The route path; checkout and profile paths are grouped, so no id or username is kept. */
+  path: string;
+  referrer_host: string | null;
+  /** ISO 3166-1 alpha-2, or NULL when unknown. */
+  country: string | null;
+  device: "mobile" | "tablet" | "desktop";
+  browser: string;
+  visitor_hash: string;
+  utm_source: string | null;
+  utm_medium: string | null;
+  utm_campaign: string | null;
 }
 
 declare global {
@@ -1180,6 +1212,55 @@ const ALT_CHAIN_PAYOUTS_DDL = `
   ALTER TABLE merchants ADD COLUMN IF NOT EXISTS tron_payout_address TEXT NOT NULL DEFAULT '';
 `;
 
+const WHITELABEL_MEDIA_TOUR_DDL = `
+  ALTER TABLE merchants ADD COLUMN IF NOT EXISTS is_whitelabel INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE merchants ADD COLUMN IF NOT EXISTS whitelabel_brand_name TEXT;
+  ALTER TABLE merchants ADD COLUMN IF NOT EXISTS whitelabel_logo_asset TEXT;
+  ALTER TABLE merchants ADD COLUMN IF NOT EXISTS whitelabel_accent_color TEXT;
+  ALTER TABLE merchants ADD COLUMN IF NOT EXISTS whitelabel_support_email TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS guided_tour_state TEXT;
+  CREATE TABLE IF NOT EXISTS image_assets (
+    id TEXT PRIMARY KEY,
+    owner_type TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    content_type TEXT NOT NULL,
+    bytes BYTEA NOT NULL,
+    width INTEGER,
+    height INTEGER,
+    size_bytes INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_image_assets_owner ON image_assets (owner_type, owner_id);
+  ALTER TABLE image_assets ENABLE ROW LEVEL SECURITY;
+`;
+
+/**
+ * Visit counting without cookies (see analytics.ts): one row per page view,
+ * with no address and no user agent. The report reads by day range and the
+ * live count and retention read by time. No policies: the table is reachable
+ * only through this server's connection, never through the public API roles.
+ */
+const PAGE_VIEWS_DDL = `
+  CREATE TABLE IF NOT EXISTS page_views (
+    id TEXT PRIMARY KEY,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    day DATE NOT NULL,
+    path TEXT NOT NULL,
+    referrer_host TEXT,
+    country TEXT,
+    device TEXT NOT NULL,
+    browser TEXT NOT NULL,
+    visitor_hash TEXT NOT NULL,
+    utm_source TEXT,
+    utm_medium TEXT,
+    utm_campaign TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_page_views_created ON page_views (created_at);
+  CREATE INDEX IF NOT EXISTS idx_page_views_day_path ON page_views (day, path);
+  ALTER TABLE page_views ENABLE ROW LEVEL SECURITY;
+`;
+
 const MARKED_SCHEMA_MIGRATIONS: ReadonlyArray<{ key: string; sql: string }> = [
   { key: "schema_paid_tx_unique_v1", sql: PAID_TX_UNIQUE_INDEX_DDL },
   {
@@ -1196,6 +1277,10 @@ const MARKED_SCHEMA_MIGRATIONS: ReadonlyArray<{ key: string; sql: string }> = [
   // Payout addresses for Litecoin, Dogecoin and TRON. A constant default makes
   // each ADD COLUMN a catalog change: no table rewrite.
   { key: "schema_alt_chain_payouts_v1", sql: ALT_CHAIN_PAYOUTS_DDL },
+  // White-label checkout settings, uploaded images (stored as WebP) and the
+  // guided tour's per-user state.
+  { key: "schema_whitelabel_media_tour_v1", sql: WHITELABEL_MEDIA_TOUR_DDL },
+  { key: "schema_page_views_v1", sql: PAGE_VIEWS_DDL },
 ];
 
 async function applyMarkedSchemaMigrations(): Promise<void> {

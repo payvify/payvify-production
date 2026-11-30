@@ -5,6 +5,8 @@ import { WEBHOOK_MAX_ATTEMPTS, dispatchInvoiceWebhook } from "@/lib/webhooks";
 import { inspectDeployerGasBalances } from "@/lib/deployer-gas";
 import { sendAdminTelegramAlert } from "@/lib/runtime-config";
 import { sweepInvoicesAwaitingPayment } from "@/lib/invoice-verification";
+import { utcDay } from "@/lib/analytics";
+import { deleteAnalyticsSaltsBefore, purgeExpiredPageViews } from "@/lib/analytics-store";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -168,6 +170,22 @@ export async function GET(request: Request) {
     [startedAt, startedAt + 5 * 60_000]
   );
 
+  // 6. Visit counting: page views past the retention period, and earlier days'
+  //    hash salts, which the first view of each day normally deletes already
+  //    (a day without visits would otherwise leave the previous salt behind).
+  let purgedPageViews = 0;
+  let purgedAnalyticsSalts = 0;
+  try {
+    purgedPageViews = await purgeExpiredPageViews(new Date(startedAt));
+    purgedAnalyticsSalts = await deleteAnalyticsSaltsBefore(utcDay(new Date(startedAt)));
+  } catch (err) {
+    // Statistics housekeeping must never fail the payment maintenance above.
+    console.error(
+      "[Payvify Cron] Visit statistics cleanup failed:",
+      err instanceof Error ? err.message : err
+    );
+  }
+
   return NextResponse.json(
     {
       ok: true,
@@ -185,6 +203,8 @@ export async function GET(request: Request) {
       lowGasWallets: lowGas,
       purgedRateLimits: rateLimitPurge.rowCount,
       purgedOtpChallenges: otpPurge.rowCount,
+      purgedPageViews,
+      purgedAnalyticsSalts,
     },
     {
       status: 200,

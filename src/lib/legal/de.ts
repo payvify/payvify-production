@@ -159,6 +159,7 @@ export const legalDe: LegalLocaleBundle = {
           "Händler- & Freelancer-Konfiguration: Öffentliche Auszahlungsadressen für EVM (0x...), Solana (Base58) und Bitcoin (bc1... / 1... / 3...), optionale öffentliche Profil-Biografie, Shop-Namen, Webhook-Ziel-URLs sowie AES-256-GCM-verschlüsselte API-Schlüssel und Webhook-Geheimnisse.",
           "Rechnungs- & Abwicklungstelemetrie: Bestellnummern, Token-Beträge, gewähltes Blockchain-Netzwerk (EVM, Solana oder Bitcoin), öffentliche Zahler-Wallet-Adresse, öffentlicher Transaktions-Hash (tx_hash), Blockbestätigungen und HTTP-Webhook-Protokolle.",
           "Sicherheits- & Missbrauchsschutzprotokolle: Client-IP-Adresse, gekürzter User-Agent, Rate-Limit-Zähler und Authentifizierungsereignisse zur Abwehr von Brute-Force- und Replay-Angriffen.",
+          "Besuchsstatistik: Cookiefreie Zählung von Seitenaufrufen (Seite, verweisende Website, Land, Gerätetyp, Browserfamilie und Kampagnen-Tags), 400 Tage lang gespeichert; IP-Adressen und User-Agent-Zeichenketten werden nicht gespeichert, und Besucher werden über einen Hash gezählt, dessen zufälliger Schlüssel täglich wechselt und anschließend gelöscht wird, sodass Besuche nicht tageübergreifend verknüpft werden können.",
         ],
       },
       {

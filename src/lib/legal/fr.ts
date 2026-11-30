@@ -159,6 +159,7 @@ export const legalFr: LegalLocaleBundle = {
           "Configuration Marchand et Freelance : Adresses publiques de réception EVM (0x...), Solana (Base58) et Bitcoin (bc1... / 1... / 3...), biographie publique facultative, noms de boutiques, URL de rappel webhook, et Clés API / Secrets Webhook chiffrés en AES-256-GCM.",
           "Télémétrie de Facturation et Règlement : Identifiants de commande, montants en jetons, réseau blockchain choisi (EVM, Solana ou Bitcoin), adresse publique du portefeuille payeur, hachage public de transaction (tx_hash), nombre de confirmations de blocs et journaux HTTP de livraison webhook.",
           "Journaux de Sécurité et Anti-Abus : Adresse IP cliente, chaîne User-Agent tronquée, compteurs de limitation de débit et événements d'authentification requis pour bloquer les attaques par force brute et par rejeu.",
+          "Statistiques de Visites : Comptage des pages vues sans cookies (page, site référent, pays, type d'appareil, famille de navigateur et balises de campagne), conservé pendant 400 jours ; aucune adresse IP ni chaîne User-Agent n'est stockée, et les visiteurs sont comptés au moyen d'un hachage dont la clé aléatoire change chaque jour puis est supprimée, de sorte que les visites ne peuvent pas être reliées d'un jour à l'autre.",
         ],
       },
       {

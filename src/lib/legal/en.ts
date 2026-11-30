@@ -159,6 +159,7 @@ export const legalEn: LegalLocaleBundle = {
           "Merchant & Freelancer Configuration: Public EVM (0x...), Solana (Base58), and Bitcoin (bc1... / 1... / 3...) payout wallet addresses, optional public profile bio, store names, webhook callback URLs, and AES-256-GCM encrypted Store API Keys and Webhook Secrets.",
           "Invoice & Settlement Telemetry: Order IDs, token amounts, selected blockchain network (EVM, Solana, or Bitcoin), public payer wallet address, public blockchain transaction hash or signature (tx_hash), confirmation count, and webhook HTTP delivery logs.",
           "Security & Anti-Abuse Logs: Client IP address, user-agent string (truncated), rate-limit counters, and authentication security events required to block brute-force and replay attacks.",
+          "Visit Statistics: Cookie-less page-view counts (page, referring site, country, device type, browser family and campaign tags), kept for 400 days; no IP address or user-agent string is stored, and visitors are counted with a hash whose random key changes daily and is then deleted, so visits cannot be linked across days.",
         ],
       },
       {

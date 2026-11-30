@@ -17,6 +17,7 @@ import { getMerchantAffiliateDashboardView } from "@/lib/affiliates";
 import { decryptAesGcm } from "@/lib/security";
 import { getRuntimeConfig } from "@/lib/runtime-config";
 import { describeStorePaymentMethods } from "@/lib/payment-methods";
+import { getWhiteLabelStatus } from "@/lib/whitelabel";
 import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
 import { JsonLd } from "@/components/JsonLd";
 import { MerchantDashboardClient } from "@/components/MerchantDashboardClient";
@@ -68,6 +69,9 @@ export default async function MerchantDashboardPage({
     )
   );
 
+  // White-label settings and progress of the first store (the card shown).
+  const whiteLabel = rawStores[0] ? await getWhiteLabelStatus(rawStores[0]) : null;
+
   const storeIds = rawStores.map((s) => s.id);
   let invoices: InvoiceRow[] = [];
   if (storeIds.length > 0) {
@@ -102,7 +106,7 @@ export default async function MerchantDashboardPage({
   );
   const owedRow = await queryOne<{ owed: number }>(
     `SELECT COALESCE(SUM(amount_usd), 0)::float8 AS owed
-     FROM fee_ledger WHERE user_id = $1 AND kind = 'accrual'`,
+     FROM fee_ledger WHERE user_id = $1 AND kind IN ('accrual', 'surcharge')`,
     [auth.user.id]
   );
   const earnings = {
@@ -158,6 +162,8 @@ export default async function MerchantDashboardPage({
         stores={safeStores}
         invoices={invoices}
         paymentMethods={paymentMethods}
+        whiteLabel={whiteLabel}
+        whitelabelSurchargeBps={(await getRuntimeConfig()).whitelabelSurchargeBps}
         earnings={earnings}
         webhookLogs={webhookLogs}
         affiliateData={affiliateData}

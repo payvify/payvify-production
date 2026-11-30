@@ -6,6 +6,7 @@ import {
   ShieldAlert,
   LayoutDashboard,
   Activity,
+  ChartLine,
   FileText,
 } from "lucide-react";
 import { getAuthenticatedUser } from "@/lib/auth-server";
@@ -83,6 +84,11 @@ export default async function AdminLayout({
       href: "/admin",
       label: "Master Control Center",
       icon: LayoutDashboard,
+    },
+    {
+      href: "/admin/analytics",
+      label: "Visitor Analytics",
+      icon: ChartLine,
     },
     {
       href: "/admin/blog",

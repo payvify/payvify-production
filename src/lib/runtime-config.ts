@@ -103,6 +103,10 @@ export interface ResolvedRuntimeConfig {
     securityAlerts: boolean;
   };
   coingeckoApiKey: string;
+  /** White-label surcharge recorded per paid invoice under the free threshold, in bps. */
+  whitelabelSurchargeBps: number;
+  /** Settled volume (USD) from which white-label is free. */
+  whitelabelFreeThresholdUsd: number;
   etherscanApiKey: string;
   externalAmlApiKey: string;
   maintenanceCheckoutPaused: boolean;
@@ -500,6 +504,8 @@ function buildResolvedConfig(
       securityAlerts: sysMap.alert_security !== "false",
     },
     coingeckoApiKey,
+    whitelabelSurchargeBps: Math.round(clampNumber(sysMap.whitelabel_surcharge_bps, 50, 0, 200)),
+    whitelabelFreeThresholdUsd: clampNumber(sysMap.whitelabel_free_threshold_usd, 20000, 0, 10000000),
     etherscanApiKey,
     externalAmlApiKey,
     maintenanceCheckoutPaused,

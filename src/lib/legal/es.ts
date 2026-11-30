@@ -159,6 +159,7 @@ export const legalEs: LegalLocaleBundle = {
           "Configuración de Comerciante y Freelancer: Direcciones públicas de cobro EVM (0x...), Solana (Base58) y Bitcoin (bc1... / 1... / 3...), biografía pública opcional, nombres de tiendas, URLs de retorno de webhooks, y Claves API y Secretos de Webhook cifrados mediante AES-256-GCM.",
           "Telemetría de Facturas y Liquidación: Identificadores de pedido, importes en tokens, red blockchain seleccionada (EVM, Solana o Bitcoin), dirección pública de la billetera pagadora, hash público de transacción (tx_hash), confirmaciones de bloque y registros HTTP de entrega de webhooks.",
           "Registros de Seguridad y Antiabuso: Dirección IP del cliente, cadena User-Agent truncada, contadores de límite de tasa y eventos de seguridad de autenticación necesarios para bloquear ataques de fuerza bruta y repetición.",
+          "Estadísticas de Visitas: Recuento de páginas vistas sin cookies (página, sitio de referencia, país, tipo de dispositivo, familia de navegador y etiquetas de campaña), conservado durante 400 días; no se almacenan direcciones IP ni cadenas User-Agent, y los visitantes se cuentan mediante un hash cuya clave aleatoria cambia cada día y después se elimina, de modo que las visitas no pueden vincularse entre días distintos.",
         ],
       },
       {

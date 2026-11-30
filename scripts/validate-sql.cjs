@@ -111,12 +111,21 @@ async function main() {
         shadowed.push(table);
       }
     }
+    // A table that a pending change creates does not exist yet. It is made a
+    // temporary table as well, so nothing is added to the live schema even
+    // inside the rolled-back transaction. (A temporary table cannot reference a
+    // live one, so such a change must carry no foreign key; none does.)
+    const created = [];
     for (const m of pending) {
-      await c.query(m.sql);
+      const sql = m.sql.replace(/CREATE TABLE IF NOT EXISTS\s+([a-z_][a-z0-9_]*)/gi, (_, name) => {
+        if (!shadowed.includes(name.toLowerCase())) created.push(name.toLowerCase() + " (new)");
+        return "CREATE TEMP TABLE IF NOT EXISTS " + name;
+      });
+      await c.query(sql);
     }
     console.log(
       "pending schema changes applied to temporary copies (rolled back afterwards): " +
-        (pending.length ? pending.map((m) => m.key).join(", ") + " on " + (shadowed.join(", ") || "new tables") : "none")
+        (pending.length ? pending.map((m) => m.key).join(", ") + " on " + [...shadowed, ...created].join(", ") : "none")
     );
     let n = 0;
     for (const file of files) {

@@ -20,6 +20,8 @@ import { TelegramNotificationsCard } from "./TelegramNotificationsCard";
 import { AffiliateDashboardPanel } from "./AffiliateDashboardPanel";
 import { OnboardingChecklist } from "./OnboardingChecklist";
 import { PaymentMethodsPanel } from "./PaymentMethodsPanel";
+import { WhiteLabelCard } from "./WhiteLabelCard";
+import type { WhiteLabelStatus } from "@/lib/whitelabel";
 import type { PaymentMethod } from "@/lib/payment-methods";
 
 type SafeStore = Omit<
@@ -46,6 +48,9 @@ interface MerchantDashboardProps {
   invoices: InvoiceRow[];
   /** Per store id: what its customers can pay with right now. */
   paymentMethods: Record<string, PaymentMethod[]>;
+  /** White-label settings and progress of the first store. */
+  whiteLabel?: WhiteLabelStatus | null;
+  whitelabelSurchargeBps?: number;
   /** Totals over the whole history (paid customer payments only). */
   earnings: { paidCount: number; grossUsd: number; feesUsd: number; netUsd: number };
   webhookLogs: WebhookLogRow[];
@@ -62,6 +67,8 @@ export function MerchantDashboardClient({
   stores,
   invoices,
   paymentMethods,
+  whiteLabel,
+  whitelabelSurchargeBps = 50,
   earnings,
   webhookLogs,
   affiliateData,
@@ -271,6 +278,17 @@ export function MerchantDashboardClient({
           <PaymentMethodsPanel
             methods={paymentMethods[stores[0].id]}
             storeName={stores[0].name}
+          />
+        </div>
+      )}
+
+      {mode !== "affiliates" && stores[0] && whiteLabel && (
+        <div className="mb-6">
+          <WhiteLabelCard
+            storeId={stores[0].id}
+            storeName={stores[0].name}
+            initialStatus={whiteLabel}
+            surchargeBps={whitelabelSurchargeBps}
           />
         </div>
       )}

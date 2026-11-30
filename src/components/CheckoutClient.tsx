@@ -40,6 +40,7 @@ import {
   PaymentSummaryLine,
 } from "./CheckoutSafety";
 import { PayvifyLogo } from "./PayvifyLogo";
+import { CheckoutBrandMark, type CheckoutBranding } from "./CheckoutBrandHeader";
 
 export interface CheckoutInvoiceData {
   invoice_id: string;
@@ -130,6 +131,8 @@ declare global {
 interface CheckoutClientProps {
   initialInvoice: CheckoutInvoiceData;
   dict: TranslationDictionary;
+  /** A white-label store's branding, shown instead of Payvify's. */
+  branding?: CheckoutBranding | null;
   verifyingAdHtml?: string | null;
   verifyingAdRequiresConsent?: boolean;
 }
@@ -153,6 +156,7 @@ function encodeU64Le(val: bigint): Uint8Array {
 export function CheckoutClient({
   initialInvoice,
   dict,
+  branding = null,
   verifyingAdHtml,
   verifyingAdRequiresConsent = false,
 }: CheckoutClientProps) {
@@ -938,7 +942,11 @@ export function CheckoutClient({
       {/* Top Status Bar */}
       <div className="px-6 py-4 bg-carbon-950/85 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <PayvifyLogo variant="mark" size="sm" />
+          {branding ? (
+            <CheckoutBrandMark branding={branding} />
+          ) : (
+            <PayvifyLogo variant="mark" size="sm" />
+          )}
           <div>
             <h1 className="text-sm font-bold text-white">
               {invoice.merchant_name}
@@ -1441,7 +1449,7 @@ export function CheckoutClient({
                         invoice.router_address && (
                           <div className="flex justify-between py-1.5 border-b border-slate-800/70">
                             <span className="text-slate-400">
-                              PayvifyRouter Contract:
+                              {branding ? "Payment Router Contract:" : "PayvifyRouter Contract:"}
                             </span>
                             <span className="font-mono text-sky-300">
                               {invoice.router_address.slice(0, 8)}...
@@ -1512,7 +1520,7 @@ export function CheckoutClient({
                             Scan to open this checkout in your mobile wallet
                           </div>
                           <p>
-                            This invoice settles through the PayvifyRouter
+                            This invoice settles through the {branding ? "payment router" : "PayvifyRouter"}
                             contract, which pays the merchant and the protocol
                             fee in one transaction. Scan the code with your
                             phone, open the page in your wallet&apos;s browser
@@ -1697,7 +1705,13 @@ export function CheckoutClient({
 
         <div className="pt-4 border-t border-slate-800/70 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-500">
           <span>{dict.checkout.nonCustodialNotice}</span>
-          <PayvifyLogo variant="full" size="sm" className="opacity-90 shrink-0" />
+          {branding ? (
+            branding.supportEmail ? (
+              <span className="text-slate-400">Questions? {branding.supportEmail}</span>
+            ) : null
+          ) : (
+            <PayvifyLogo variant="full" size="sm" className="opacity-90 shrink-0" />
+          )}
         </div>
       </div>
     </div>

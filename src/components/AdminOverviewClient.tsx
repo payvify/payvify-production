@@ -24,6 +24,10 @@ export interface AdminUserSummary {
   two_fa_enabled: number;
   default_payout_wallet: string;
   store_count: number;
+  /** Stores with white-label on, paid volume and white-label surcharges recorded. */
+  whitelabel_stores?: number;
+  settled_usd?: number;
+  whitelabel_fees_usd?: number;
   created_at: string;
 }
 
@@ -422,6 +426,11 @@ export function AdminOverviewClient({
                     </td>
                     <td data-label="Stores" className="font-mono text-xs">
                       {m.store_count}
+                      {Number(m.whitelabel_stores ?? 0) > 0 && (
+                        <span className="block text-[10px] font-sans text-sky-300" title="White-label stores, paid volume and surcharges recorded">
+                          White-label x{m.whitelabel_stores}: ${Number(m.settled_usd ?? 0).toLocaleString("en-US", { maximumFractionDigits: 0 })} settled, ${Number(m.whitelabel_fees_usd ?? 0).toFixed(2)} surcharge
+                        </span>
+                      )}
                     </td>
                     <td data-label="2FA" className="text-xs">
                       {m.two_fa_enabled === 1 ? (
