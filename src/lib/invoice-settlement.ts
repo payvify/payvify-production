@@ -82,11 +82,15 @@ async function runPostSettlementEffects(invoice: InvoiceRow): Promise<void> {
   if (invoice.kind === "fee_settlement") return;
 
   await recordAffiliateCommissionForInvoice(invoice.id);
-  await dispatchInvoiceWebhook(invoice.id);
+  // The merchant's endpoint may take up to 8 seconds: the webhook goes out
+  // after the response, so a status poll or a payment check never waits for
+  // it. Cron runs wait for it before they finish (see defer.ts), and a
+  // delivery cut off before it was recorded is sent by the next sweep.
+  deferTask("dispatch-invoice-webhook", () => dispatchInvoiceWebhook(invoice.id));
 }
 
 export type SettlementOutcome =
-  /** This call moved the invoice to `paid` and dispatched webhook / commission. */
+  /** This call moved the invoice to `paid`, recorded the commission and queued the webhook. */
   | "settled"
   /** The invoice was already `paid`; nothing changed. */
   | "already_paid"
@@ -277,8 +281,9 @@ export async function releaseRejectedTxHint(
 
 /**
  * How long after its payment window closes an invoice can still be settled by a
- * payment that demonstrably belongs to it. Longer than a day so that even a
- * once-daily maintenance run checks every expired invoice at least once.
+ * payment that demonstrably belongs to it. The payment sweep runs every 15
+ * minutes; the period is longer than a day so that even the daily maintenance
+ * run alone (should the sweep schedule stop) checks every expired invoice.
  */
 export const LATE_PAYMENT_GRACE_MS = 26 * 60 * 60 * 1000;
 
@@ -343,26 +348,48 @@ export async function markInvoiceConfirming(params: {
   }
 
   const verifiedAt = new Date().toISOString();
-  const updated = await queryOne<{ tx_verified_at: string | null }>(
-    `UPDATE invoices
-     SET status = 'confirming',
-         tx_hash = $1,
-         payer_wallet = COALESCE($2, payer_wallet),
-         confirmations = $3,
-         metadata_json = $4,
-         tx_verified_at = COALESCE(tx_verified_at, $6)
-     WHERE id = $5 AND status != 'paid' AND network = $7
-     RETURNING tx_verified_at`,
-    [
-      txHash,
-      params.payerWallet ?? null,
-      params.confirmations,
-      params.metadataJson,
-      invoice.id,
-      verifiedAt,
-      invoice.network,
-    ]
-  );
+  const values = [
+    txHash,
+    params.payerWallet ?? null,
+    params.confirmations,
+    params.metadataJson,
+    invoice.id,
+    verifiedAt,
+    invoice.network,
+  ];
+  let updated: { tx_verified_at: string | null } | null;
+  try {
+    updated = await queryOne<{ tx_verified_at: string | null }>(
+      `UPDATE invoices
+       SET status = 'confirming',
+           tx_hash = $1,
+           payer_wallet = COALESCE($2, payer_wallet),
+           confirmations = $3,
+           metadata_json = $4,
+           tx_verified_at = COALESCE(tx_verified_at, $6)
+       WHERE id = $5 AND status != 'paid' AND network = $7
+       RETURNING tx_verified_at`,
+      values
+    );
+  } catch (err) {
+    // An expired invoice whose late payment was matched to it (a submitted
+    // hash) cannot reopen while a newer open invoice asks for the same amount
+    // on the same address (idx_invoices_open_amount_unique). Its progress is
+    // recorded without reopening it; the late-payment window still settles it
+    // once the confirmations are reached (expired -> paid leaves the index).
+    if (!isUniqueViolation(err)) throw err;
+    updated = await queryOne<{ tx_verified_at: string | null }>(
+      `UPDATE invoices
+       SET tx_hash = $1,
+           payer_wallet = COALESCE($2, payer_wallet),
+           confirmations = $3,
+           metadata_json = $4,
+           tx_verified_at = COALESCE(tx_verified_at, $6)
+       WHERE id = $5 AND status != 'paid' AND network = $7
+       RETURNING tx_verified_at`,
+      values
+    );
+  }
 
   // The first time this payment is seen (the stored timestamp is the one just
   // written), the merchant hears about it once; later polls only add confirmations.

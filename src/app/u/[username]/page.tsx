@@ -2,18 +2,31 @@ import React from "react";
 import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
 import type { Metadata } from "next";
-import {
-  getPlatformSettings,
-  getEffectiveFeePercent,
-  queryOne,
-  type UserRow,
-  type MerchantRow,
-} from "@/lib/db";
+import { queryOne, type UserRow, type MerchantRow } from "@/lib/db";
+import { getRuntimeConfig } from "@/lib/runtime-config";
+import { toSafeStore } from "@/lib/merchant-scope";
+import { readPaymentLinkQuery, verifyPaymentLink } from "@/lib/payment-links";
+import { listStoreRails } from "@/app/dashboard/links/store-rails";
 import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
-import { PublicProfileClient } from "@/components/PublicProfileClient";
+import {
+  PublicProfileClient,
+  type PublicProfileRail,
+} from "@/components/PublicProfileClient";
 import { JsonLd } from "@/components/JsonLd";
 
 export const dynamic = "force-dynamic";
+
+type SearchParams = Record<string, string | string[] | undefined>;
+
+function cleanUsernameParam(raw: string): string {
+  let value = raw;
+  try {
+    value = decodeURIComponent(raw);
+  } catch {
+    // keep the raw segment
+  }
+  return value.replace(/^@/, "").trim();
+}
 
 export async function generateMetadata({
   params,
@@ -21,21 +34,21 @@ export async function generateMetadata({
   params: Promise<{ username: string }>;
 }): Promise<Metadata> {
   const { username } = await params;
-  const clean = decodeURIComponent(username).replace(/^@/, "").trim();
+  const clean = cleanUsernameParam(username);
   const user = await queryOne<Pick<UserRow, "username" | "bio">>(
     "SELECT username, bio FROM users WHERE LOWER(username) = LOWER($1) AND status = 'active'",
     [clean]
   );
 
   if (!user) {
-    return { title: "Freelancer Profile Not Found" };
+    return { title: "Payment Page Not Found" };
   }
 
   return {
-    title: `Pay @${user.username} Directly in USDC & USDT`,
+    title: `Pay @${user.username} in crypto`,
     description:
       user.bio ||
-      `Send instant non-custodial USDC or USDT payments directly to @${user.username} via Payvify.`,
+      `Pay @${user.username} in USDC, USDT, Bitcoin, Ether, Solana and more. The payment goes straight to their own wallet through Payvify.`,
     alternates: {
       canonical: `/@${encodeURIComponent(user.username)}`,
     },
@@ -44,14 +57,17 @@ export async function generateMetadata({
 
 export default async function PublicFreelancerProfilePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ username: string }>;
+  searchParams: Promise<SearchParams>;
 }) {
   const { username } = await params;
-  const cleanUsername = decodeURIComponent(username).replace(/^@/, "").trim();
+  const sp = await searchParams;
+  const cleanUsername = cleanUsernameParam(username);
 
-  const user = await queryOne<UserRow>(
-    "SELECT * FROM users WHERE LOWER(username) = LOWER($1) AND status = 'active'",
+  const user = await queryOne<Pick<UserRow, "id" | "username" | "bio" | "is_verified">>(
+    "SELECT id, username, bio, is_verified FROM users WHERE LOWER(username) = LOWER($1) AND status = 'active'",
     [cleanUsername]
   );
 
@@ -59,27 +75,45 @@ export default async function PublicFreelancerProfilePage({
     notFound();
   }
 
-  const primaryStore = await queryOne<
-    Pick<
-      MerchantRow,
-      "wallet_base" | "solana_payout_address" | "bitcoin_payout_address"
-    >
-  >(
-    "SELECT wallet_base, solana_payout_address, bitcoin_payout_address FROM merchants WHERE user_id = $1 ORDER BY created_at ASC LIMIT 1",
+  // The public page is paid into the account's first store. Its secrets
+  // are removed at once and nothing of it but the coin list reaches the page.
+  const storeRow = await queryOne<MerchantRow>(
+    "SELECT * FROM merchants WHERE user_id = $1 ORDER BY created_at ASC LIMIT 1",
     [user.id]
   );
+  const primaryStore = storeRow ? toSafeStore(storeRow) : null;
 
-  const wallet = primaryStore?.wallet_base || user.default_payout_wallet;
-  const walletPreview = `${wallet.slice(0, 8)}...${wallet.slice(-6)}`;
-  const hasSolanaWallet = Boolean(
-    primaryStore?.solana_payout_address?.trim()
-  );
-  const hasBitcoinWallet = Boolean(
-    primaryStore?.bitcoin_payout_address?.trim()
-  );
+  const runtime = await getRuntimeConfig();
+  let rails: PublicProfileRail[] = [];
+  if (primaryStore) {
+    try {
+      rails = (await listStoreRails(primaryStore, user.id))
+        .filter((rail) => rail.available)
+        .map((rail) => ({
+          key: rail.key,
+          network: rail.network,
+          currency: rail.currency,
+          label: rail.label,
+        }));
+    } catch {
+      rails = [];
+    }
+  }
 
-  const settings = await getPlatformSettings();
-  const activeFeePercent = getEffectiveFeePercent(settings);
+  // A link from the dashboard: locked when its signature matches, otherwise
+  // only a suggestion the payer may change.
+  const link = readPaymentLinkQuery(sp);
+  const locked =
+    link.sig !== "" &&
+    link.values.amount !== null &&
+    verifyPaymentLink({
+      username: user.username,
+      amount: link.values.amount,
+      currency: link.values.currency,
+      note: link.values.note,
+      coin: link.values.coin,
+      sig: link.sig,
+    });
 
   const cookieStore = await cookies();
   const locale = resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
@@ -102,11 +136,20 @@ export default async function PublicFreelancerProfilePage({
           username: user.username,
           bio: user.bio ?? null,
           isVerified: Number(user.is_verified) === 1,
-          payoutWalletPreview: walletPreview,
-          hasSolanaWallet,
-          hasBitcoinWallet,
+          hasStore: Boolean(primaryStore),
         }}
-        activeFeePercent={activeFeePercent}
+        activeFeePercent={runtime.effectiveFeePercent}
+        rails={rails}
+        link={{
+          amount: link.values.amount,
+          currency: link.values.currency,
+          note: link.values.note,
+          coin: link.values.coin,
+          locked,
+          sig: locked ? link.sig : "",
+          tampered: link.sig !== "" && !locked,
+        }}
+        minAmountUsd={runtime.minInvoiceUsd}
       />
     </>
   );

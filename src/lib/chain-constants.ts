@@ -472,7 +472,8 @@ export const SUPPORTED_EVM_NETWORKS: Record<EvmNetworkKey, EvmNetworkConfig> = {
 
 /**
  * Preserve `SUPPORTED_NETWORKS` for EVM callers while providing `ALL_SUPPORTED_NETWORKS`
- * across all 7 chains (Base, Polygon, Arbitrum, BSC, Solana, Bitcoin, Base Sepolia).
+ * across all 10 networks: Base, Polygon, Arbitrum, BNB Smart Chain, Solana,
+ * Bitcoin, Litecoin, Dogecoin, TRON and the Base Sepolia testnet.
  */
 export const SUPPORTED_NETWORKS = SUPPORTED_EVM_NETWORKS;
 
@@ -739,8 +740,9 @@ export function getUnifiedNetworkConfig(
 }
 
 export function getEnabledNetworks(): EvmNetworkConfig[] {
+  // The same rule as isTestnetEnabled (testnet.ts): off unless explicitly "true".
   const enableTestnet =
-    (process.env.NEXT_PUBLIC_ENABLE_TESTNET ?? "true").toLowerCase() === "true";
+    (process.env.NEXT_PUBLIC_ENABLE_TESTNET ?? "false").toLowerCase() === "true";
   return Object.values(SUPPORTED_EVM_NETWORKS).filter(
     (net) => !net.isTestnet || enableTestnet
   );

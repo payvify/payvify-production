@@ -12,7 +12,7 @@ import {
 import { isValidBitcoinTxid, isValidSolanaSignature } from "@/lib/chains";
 import { isValidAddressForScope } from "@/lib/address-validation";
 import {
-  CheckoutPausedError,
+  invoiceErrorResponse,
   lockInvoiceRail,
   lockOpenInvoiceAmount,
   resetInvoiceRail,
@@ -103,9 +103,11 @@ const PostInvoiceActionSchema = z.discriminatedUnion("action", [
       .regex(/^0x[0-9a-fA-F]{40}$/)
       .optional(),
   }),
+  // The platform's limits, and the coin's own, are checked when the amount is
+  // locked, with a message that names them.
   z.object({
     action: z.literal("set_open_amount"),
-    amount: z.number().min(0.5).max(1000000),
+    amount: z.number().positive().max(10000000),
   }),
   // The customer's choice of network and coin, on an invoice that leaves it to them.
   z.object({
@@ -167,35 +169,21 @@ export async function POST(
           ? await lockInvoiceRail(invoice.id, parsed.data.network, parsed.data.currency)
           : await resetInvoiceRail(invoice.id);
     } catch (err) {
-      if (err instanceof CheckoutPausedError) {
-        return NextResponse.json(
-          { error: err.message, code: err.code },
-          { status: 503 }
-        );
-      }
-      return NextResponse.json(
-        {
-          error:
-            err instanceof Error
-              ? err.message
-              : "Could not change the payment method.",
-        },
-        { status: 400 }
+      const { status, body: errorBody } = invoiceErrorResponse(
+        err,
+        "Could not change the payment method."
       );
+      return NextResponse.json(errorBody, { status });
     }
   } else if (parsed.data.action === "set_open_amount") {
     try {
       invoice = await lockOpenInvoiceAmount(invoice.id, parsed.data.amount);
     } catch (err) {
-      return NextResponse.json(
-        {
-          error:
-            err instanceof Error
-              ? err.message
-              : "Failed to lock client amount.",
-        },
-        { status: 400 }
+      const { status, body: errorBody } = invoiceErrorResponse(
+        err,
+        "Failed to lock client amount."
       );
+      return NextResponse.json(errorBody, { status });
     }
   } else if (parsed.data.action === "submit_tx") {
     if (Number(invoice.allow_open_amount) === 1) {

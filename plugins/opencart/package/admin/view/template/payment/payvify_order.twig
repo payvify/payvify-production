@@ -1,0 +1,70 @@
+{# Payvify for OpenCart 1.0.0 (MIT, Copyright (c) 2026 Payvify). The Payvify tab on the order page; values are escaped in the controller. #}
+<div id="payvify-order">
+  {% if invoices %}
+    <p>{{ text_order_intro }}</p>
+    <div class="table-responsive">
+      <table class="table table-bordered table-hover">
+        <thead>
+          <tr>
+            <th scope="col">{{ column_invoice }}</th>
+            <th scope="col">{{ column_status }}</th>
+            <th scope="col">{{ column_amount }}</th>
+            <th scope="col">{{ column_payment }}</th>
+            <th scope="col">{{ column_created }}</th>
+            <th scope="col">{{ column_expires }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for invoice in invoices %}
+            <tr>
+              <td class="text-nowrap">{% if invoice.payment_url %}<a href="{{ invoice.payment_url }}" target="_blank" rel="noopener noreferrer">{{ invoice.invoice_id }}</a>{% else %}{{ invoice.invoice_id }}{% endif %}</td>
+              <td><span class="badge {% if invoice.paid %}bg-success{% elseif invoice.review %}bg-warning text-dark{% else %}bg-secondary{% endif %}">{{ invoice.status }}</span></td>
+              <td>{{ invoice.amount }}</td>
+              <td>
+                {{ invoice.payment }}
+                {% if invoice.tx_hash %}
+                  <div class="small text-break">{% if invoice.tx_url %}<a href="{{ invoice.tx_url }}" target="_blank" rel="noopener noreferrer" title="{{ text_view_transaction }}">{{ invoice.tx_hash }}</a>{% else %}{{ invoice.tx_hash }}{% endif %}</div>
+                {% endif %}
+              </td>
+              <td class="text-nowrap">{{ invoice.created }}</td>
+              <td class="text-nowrap">{{ invoice.expires }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if check_url %}
+      <button type="button" id="button-payvify-check" data-url="{{ check_url }}" data-checking="{{ text_order_checking }}" data-checked="{{ text_order_checked }}" data-failed="{{ text_order_check_failed }}" class="btn btn-outline-primary"><i class="fa-solid fa-rotate"></i> {{ button_check }}</button>
+      <span id="payvify-check-result" class="ms-2" role="status" aria-live="polite"></span>
+      <script type="text/javascript"><!--
+      $('#button-payvify-check').on('click', function () {
+          var button = $(this);
+          var result = $('#payvify-check-result');
+
+          button.prop('disabled', true);
+          result.text(button.attr('data-checking'));
+
+          fetch(button.attr('data-url'), {credentials: 'omit', cache: 'no-store'}).then(function (response) {
+              return response.json();
+          }).then(function (json) {
+              if (json && typeof json.checked === 'number') {
+                  result.text(button.attr('data-checked').replace('%s', json.checked));
+
+                  setTimeout(function () {
+                      location.reload();
+                  }, 1200);
+              } else {
+                  result.text(button.attr('data-failed'));
+                  button.prop('disabled', false);
+              }
+          }).catch(function () {
+              result.text(button.attr('data-failed'));
+              button.prop('disabled', false);
+          });
+      });
+      //--></script>
+    {% endif %}
+  {% else %}
+    <p>{{ text_order_none }}</p>
+  {% endif %}
+</div>

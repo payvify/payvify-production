@@ -43,10 +43,18 @@ export interface EsploraTx {
   vout: EsploraVout[];
 }
 
+/** What the address scan is looking for, so an adapter can fetch the likeliest transactions first. */
+export interface AddressScanHint {
+  /** Transactions confirmed before this time cannot pay the invoice. */
+  sinceUnixSeconds?: number;
+  /** Amounts (base units) the merchant output may carry for the invoice. */
+  expectedMerchantUnits?: bigint[];
+}
+
 export interface EsploraProviderAdapter {
   getTx: (txid: string) => Promise<EsploraTx | null>;
   getTipHeight: () => Promise<number>;
-  getAddressTxs?: (address: string) => Promise<EsploraTx[]>;
+  getAddressTxs?: (address: string, hint?: AddressScanHint) => Promise<EsploraTx[]>;
 }
 
 export interface BitcoinVerificationOutcome {
@@ -56,6 +64,13 @@ export interface BitcoinVerificationOutcome {
   payerWallet?: string;
   confirmations?: number;
   reason?: string;
+  /**
+   * Set when the invoice expects the fee as a second output (`router_split`):
+   * true when the treasury output is there, false when the whole amount went
+   * to the merchant instead. The caller then records the payment without an
+   * on-chain fee, so the fee goes on the merchant's fee balance.
+   */
+  feeCollected?: boolean;
   amlBlocked?: boolean;
   amlRiskCategory?: AmlRiskCategory;
   amlFlagged?: {
@@ -166,9 +181,101 @@ function dogechainToEsplora(tx: DogechainTx): EsploraTx {
   };
 }
 
-/** Recent address listings, kept briefly: dogechain.com allows 120 requests a minute. */
-const DOGE_ADDRESS_CACHE = new Map<string, { at: number; txs: EsploraTx[] }>();
-const DOGE_ADDRESS_CACHE_MS = 20_000;
+/** One row of dogechain.com's address history (`/address/{address}?page=N`). */
+export interface DogechainAddressEntry {
+  hash: string;
+  /** What this address received in the transaction, in koinu. */
+  valueUnits: bigint;
+  /** Block time, or first-seen time; null when not reported. */
+  time: number | null;
+}
+
+/**
+ * Busy addresses are read over several pages, within a time budget and a share
+ * of dogechain.com's free allowance (120 requests a minute for everyone).
+ */
+const DOGE_CACHE_MS = 20_000;
+const DOGE_MAX_PAGES = 4;
+const DOGE_MAX_FULL_TXS = 20;
+const DOGE_SCAN_BUDGET_MS = 12_000;
+/** Requests one instance may spend on address scans per rolling minute. */
+const DOGE_SCAN_REQUESTS_PER_MINUTE = 90;
+/** Looked back this far when the invoice's creation time is unknown. */
+const DOGE_DEFAULT_LOOKBACK_SECONDS = 25 * 3600;
+
+const DOGE_HISTORY_CACHE = new Map<
+  string,
+  { at: number; entries: DogechainAddressEntry[]; coveredSince: number }
+>();
+const DOGE_TX_CACHE = new Map<string, { at: number; tx: EsploraTx }>();
+const dogeRequestTimes: number[] = [];
+
+function pruneDogeRequestTimes(now: number): void {
+  while (dogeRequestTimes.length > 0 && now - dogeRequestTimes[0] > 60_000) {
+    dogeRequestTimes.shift();
+  }
+}
+
+/** Records a request to dogechain.com, whatever it was for. */
+function noteDogechainRequest(now = Date.now()): void {
+  pruneDogeRequestTimes(now);
+  dogeRequestTimes.push(now);
+}
+
+/** Whether an address scan may spend another request now (and records it). */
+function takeDogechainScanRequest(now = Date.now()): boolean {
+  pruneDogeRequestTimes(now);
+  if (dogeRequestTimes.length >= DOGE_SCAN_REQUESTS_PER_MINUTE) return false;
+  dogeRequestTimes.push(now);
+  return true;
+}
+
+function pruneDogeCaches(now: number): void {
+  if (DOGE_TX_CACHE.size > 500) {
+    for (const [key, value] of DOGE_TX_CACHE) {
+      if (now - value.at > DOGE_CACHE_MS) DOGE_TX_CACHE.delete(key);
+    }
+  }
+  if (DOGE_HISTORY_CACHE.size > 200) {
+    for (const [key, value] of DOGE_HISTORY_CACHE) {
+      if (now - value.at > DOGE_CACHE_MS) DOGE_HISTORY_CACHE.delete(key);
+    }
+  }
+}
+
+/**
+ * The transactions worth fetching in full, best first: incoming, not older
+ * than the invoice, those that carry an amount the invoice expects first
+ * (they are almost always the payment), then the newest.
+ */
+export function selectDogechainCandidates(
+  entries: readonly DogechainAddressEntry[],
+  options: { sinceUnixSeconds: number; expectedUnits?: readonly bigint[]; max: number }
+): string[] {
+  const expected = new Set((options.expectedUnits || []).map((u) => u.toString()));
+  const seen = new Set<string>();
+  const kept: Array<DogechainAddressEntry & { order: number }> = [];
+  entries.forEach((entry, order) => {
+    const hash = entry.hash.toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(hash) || seen.has(hash)) return;
+    if (entry.valueUnits <= 0n) return;
+    if (entry.time !== null && entry.time < options.sinceUnixSeconds) return;
+    seen.add(hash);
+    kept.push({ ...entry, hash, order });
+  });
+  kept.sort((a, b) => {
+    const aExact = expected.has(a.valueUnits.toString()) ? 0 : 1;
+    const bExact = expected.has(b.valueUnits.toString()) ? 0 : 1;
+    if (aExact !== bExact) return aExact - bExact;
+    // Not yet in a block (no time) counts as newest; otherwise newest first,
+    // and the API's own order breaks ties.
+    const aTime = a.time ?? Number.MAX_SAFE_INTEGER;
+    const bTime = b.time ?? Number.MAX_SAFE_INTEGER;
+    if (aTime !== bTime) return bTime - aTime;
+    return a.order - b.order;
+  });
+  return kept.slice(0, Math.max(0, options.max)).map((entry) => entry.hash);
+}
 
 /**
  * Dogecoin through dogechain.com's free v3 API (no key; 120 requests a
@@ -183,7 +290,7 @@ function createDogechainAdapter(): EsploraProviderAdapter {
       if (!res.ok) throw new Error(`dogechain ${path} HTTP ${res.status}`);
       return (await res.json()) as T;
     });
-  const getTx = async (txid: string): Promise<EsploraTx | null> => {
+  const fetchTx = async (txid: string): Promise<EsploraTx | null> => {
     try {
       const body = await get<{ data?: { transaction?: DogechainTx } }>(`/tx/${txid}`);
       const tx = body?.data?.transaction;
@@ -193,31 +300,103 @@ function createDogechainAdapter(): EsploraProviderAdapter {
       throw err;
     }
   };
+
+  /** The address's history back to `sinceUnixSeconds`, over as many pages as allowed. */
+  const readHistory = async (
+    address: string,
+    sinceUnixSeconds: number,
+    deadline: number
+  ): Promise<DogechainAddressEntry[]> => {
+    const cached = DOGE_HISTORY_CACHE.get(address);
+    if (
+      cached &&
+      Date.now() - cached.at < DOGE_CACHE_MS &&
+      cached.coveredSince <= sinceUnixSeconds
+    ) {
+      return cached.entries;
+    }
+    const entries: DogechainAddressEntry[] = [];
+    const seen = new Set<string>();
+    let oldestTime = Number.MAX_SAFE_INTEGER;
+    let complete = false;
+    let pagesRead = 0;
+    for (let page = 1; page <= DOGE_MAX_PAGES; page++) {
+      if (Date.now() > deadline || !takeDogechainScanRequest()) break;
+      const body = await get<{
+        data?: { transactions?: Array<{ hash?: string; value_received?: string; time?: number | null }> };
+      }>(`/address/${encodeURIComponent(address)}?page=${page}`);
+      pagesRead++;
+      const rows = body?.data?.transactions || [];
+      let added = 0;
+      for (const row of rows) {
+        const hash = String(row.hash || "").toLowerCase();
+        if (!hash || seen.has(hash)) continue;
+        seen.add(hash);
+        added++;
+        const time = typeof row.time === "number" && row.time > 0 ? row.time : null;
+        if (time !== null) oldestTime = Math.min(oldestTime, time);
+        entries.push({ hash, valueUnits: decimalCoinToUnits(row.value_received), time });
+      }
+      // An empty page, or a page with nothing new (the API ignored the page
+      // number), is the end of the history.
+      if (rows.length === 0 || added === 0) {
+        complete = true;
+        break;
+      }
+      // Reached transactions older than the invoice: nothing further back matters.
+      if (oldestTime < sinceUnixSeconds) break;
+    }
+    const at = Date.now();
+    pruneDogeCaches(at);
+    DOGE_HISTORY_CACHE.set(address, {
+      at,
+      entries,
+      // A complete listing, or one cut at the page limit (a second read within
+      // the cache period would return the same pages), serves any invoice;
+      // one cut by the time or request budget only reaches its oldest row.
+      coveredSince: complete || pagesRead >= DOGE_MAX_PAGES ? 0 : oldestTime,
+    });
+    return entries;
+  };
+
   return {
-    getTx,
+    async getTx(txid: string) {
+      noteDogechainRequest();
+      return await fetchTx(txid);
+    },
     async getTipHeight() {
+      noteDogechainRequest();
       const body = await get<{ data?: { info?: { block_count?: number } } }>("/network");
       const height = Number(body?.data?.info?.block_count);
       if (!Number.isFinite(height) || height <= 0) throw new Error("Invalid Dogecoin block height");
       return height;
     },
-    async getAddressTxs(address: string) {
-      const cached = DOGE_ADDRESS_CACHE.get(address);
-      if (cached && Date.now() - cached.at < DOGE_ADDRESS_CACHE_MS) return cached.txs;
-      const body = await get<{ data?: { transactions?: Array<{ hash?: string; value_received?: string; time?: number }> } }>(
-        `/address/${encodeURIComponent(address)}?page=1`
-      );
-      // Only incoming transfers from the last six hours are fetched in full.
-      const since = Math.floor(Date.now() / 1000) - 6 * 3600;
-      const wanted = (body?.data?.transactions || [])
-        .filter((t) => t.hash && decimalCoinToUnits(t.value_received) > 0n && (!t.time || t.time >= since))
-        .slice(0, 8);
+    async getAddressTxs(address: string, hint?: AddressScanHint) {
+      const deadline = Date.now() + DOGE_SCAN_BUDGET_MS;
+      const sinceUnixSeconds =
+        hint?.sinceUnixSeconds && hint.sinceUnixSeconds > 0
+          ? hint.sinceUnixSeconds
+          : Math.floor(Date.now() / 1000) - DOGE_DEFAULT_LOOKBACK_SECONDS;
+      const history = await readHistory(address, sinceUnixSeconds, deadline);
+      const wanted = selectDogechainCandidates(history, {
+        sinceUnixSeconds,
+        expectedUnits: hint?.expectedMerchantUnits,
+        max: DOGE_MAX_FULL_TXS,
+      });
       const txs: EsploraTx[] = [];
-      for (const t of wanted) {
-        const full = await getTx(String(t.hash));
-        if (full) txs.push(full);
+      for (const hash of wanted) {
+        const cached = DOGE_TX_CACHE.get(hash);
+        if (cached && Date.now() - cached.at < DOGE_CACHE_MS) {
+          txs.push(cached.tx);
+          continue;
+        }
+        if (Date.now() > deadline || !takeDogechainScanRequest()) break;
+        const full = await fetchTx(hash);
+        if (full) {
+          DOGE_TX_CACHE.set(hash, { at: Date.now(), tx: full });
+          txs.push(full);
+        }
       }
-      DOGE_ADDRESS_CACHE.set(address, { at: Date.now(), txs });
       return txs;
     },
   };
@@ -243,15 +422,15 @@ function sumVoutSatoshisForAddress(
 }
 
 /**
- * Decides whether a transaction's outputs pay this invoice.
- *
- * With `requireExactMerchantAmount` the merchant output must equal the invoiced
- * satoshis exactly. The automatic address scan uses it: every invoice of a store
- * pays the same static address, so "at least the amount" would let a small
- * invoice claim the payment made for a larger one. An explicitly submitted txid
- * still accepts an overpayment.
+ * How a UTXO transaction pays an invoice:
+ * - `split`: the merchant's share went to the merchant and the fee to the
+ *   treasury, so the fee was paid on-chain;
+ * - `direct`: the whole amount went to the merchant, so no fee was paid
+ *   on-chain.
  */
-export function doesUtxoMatchExpectedOutputs(params: {
+export type UtxoPaymentMatch = "split" | "direct";
+
+interface UtxoMatchParams {
   tx: EsploraTx;
   totalSats: bigint;
   feePercent: number;
@@ -259,7 +438,25 @@ export function doesUtxoMatchExpectedOutputs(params: {
   treasuryAddress: string | null;
   feeMode: BitcoinFeeMode;
   requireExactMerchantAmount?: boolean;
-}): boolean {
+}
+
+/**
+ * Decides whether, and how, a transaction's outputs pay this invoice.
+ *
+ * With `requireExactMerchantAmount` the merchant output must equal the
+ * expected satoshis exactly. The automatic address scan uses it: every invoice
+ * of a store pays the same static address, so "at least the amount" would let
+ * a small invoice claim the payment made for a larger one. An explicitly
+ * submitted txid still accepts an overpayment.
+ *
+ * In the split-output mode (`atomic_multi_output`, an invoice stored as
+ * `router_split`) the fee counts as paid only when the treasury output is
+ * there. A payment of the whole amount to the merchant alone (a QR code, an
+ * exchange withdrawal) still pays the invoice, as `direct`: the caller records
+ * it without an on-chain fee, so the fee goes on the merchant's fee balance
+ * instead of being lost or leaving the payment unrecognised.
+ */
+export function matchUtxoPayment(params: UtxoMatchParams): UtxoPaymentMatch | null {
   const merchantOutSats = sumVoutSatoshisForAddress(
     params.tx.vout,
     params.merchantAddress
@@ -279,39 +476,49 @@ export function doesUtxoMatchExpectedOutputs(params: {
   const { merchantUnits: expectedMerchantSats, feeUnits: expectedFeeSats } =
     computeAtomicSplitUnits(params.totalSats, params.feePercent);
 
-  const treasuryOutSats = hasValidTreasury
-    ? sumVoutSatoshisForAddress(
-        params.tx.vout,
-        params.treasuryAddress as string
-      )
+  // Below the dust limit (546 sats) a fee output cannot exist.
+  const splitPossible = hasValidTreasury && expectedFeeSats >= BITCOIN_DUST_LIMIT_SATS;
+  const treasuryOutSats = splitPossible
+    ? sumVoutSatoshisForAddress(params.tx.vout, params.treasuryAddress as string)
     : 0n;
+  const treasuryPaid = splitPossible && treasuryOutSats >= expectedFeeSats;
+  const paysShareAndFee = treasuryPaid && merchantReceived(expectedMerchantSats);
+  const paysWholeAmount = merchantReceived(params.totalSats);
 
-  if (
-    params.feeMode === "atomic_multi_output" &&
-    hasValidTreasury &&
-    expectedFeeSats >= BITCOIN_DUST_LIMIT_SATS
-  ) {
-    return (
-      merchantReceived(expectedMerchantSats) &&
-      treasuryOutSats >= expectedFeeSats
-    );
+  if (params.feeMode === "atomic_multi_output" && splitPossible) {
+    if (paysShareAndFee) return "split";
+    // The whole amount to the merchant, with the fee on top (an overpayment)
+    // or without it.
+    if (paysWholeAmount) return treasuryPaid ? "split" : "direct";
+    return null;
   }
 
-  // direct_merchant_verified OR expectedFeeSats < 546n (Bitcoin dust limit) OR no treasury configured:
-  // Accept full invoice satoshis to merchant (or valid atomic multi-output if sender used PSBT).
-  if (merchantReceived(params.totalSats)) {
-    return true;
-  }
-  if (
-    hasValidTreasury &&
-    expectedFeeSats >= BITCOIN_DUST_LIMIT_SATS &&
-    merchantReceived(expectedMerchantSats) &&
-    treasuryOutSats >= expectedFeeSats
-  ) {
-    return true;
-  }
+  // Direct payment expected (or no fee output possible): the whole amount to
+  // the merchant. A payer who split the payment anyway, paying the fee to the
+  // treasury, has paid in full as well.
+  if (paysWholeAmount) return "direct";
+  if (paysShareAndFee) return "split";
+  return null;
+}
 
-  return false;
+/** Whether a transaction's outputs pay this invoice, in either form (see `matchUtxoPayment`). */
+export function doesUtxoMatchExpectedOutputs(params: UtxoMatchParams): boolean {
+  return matchUtxoPayment(params) !== null;
+}
+
+/**
+ * The fee mode an invoice is verified with. It follows what the invoice was
+ * created with, never the live setting: switching the Bitcoin fee mode must
+ * not change how an invoice that is already open is checked. Only Bitcoin has
+ * a split-output form; Litecoin and Dogecoin are always paid directly.
+ */
+export function utxoFeeModeForInvoice(params: {
+  chain: UtxoNetworkKey;
+  settlementMode: "router_split" | "direct_p2p";
+}): BitcoinFeeMode {
+  return params.chain === "bitcoin" && params.settlementMode === "router_split"
+    ? "atomic_multi_output"
+    : "direct_merchant_verified";
 }
 
 /**
@@ -326,6 +533,12 @@ export async function verifyBitcoinPayment(params: {
   feePercent: number;
   merchantBitcoinAddress: string;
   treasuryBitcoinAddress?: string | null;
+  /**
+   * The invoice's stored settlement mode. When given it decides the fee mode
+   * (see `utxoFeeModeForInvoice`) and `btcFeeMode` is ignored.
+   */
+  settlementMode?: "router_split" | "direct_p2p";
+  /** Older form of `settlementMode`; only Bitcoin has the split-output mode. */
   btcFeeMode?: BitcoinFeeMode;
   btcMinConfirmations?: number;
   createdAtIso?: string | null;
@@ -357,8 +570,9 @@ export async function verifyBitcoinPayment(params: {
     };
   }
 
-  const feeMode: BitcoinFeeMode =
-    params.btcFeeMode === "atomic_multi_output"
+  const feeMode: BitcoinFeeMode = params.settlementMode
+    ? utxoFeeModeForInvoice({ chain, settlementMode: params.settlementMode })
+    : chain === "bitcoin" && params.btcFeeMode === "atomic_multi_output"
       ? "atomic_multi_output"
       : "direct_merchant_verified";
   const maxConfirmations = chain === "dogecoin" ? 60 : chain === "litecoin" ? 24 : 12;
@@ -372,6 +586,7 @@ export async function verifyBitcoinPayment(params: {
     (chain === "dogecoin" ? createDogechainAdapter() : createLiveEsploraAdapter(chain));
 
   let candidateTx: EsploraTx | null = null;
+  let candidateMatch: UtxoPaymentMatch | null = null;
 
   if (params.txid && params.txid.trim()) {
     const cleanTxid = params.txid.trim();
@@ -401,7 +616,7 @@ export async function verifyBitcoinPayment(params: {
       };
     }
 
-    const outputsValid = doesUtxoMatchExpectedOutputs({
+    candidateMatch = matchUtxoPayment({
       tx: candidateTx,
       totalSats,
       feePercent: params.feePercent,
@@ -410,7 +625,7 @@ export async function verifyBitcoinPayment(params: {
       feeMode,
     });
 
-    if (!outputsValid) {
+    if (!candidateMatch) {
       return {
         matched: false,
         status: "pending",
@@ -445,12 +660,20 @@ export async function verifyBitcoinPayment(params: {
       };
     }
   } else if (adapter.getAddressTxs) {
-    // Optional automatic QR UTXO discovery by merchant address
+    // Automatic discovery of a payment to the merchant's address (QR code,
+    // exchange withdrawal): only an output of exactly the expected amount.
     try {
-      const recentTxs = await adapter.getAddressTxs(merchantAddr);
-      const minBlockUnix = params.createdAtIso
-        ? Math.floor(new Date(params.createdAtIso).getTime() / 1000) - 300
-        : 0;
+      const createdMs = params.createdAtIso ? new Date(params.createdAtIso).getTime() : NaN;
+      const minBlockUnix = Number.isFinite(createdMs) ? Math.floor(createdMs / 1000) - 300 : 0;
+      const { merchantUnits: merchantShareSats } = computeAtomicSplitUnits(
+        totalSats,
+        params.feePercent
+      );
+      const recentTxs = await adapter.getAddressTxs(merchantAddr, {
+        sinceUnixSeconds: minBlockUnix > 0 ? minBlockUnix : undefined,
+        expectedMerchantUnits:
+          merchantShareSats !== totalSats ? [totalSats, merchantShareSats] : [totalSats],
+      });
 
       for (const tx of recentTxs.slice(0, 25)) {
         if (
@@ -461,17 +684,16 @@ export async function verifyBitcoinPayment(params: {
         ) {
           continue;
         }
-        if (
-          !doesUtxoMatchExpectedOutputs({
-            tx,
-            totalSats,
-            feePercent: params.feePercent,
-            merchantAddress: merchantAddr,
-            treasuryAddress: treasuryClean,
-            feeMode,
-            requireExactMerchantAmount: true,
-          })
-        ) {
+        const match = matchUtxoPayment({
+          tx,
+          totalSats,
+          feePercent: params.feePercent,
+          merchantAddress: merchantAddr,
+          treasuryAddress: treasuryClean,
+          feeMode,
+          requireExactMerchantAmount: true,
+        });
+        if (!match) {
           continue;
         }
         // Skip a transfer that already paid another invoice and keep scanning.
@@ -479,6 +701,7 @@ export async function verifyBitcoinPayment(params: {
           continue;
         }
         candidateTx = tx;
+        candidateMatch = match;
         break;
       }
     } catch {
@@ -489,6 +712,10 @@ export async function verifyBitcoinPayment(params: {
   if (!candidateTx) {
     return { matched: false, status: "pending" };
   }
+
+  // Only an invoice that expects the fee output can have it missing.
+  const feeCollected =
+    feeMode === "atomic_multi_output" ? candidateMatch === "split" : undefined;
 
   // Screen all UTXO input sender addresses via multi-chain AML
   const inputAddresses = Array.from(
@@ -534,6 +761,7 @@ export async function verifyBitcoinPayment(params: {
       confirmations: 0,
       txHash: candidateTx.txid,
       payerWallet: primaryPayer,
+      feeCollected,
       amlFlagged,
     };
   }
@@ -559,6 +787,7 @@ export async function verifyBitcoinPayment(params: {
       confirmations,
       txHash: candidateTx.txid,
       payerWallet: primaryPayer,
+      feeCollected,
       amlFlagged,
     };
   }
@@ -569,6 +798,7 @@ export async function verifyBitcoinPayment(params: {
     confirmations,
     txHash: candidateTx.txid,
     payerWallet: primaryPayer,
+    feeCollected,
     amlFlagged,
   };
 }

@@ -14,6 +14,9 @@ import {
   findDirectTransferLog,
   findRouterPaymentLog,
   isMinedAtOrAfterInvoiceCreation,
+  isRouterPaymentLeg,
+  isTransferFromRouter,
+  normalizeRouterAddresses,
   type RawEvmLog,
 } from "../src/lib/evm-payment-logs";
 
@@ -256,4 +259,126 @@ test("an unknown creation block does not block verification", () => {
   assert.equal(isMinedAtOrAfterInvoiceCreation(5n, null), true);
   assert.equal(isMinedAtOrAfterInvoiceCreation(5n, ""), true);
   assert.equal(isMinedAtOrAfterInvoiceCreation(5n, "not-a-number"), true);
+});
+
+// A routed payment, as PayvifyRouter v2 emits it: two transferFrom legs from
+// the payer (merchant share, then fee to the contract's treasury), then the
+// PaymentRouted event. At 50 bps, $1000.24 gives a fee of exactly 5.0012 USDC.
+const TREASURY = "0xdddddddddddddddddddddddddddddddddddddddd";
+const ROUTED_TOTAL = 1_000_240_000n;
+const ROUTED_FEE = (ROUTED_TOTAL * 50n) / 10000n; // 5_001_200n
+const ROUTED_MERCHANT = ROUTED_TOTAL - ROUTED_FEE;
+
+function routedReceipt(opts: { emitter?: string } = {}): RawEvmLog[] {
+  return [
+    transferLog({ from: PAYER, to: MERCHANT, value: ROUTED_MERCHANT }),
+    transferLog({ from: PAYER, to: TREASURY, value: ROUTED_FEE }),
+    routedLog({ emitter: opts.emitter, total: ROUTED_TOTAL }),
+  ];
+}
+
+test("router legs: the fee to the treasury never settles a fee balance invoice of the same amount", () => {
+  assert.equal(ROUTED_FEE, 5_001_200n);
+  const feeInvoice = {
+    tokenAddress: USDC,
+    merchantWallet: TREASURY,
+    exactUnits: ROUTED_FEE,
+    routerAddresses: [ROUTER],
+  };
+  assert.equal(findDirectTransferLog(routedReceipt(), feeInvoice), null);
+  // Without the router list the fee leg looks like a payment: the old defect.
+  assert.ok(findDirectTransferLog(routedReceipt(), { ...feeInvoice, routerAddresses: undefined }));
+});
+
+test("router legs: the merchant's share never settles a direct invoice of the same amount", () => {
+  const directInvoice = {
+    tokenAddress: USDC,
+    merchantWallet: MERCHANT,
+    exactUnits: ROUTED_MERCHANT,
+    routerAddresses: [ROUTER],
+  };
+  assert.equal(findDirectTransferLog(routedReceipt(), directInvoice), null);
+  assert.equal(
+    isRouterPaymentLeg(
+      routedReceipt(),
+      { tokenAddress: USDC, from: PAYER, to: MERCHANT, value: ROUTED_MERCHANT },
+      [ROUTER]
+    ),
+    true
+  );
+  assert.equal(
+    isRouterPaymentLeg(
+      routedReceipt(),
+      { tokenAddress: USDC, from: PAYER, to: TREASURY, value: ROUTED_FEE },
+      [ROUTER.toUpperCase().replace("0X", "0x")]
+    ),
+    true,
+    "router addresses compare without case"
+  );
+});
+
+test("router legs: an event from a look-alike contract, or about another payer or token, excludes nothing", () => {
+  const fake = routedReceipt({ emitter: OTHER_CONTRACT });
+  assert.ok(
+    findDirectTransferLog(fake, {
+      tokenAddress: USDC,
+      merchantWallet: TREASURY,
+      exactUnits: ROUTED_FEE,
+      routerAddresses: [ROUTER],
+    })
+  );
+  const logs = routedReceipt();
+  assert.equal(
+    isRouterPaymentLeg(logs, { tokenAddress: USDC, from: ATTACKER, to: TREASURY, value: ROUTED_FEE }, [ROUTER]),
+    false
+  );
+  assert.equal(
+    isRouterPaymentLeg(logs, { tokenAddress: OTHER_TOKEN, from: PAYER, to: TREASURY, value: ROUTED_FEE }, [ROUTER]),
+    false
+  );
+  assert.equal(
+    isRouterPaymentLeg(logs, { tokenAddress: USDC, from: PAYER, to: MERCHANT, value: ROUTED_MERCHANT + 1n }, [ROUTER]),
+    false
+  );
+  assert.equal(isRouterPaymentLeg(logs, { tokenAddress: USDC, from: PAYER, to: MERCHANT, value: ROUTED_MERCHANT }, []), false);
+});
+
+test("router legs: a genuine direct payment next to someone else's routed payment still matches", () => {
+  const logs = [...routedReceipt(), transferLog({ from: ATTACKER, to: MERCHANT, value: AMOUNT })];
+  const match = findDirectTransferLog(logs, {
+    tokenAddress: USDC,
+    merchantWallet: MERCHANT,
+    exactUnits: AMOUNT,
+    routerAddresses: [ROUTER],
+  });
+  assert.ok(match);
+  assert.equal(match.from.toLowerCase(), ATTACKER.toLowerCase());
+});
+
+test("a transfer sent by the router contract itself is never a customer payment", () => {
+  const rescue = transferLog({ from: ROUTER, to: MERCHANT, value: AMOUNT });
+  assert.equal(
+    findDirectTransferLog([rescue], { ...directExpectation, routerAddresses: [ROUTER] }),
+    null
+  );
+  assert.ok(findDirectTransferLog([rescue], directExpectation));
+  assert.equal(isTransferFromRouter(ROUTER.toUpperCase().replace("0X", "0x"), [ROUTER]), true);
+  assert.equal(isTransferFromRouter(PAYER, [ROUTER]), false);
+  assert.equal(isTransferFromRouter("", [ROUTER]), false);
+});
+
+test("router addresses are cleaned: valid ones only, lowercased, once each", () => {
+  assert.deepEqual(
+    normalizeRouterAddresses([
+      ROUTER,
+      ROUTER.toUpperCase().replace("0X", "0x"),
+      "",
+      null,
+      undefined,
+      "not-an-address",
+      `0x${"0".repeat(40)}`,
+      ` ${OTHER_CONTRACT} `,
+    ]),
+    [ROUTER, OTHER_CONTRACT]
+  );
 });

@@ -111,6 +111,23 @@ test("metadata accepts an arbitrary object and rejects non-objects", () => {
   assert.equal(CreateInvoiceSchema.safeParse({ ...valid, metadata: [1, 2] }).success, false);
 });
 
+test("metadata larger than 4000 characters of JSON is refused, never cut", () => {
+  // {"note":"xxx..."} is 11 characters of JSON around the text.
+  const atLimit = { note: "x".repeat(4000 - 11) };
+  assert.equal(JSON.stringify(atLimit).length, 4000);
+  assert.equal(CreateInvoiceSchema.safeParse({ ...valid, metadata: atLimit }).success, true);
+
+  const tooLarge = { note: "x".repeat(4000 - 10) };
+  assert.equal(JSON.stringify(tooLarge).length, 4001);
+  const parsed = CreateInvoiceSchema.safeParse({ ...valid, metadata: tooLarge });
+  assert.equal(parsed.success, false);
+  if (!parsed.success) {
+    assert.deepEqual(parsed.error.flatten().fieldErrors.metadata, [
+      "metadata is larger than 4000 characters",
+    ]);
+  }
+});
+
 test("an internal callback URL is rejected with a reason", () => {
   assert.match(
     firstMessage({ ...valid, callback_url: "http://169.254.169.254/latest/meta-data/" }),

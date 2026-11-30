@@ -13,6 +13,9 @@
     },
     "src/app/api/cron/maintenance/route.ts": {
       "maxDuration": 60
+    },
+    "src/app/api/cron/sweep/route.ts": {
+      "maxDuration": 60
     }
   },
   "crons": [
@@ -20,5 +23,12 @@
       "path": "/api/cron/maintenance",
       "schedule": "0 3 * * *"
     }
-  ]
+  ],
+  "schedules": {
+    "payment-sweep": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/cron/sweep",
+      "requestMethod": "GET"
+    }
+  }
 }

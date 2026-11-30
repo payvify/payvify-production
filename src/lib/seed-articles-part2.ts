@@ -45,7 +45,7 @@ WordPress and WooCommerce power more than a third of independent online stores g
 
 Integrating a **no-KYC, non-custodial stablecoin gateway** into WooCommerce lets any store accept **USDC and USDT** across Base, Polygon, Arbitrum One, and BNB Smart Chain in under ten minutes—settling revenue straight into the merchant's own wallet with zero rolling reserves. However, connecting an asynchronous blockchain checkout to a synchronous PHP e-commerce cart requires rigorous **webhook engineering and HMAC cryptographic verification**.
 
-In this guide, we examine the complete end-to-end architecture of the official ` + "`payvify-woocommerce.php`" + ` plugin (available for instant download at ` + "`/docs/woocommerce`" + `) and show how to secure order fulfillment against payload spoofing, replay attacks, and race conditions.
+In this guide, we walk through an end-to-end architecture modelled on the official ` + "`payvify-woocommerce.php`" + ` plugin (available for instant download at ` + "`/docs/woocommerce`" + `) and show how to secure order fulfillment against payload spoofing, replay attacks, and race conditions.
 
 ## Architectural Flow Between WooCommerce and Payvify
 
@@ -157,7 +157,7 @@ public function handle_webhook() {
 
 ## Handling Currency Conversion and Multi-Currency Stores
 
-If your WooCommerce catalog prices items in USD, USDC and USDT map 1:1 with zero conversion drift. If your store prices products in EUR, GBP, or CAD, ensure your pricing layer converts the order total to USD equivalent prior to calling ` + "`POST /api/v1/invoices`" + `, and record both the fiat invoice amount and settled stablecoin units in order metadata for clean VAT/GST accounting.
+If your WooCommerce catalog prices items in USD, USDC and USDT map 1:1 with zero conversion drift. A store priced in EUR can send its euro totals as they are (` + "`amount_currency`" + ` EUR), and a customer paying in EURC then sends exactly that many EURC. If your store prices products in GBP, CAD or another currency, convert the order total to USD or EUR before calling ` + "`POST /api/v1/invoices`" + `, and record both the fiat invoice amount and settled stablecoin units in order metadata for clean VAT/GST accounting.
 
 ## Local Development and Webhook Debugging
 

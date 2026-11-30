@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { optionalCallbackUrl } from "@/lib/callback-url-schema";
 import {
+  checkRateLimit,
   execute,
   logSecurityEvent,
   queryOne,
@@ -33,6 +34,24 @@ import {
 import { checkAddressAmlRisk } from "@/lib/aml-screening";
 import { deferTask } from "@/lib/defer";
 import { notifyPayoutWalletsChanged } from "@/lib/telegram-notify";
+import {
+  accountSecurityNoticeLines,
+  sendAccountSecurityNotice,
+} from "@/app/api/merchant/account/security-notice";
+
+/**
+ * A merchant's stores: create (POST), update the configuration (PATCH, the
+ * full form or the webhook URL alone) and the API key / webhook secret
+ * actions (PUT: reveal, rotate).
+ *
+ * Every method is rate limited per account. Showing or rotating a secret
+ * needs a fresh one-time code (request_wallet_lock_otp) on accounts with
+ * two-factor authentication, as changing a payout wallet does, and is written
+ * to security_logs without the value.
+ */
+
+/** Responses that carry a key or secret must never be stored by a cache. */
+const NO_STORE = { "Cache-Control": "no-store" };
 
 const optionalSolanaSchema = z
   .string()
@@ -73,9 +92,62 @@ const optionalTronSchema = optionalAddressSchema(
   "Invalid TRON address (expected T... with 34 characters; a typo fails the checksum)."
 );
 
+function tooManyRequests(resetAt: number, message: string): NextResponse {
+  const retryAfter = Math.max(1, Math.ceil((resetAt - Date.now()) / 1000));
+  return NextResponse.json(
+    { error: message },
+    { status: 429, headers: { "Retry-After": String(retryAfter) } }
+  );
+}
+
+/** A webhook URL as it is written to the logs: no query string or fragment, which can hold a token. */
+function callbackUrlForLog(raw: string | null | undefined): string {
+  const value = (raw || "").trim();
+  if (!value) return "none";
+  try {
+    const url = new URL(value);
+    return `${url.origin}${url.pathname}`.slice(0, 200);
+  } catch {
+    return "an invalid URL";
+  }
+}
+
+async function logCallbackUrlChange(params: {
+  request: Request;
+  userId: string;
+  store: Pick<MerchantRow, "id" | "name" | "callback_url">;
+  next: string | null;
+}): Promise<void> {
+  const before = (params.store.callback_url || "").trim();
+  const after = (params.next || "").trim();
+  if (before === after) return;
+  const details = !after
+    ? `Removed the webhook URL of store "${params.store.name}" (${params.store.id}); it was ${callbackUrlForLog(before)}.`
+    : !before
+      ? `Set the webhook URL of store "${params.store.name}" (${params.store.id}) to ${callbackUrlForLog(after)}.`
+      : `Changed the webhook URL of store "${params.store.name}" (${params.store.id}) from ${callbackUrlForLog(before)} to ${callbackUrlForLog(after)}.`;
+  await logSecurityEvent({
+    userId: params.userId,
+    eventType: "MERCHANT_CALLBACK_URL_UPDATED",
+    ipAddress: extractClientIp(params.request.headers),
+    userAgent: params.request.headers.get("user-agent"),
+    severity: "warning",
+    details,
+  });
+}
+
 const CreateStoreSchema = z.object({
   name: z.string().min(2).max(80),
-  website_url: z.string().url().optional().or(z.literal("")),
+  website_url: z
+    .string()
+    .max(500)
+    .url()
+    .refine(
+      (v) => /^https?:\/\//i.test(v.trim()),
+      "The website address must start with https:// or http://."
+    )
+    .optional()
+    .or(z.literal("")),
   callback_url: optionalCallbackUrl(),
   default_settlement_mode: z
     .enum(["auto", "router_split", "direct_p2p"])
@@ -85,12 +157,20 @@ const CreateStoreSchema = z.object({
     .refine((a) => isValidEvmAddress(a.trim()), "Valid 0x wallet required"),
   solana_payout_address: optionalSolanaSchema,
   bitcoin_payout_address: optionalBitcoinSchema,
+  litecoin_payout_address: optionalLitecoinSchema,
+  dogecoin_payout_address: optionalDogecoinSchema,
+  tron_payout_address: optionalTronSchema,
 });
 
 export async function POST(request: Request) {
   const auth = await getAuthenticatedUser();
   if (!auth) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const limiter = await checkRateLimit(`merchant_store_create:${auth.user.id}`, 10, 60 * 60_000);
+  if (!limiter.allowed) {
+    return tooManyRequests(limiter.resetAt, "Too many stores created. You can create 10 per hour; try again later.");
   }
 
   let body: unknown;
@@ -129,12 +209,18 @@ export async function POST(request: Request) {
   const wallet = normalizeAddress(parsed.data.payout_wallet.trim());
   const solWallet = (parsed.data.solana_payout_address || "").trim();
   const btcWallet = (parsed.data.bitcoin_payout_address || "").trim();
+  const ltcWallet = (parsed.data.litecoin_payout_address || "").trim();
+  const dogeWallet = (parsed.data.dogecoin_payout_address || "").trim();
+  const tronWallet = (parsed.data.tron_payout_address || "").trim();
 
   const screenList: Array<{ addr: string; scope: string }> = [
     { addr: wallet, scope: "evm" },
   ];
   if (solWallet) screenList.push({ addr: solWallet, scope: "solana" });
   if (btcWallet) screenList.push({ addr: btcWallet, scope: "bitcoin" });
+  if (ltcWallet) screenList.push({ addr: ltcWallet, scope: "litecoin" });
+  if (dogeWallet) screenList.push({ addr: dogeWallet, scope: "dogecoin" });
+  if (tronWallet) screenList.push({ addr: tronWallet, scope: "tron" });
 
   for (const item of screenList) {
     const createAml = await checkAddressAmlRisk(item.addr, {
@@ -174,8 +260,9 @@ export async function POST(request: Request) {
       default_settlement_mode,
       wallet_base, wallet_polygon, wallet_arbitrum, wallet_bsc, wallet_base_sepolia,
       solana_payout_address, bitcoin_payout_address,
+      litecoin_payout_address, dogecoin_payout_address, tron_payout_address,
       created_at, updated_at
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
     [
       storeId,
       auth.user.id,
@@ -197,18 +284,30 @@ export async function POST(request: Request) {
       wallet,
       solWallet,
       btcWallet,
+      ltcWallet,
+      dogeWallet,
+      tronWallet,
       now,
       now,
     ]
   );
 
+  const extraChains = [
+    solWallet && "Solana",
+    btcWallet && "Bitcoin",
+    ltcWallet && "Litecoin",
+    dogeWallet && "Dogecoin",
+    tronWallet && "TRON",
+  ].filter(Boolean);
   await logSecurityEvent({
     userId: auth.user.id,
     eventType: "MERCHANT_STORE_CREATED",
     ipAddress: extractClientIp(request.headers),
     userAgent: request.headers.get("user-agent"),
     severity: "info",
-    details: `Created merchant store "${parsed.data.name}" (${storeId}).`,
+    details: `Created merchant store "${parsed.data.name}" (${storeId})${
+      extraChains.length ? ` with payout addresses for EVM, ${extraChains.join(", ")}` : ""
+    }.`,
   });
 
   return NextResponse.json(
@@ -217,7 +316,7 @@ export async function POST(request: Request) {
       api_key: apiKey,
       webhook_secret: webhookSecret,
     },
-    { status: 201 }
+    { status: 201, headers: NO_STORE }
   );
 }
 
@@ -239,10 +338,34 @@ const UpdateStoreSchema = z.object({
   wallet_lock_otp: z.string().optional(),
 });
 
+/**
+ * PATCH with only {store_id, callback_url} changes the webhook URL and
+ * nothing else. Sending the full form from a page loaded earlier could put
+ * back payout wallets that were changed since; this form cannot.
+ */
+const UpdateCallbackOnlySchema = z.object({
+  store_id: z.string().min(4),
+  callback_url: optionalCallbackUrl(),
+});
+
+function isCallbackOnlyBody(body: unknown): boolean {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return false;
+  const keys = Object.keys(body);
+  return (
+    keys.includes("callback_url") &&
+    keys.every((key) => key === "store_id" || key === "callback_url")
+  );
+}
+
 export async function PATCH(request: Request) {
   const auth = await getAuthenticatedUser();
   if (!auth) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const limiter = await checkRateLimit(`merchant_store_update:${auth.user.id}`, 30, 10 * 60_000);
+  if (!limiter.allowed) {
+    return tooManyRequests(limiter.resetAt, "Too many store updates. Wait a few minutes and try again.");
   }
 
   let body: unknown;
@@ -250,6 +373,36 @@ export async function PATCH(request: Request) {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+
+  if (isCallbackOnlyBody(body)) {
+    const parsedCallback = UpdateCallbackOnlySchema.safeParse(body);
+    if (!parsedCallback.success) {
+      return NextResponse.json(
+        {
+          error:
+            Object.values(parsedCallback.error.flatten().fieldErrors).flat()[0] ||
+            "Enter a valid https:// webhook URL, or leave it empty.",
+        },
+        { status: 400 }
+      );
+    }
+    const target = await queryOne<MerchantRow>(
+      "SELECT * FROM merchants WHERE id = $1 AND user_id = $2",
+      [parsedCallback.data.store_id, auth.user.id]
+    );
+    if (!target) {
+      return NextResponse.json({ error: "Store not found." }, { status: 404 });
+    }
+    const nextCallback = parsedCallback.data.callback_url?.trim() || null;
+    if ((target.callback_url || "").trim() !== (nextCallback || "")) {
+      await execute(
+        "UPDATE merchants SET callback_url = $1, updated_at = $2 WHERE id = $3 AND user_id = $4",
+        [nextCallback, new Date().toISOString(), target.id, auth.user.id]
+      );
+      await logCallbackUrlChange({ request, userId: auth.user.id, store: target, next: nextCallback });
+    }
+    return NextResponse.json({ updated: true, callback_url: nextCallback });
   }
 
   const parsed = UpdateStoreSchema.safeParse(body);
@@ -413,6 +566,7 @@ export async function PATCH(request: Request) {
     }
   }
 
+  const nextCallbackUrl = parsed.data.callback_url?.trim() || null;
   await execute(
     `UPDATE merchants
      SET name = $1,
@@ -432,7 +586,7 @@ export async function PATCH(request: Request) {
      WHERE id = $12 AND user_id = $13`,
     [
       sanitizePlainText(parsed.data.name, 80),
-      parsed.data.callback_url?.trim() || null,
+      nextCallbackUrl,
       // Direct transfers skip the on-chain fee, so only the platform operator
       // can turn them on for a store.
       parsed.data.default_settlement_mode === "direct_p2p" &&
@@ -454,6 +608,8 @@ export async function PATCH(request: Request) {
       nextWallets.tron_payout_address,
     ]
   );
+
+  await logCallbackUrlChange({ request, userId: auth.user.id, store, next: nextCallbackUrl });
 
   if (walletsChanged) {
     const changeIp = extractClientIp(request.headers);
@@ -486,7 +642,23 @@ const KeyActionSchema = z.object({
     "rotate_api_key",
     "rotate_webhook_secret",
   ]),
+  /**
+   * reveal_secrets only: which value to return. Left out, both are returned,
+   * as this action always did.
+   */
+  secret: z.enum(["api_key", "webhook_secret", "both"]).optional(),
+  /** A fresh code from request_wallet_lock_otp; required on 2FA accounts. */
+  otp_code: z
+    .string()
+    .trim()
+    .regex(/^(?:\d{6})?$/, "The code has 6 digits.")
+    .optional(),
 });
+
+/** Showing or rotating a secret needs a code where changing a payout wallet does. */
+function secretActionsNeedCode(user: { two_fa_enabled: number; role: string }): boolean {
+  return Number(user.two_fa_enabled) === 1 || user.role === "super_admin";
+}
 
 export async function PUT(request: Request) {
   const auth = await getAuthenticatedUser();
@@ -503,7 +675,24 @@ export async function PUT(request: Request) {
 
   const parsed = KeyActionSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid action" }, { status: 400 });
+    const codeIssue = parsed.error.issues.find((issue) => issue.path[0] === "otp_code");
+    return NextResponse.json({ error: codeIssue?.message || "Invalid action" }, { status: 400 });
+  }
+  const action = parsed.data.action;
+  const isReveal = action === "reveal_secrets";
+  const ip = extractClientIp(request.headers);
+  const userAgent = request.headers.get("user-agent");
+
+  const limiter = isReveal
+    ? await checkRateLimit(`merchant_secret_reveal:${auth.user.id}`, 10, 60 * 60_000)
+    : await checkRateLimit(`merchant_secret_rotate:${auth.user.id}`, 10, 60 * 60_000);
+  if (!limiter.allowed) {
+    return tooManyRequests(
+      limiter.resetAt,
+      isReveal
+        ? "Keys and secrets can be shown 10 times per hour. Try again later."
+        : "Keys and secrets can be rotated 10 times per hour. Try again later."
+    );
   }
 
   const store = await queryOne<MerchantRow>(
@@ -515,17 +704,95 @@ export async function PUT(request: Request) {
     return NextResponse.json({ error: "Store not found." }, { status: 404 });
   }
 
-  if (parsed.data.action === "reveal_secrets") {
-    const apiKey = decryptAesGcm(store.api_key_encrypted);
-    const webhookSecret = decryptAesGcm(store.webhook_secret_encrypted);
-    return NextResponse.json({
-      api_key: apiKey,
-      webhook_secret: webhookSecret,
+  const which = parsed.data.secret ?? "both";
+  const subject = isReveal
+    ? which === "api_key"
+      ? "the API key"
+      : which === "webhook_secret"
+        ? "the webhook secret"
+        : "the API key and webhook secret"
+    : action === "rotate_api_key"
+      ? "the API key"
+      : "the webhook secret";
+
+  if (secretActionsNeedCode(auth.user)) {
+    const code = (parsed.data.otp_code || "").trim();
+    if (!code) {
+      return NextResponse.json(
+        {
+          error: `Your account uses two-factor authentication: send a code to your Telegram chat and enter it to ${
+            isReveal ? "show" : "rotate"
+          } ${subject}.`,
+          code: "OTP_REQUIRED",
+          requires_otp: true,
+        },
+        { status: 403 }
+      );
+    }
+    const check = await verifyOtpChallenge({
+      userId: auth.user.id,
+      purpose: "wallet_lock",
+      code,
     });
+    if (!check.valid) {
+      await logSecurityEvent({
+        userId: auth.user.id,
+        eventType: isReveal ? "MERCHANT_API_SECRET_REVEAL_REJECTED" : "MERCHANT_API_SECRET_ROTATE_REJECTED",
+        ipAddress: ip,
+        userAgent,
+        severity: "warning",
+        details: `Refused to ${isReveal ? "show" : "rotate"} ${subject} of store "${store.name}" (${store.id}): ${
+          check.error || "the one-time code was not valid"
+        }`,
+      });
+      return NextResponse.json(
+        { error: check.error || "The code is not valid. Send a new one and try again.", code: "OTP_INVALID" },
+        { status: 403 }
+      );
+    }
+  }
+
+  if (isReveal) {
+    let apiKey: string | undefined;
+    let webhookSecret: string | undefined;
+    try {
+      if (which !== "webhook_secret") apiKey = decryptAesGcm(store.api_key_encrypted);
+      if (which !== "api_key") webhookSecret = decryptAesGcm(store.webhook_secret_encrypted);
+    } catch {
+      return NextResponse.json(
+        { error: `${subject.charAt(0).toUpperCase()}${subject.slice(1)} could not be read. Rotate it to get a new one.` },
+        { status: 500 }
+      );
+    }
+
+    // Never the value: only which secret, of which store.
+    await logSecurityEvent({
+      userId: auth.user.id,
+      eventType: "MERCHANT_API_SECRET_REVEALED",
+      ipAddress: ip,
+      userAgent,
+      severity: "info",
+      details: `Showed ${subject} of store "${store.name}" (${store.id}).`,
+    });
+    sendAccountSecurityNotice(
+      auth.user.id,
+      accountSecurityNoticeLines({
+        title: `${which === "webhook_secret" ? "webhook secret" : which === "api_key" ? "API key" : "API key and webhook secret"} shown`,
+        username: auth.user.username,
+        detail: `Store: ${store.name}`,
+        ip,
+        userAgent,
+      })
+    );
+
+    const out: { api_key?: string; webhook_secret?: string } = {};
+    if (apiKey !== undefined) out.api_key = apiKey;
+    if (webhookSecret !== undefined) out.webhook_secret = webhookSecret;
+    return NextResponse.json(out, { headers: NO_STORE });
   }
 
   const now = new Date().toISOString();
-  if (parsed.data.action === "rotate_api_key") {
+  if (action === "rotate_api_key") {
     const newApiKey = generateMerchantApiKey();
     await execute(
       `UPDATE merchants
@@ -544,13 +811,27 @@ export async function PUT(request: Request) {
     await logSecurityEvent({
       userId: auth.user.id,
       eventType: "MERCHANT_API_KEY_ROTATED",
-      ipAddress: extractClientIp(request.headers),
-      userAgent: request.headers.get("user-agent"),
+      ipAddress: ip,
+      userAgent,
       severity: "warning",
       details: `Rotated Merchant API Key for store "${store.name}" (${store.id}).`,
     });
+    sendAccountSecurityNotice(
+      auth.user.id,
+      accountSecurityNoticeLines({
+        title: "API key rotated",
+        username: auth.user.username,
+        detail: `Store: ${store.name}. The previous key no longer works.`,
+        ip,
+        userAgent,
+        nowIso: now,
+      })
+    );
 
-    return NextResponse.json({ api_key: newApiKey });
+    return NextResponse.json(
+      { api_key: newApiKey, api_key_prefix: `${newApiKey.slice(0, 14)}...` },
+      { headers: NO_STORE }
+    );
   }
 
   const newSecret = generateWebhookSecret();
@@ -564,11 +845,22 @@ export async function PUT(request: Request) {
   await logSecurityEvent({
     userId: auth.user.id,
     eventType: "MERCHANT_WEBHOOK_SECRET_ROTATED",
-    ipAddress: extractClientIp(request.headers),
-    userAgent: request.headers.get("user-agent"),
+    ipAddress: ip,
+    userAgent,
     severity: "warning",
     details: `Rotated Webhook HMAC Secret for store "${store.name}" (${store.id}).`,
   });
+  sendAccountSecurityNotice(
+    auth.user.id,
+    accountSecurityNoticeLines({
+      title: "webhook secret rotated",
+      username: auth.user.username,
+      detail: `Store: ${store.name}. Webhooks are now signed with the new secret only.`,
+      ip,
+      userAgent,
+      nowIso: now,
+    })
+  );
 
-  return NextResponse.json({ webhook_secret: newSecret });
+  return NextResponse.json({ webhook_secret: newSecret }, { headers: NO_STORE });
 }

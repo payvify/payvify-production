@@ -24,8 +24,8 @@ export const SEED_GUIDES_TRACK_2: SeedGuideDefinition[] = [
     key_takeaways: [
       "Payvify's official WooCommerce gateway (payvify-woocommerce.php) is a single-file, zero-dependency PHP integration that never injects slow third-party JavaScript onto your product or cart pages.",
       "Merchant Store API Keys (pvf_live_...) remain strictly server-side inside WordPress options, while order-paid notifications verify constant-time HMAC-SHA256 signatures (hash_equals) over raw php://input bytes.",
-      "Binding both the Payvify invoice_id and WooCommerce wc_order_key inside signed JSON metadata prevents cross-site or replay spoofing of order completions.",
-      "Testing end-to-end on Base Sepolia Testnet first lets you confirm firewall/CDN webhook reachability (?wc-api=wc_gateway_payvify) before enabling live USDC and USDT checkout.",
+      "Each order stores its Payvify invoice_id, and a webhook is accepted only when its signed invoice_id, timestamp and amount match that order, which stops spoofed or replayed order completions.",
+      "Testing end-to-end with a $1 order first lets you confirm firewall/CDN webhook reachability (?wc-api=wc_payvify_gateway) before enabling live USDC and USDT checkout.",
     ],
     intro_markdown: `WordPress and [WooCommerce](/solutions/woocommerce) power millions of independent digital download shops, hardware brands, supplement stores, and international B2B catalogs—exactly the verticals most frequently hit by **sudden 10% credit-card rolling reserves**, **cross-border false declines**, and **\$25 friendly-fraud chargebacks**. Adding a non-custodial [USDC](/accept/usdc) and [USDT](/accept/usdt) payment option alongside your existing card gateway lets global and crypto-preferred shoppers check out at a **0.50% flat fee** while settling 99.5% of every order straight into your own EVM wallet before a single package leaves your warehouse.
 
@@ -45,52 +45,52 @@ This guide walks store owners and WordPress engineers through downloading the pl
       },
       {
         step_number: 2,
-        title: "Download and Install the Single-File payvify-woocommerce.php Plugin",
-        body_markdown: `Visit [\`/docs/woocommerce\`](/docs/woocommerce) and click **Download payvify-woocommerce.php** (served directly from \`/api/docs/woocommerce-plugin\`). You have two clean installation options on WordPress:
-1. **ZIP Upload via WP-Admin:** Compress \`payvify-woocommerce.php\` into \`payvify-woocommerce.zip\`, open **WordPress Admin -> Plugins -> Add New Plugin -> Upload Plugin**, upload the archive, and click **Activate Plugin**.
-2. **Direct SFTP / SSH Placement:** Create folder \`wp-content/plugins/payvify-woocommerce/\`, place \`payvify-woocommerce.php\` inside it with standard \`0644\` file permissions, and activate **Payvify Non-Custodial Crypto Gateway** in your Plugins list.`,
+        title: "Download and Install the Payvify for WooCommerce Plugin",
+        body_markdown: `Visit [\`/docs/woocommerce\`](/docs/woocommerce) and click **Download the plugin (.zip)**. You have two clean installation options on WordPress:
+1. **ZIP Upload via WP-Admin:** Open **WordPress Admin -> Plugins -> Add New Plugin -> Upload Plugin**, upload the archive, and click **Activate Plugin**.
+2. **Direct SFTP / SSH Placement:** Download the single file \`payvify-woocommerce.php\` from the same page, create folder \`wp-content/plugins/payvify-woocommerce/\` and place the file there with standard \`0644\` file permissions, and activate **Payvify for WooCommerce** in your Plugins list.`,
         verification:
-          "Open WooCommerce -> Settings -> Payments and verify 'Payvify USDC / USDT (Non-Custodial)' appears as an available payment method.",
+          "Open WooCommerce -> Settings -> Payments and verify that Payvify appears as an available payment method.",
       },
       {
         step_number: 3,
-        title: "Configure Gateway Endpoint, API Key, HMAC Secret, and Default Network",
+        title: "Configure the API Key, Webhook Secret, and Coins Offered",
         body_markdown: `Click **Manage** beside Payvify inside **WooCommerce -> Settings -> Payments** and populate the configuration fields:
-- **Enable/Disable:** Check **Enable Payvify Stablecoin Checkout**.
-- **Checkout Title:** \`Pay with USDC or USDT (Instant, Zero FX Fee)\`.
-- **Payvify Gateway Base URL:** \`https://payvify.io\` in production (or \`http://localhost:3000\` when running WordPress + Payvify locally on the same machine).
-- **Merchant Store API Key:** Paste your \`pvf_live_...\` key.
-- **Webhook HMAC Secret:** Paste your \`whsec_...\` secret.
-- **Default Network & Currency:** Start with \`base_sepolia\` + \`USDC\` for your initial end-to-end verification test before switching to \`base\` or \`polygon\` for production customers.
+- **Enabled:** Tick the box to offer Payvify at checkout.
+- **Title shown at checkout:** Keep \`Pay with crypto\` or write your own.
+- **Payvify URL:** Keep \`https://payvify.io\`.
+- **API key:** Paste your \`pvf_live_...\` key.
+- **Webhook secret:** Paste your \`whsec_...\` secret.
+- **Coins offered:** Keep **Customer chooses on the Payvify payment page** to offer every coin your store has a payout address for, or choose a single network and coin such as USDC on Base.
 
-Also copy the auto-generated **WooCommerce Callback URL** displayed on that settings screen (formatted as \`https://yourstore.com/?wc-api=wc_gateway_payvify\`) and paste it into your store's **Callback URL** field inside Payvify \`/dashboard\`.`,
+The read-only **Webhook URL** on that screen (\`https://yourstore.com/?wc-api=wc_payvify_gateway\`) is sent with every invoice, so there is nothing to paste into Payvify; allow it in your firewall. Then click **Test connection**: it should report that the API key is valid.`,
         verification:
-          "Save settings in both WooCommerce and Payvify /dashboard, then open your WooCommerce checkout page as a guest shopper to confirm the Payvify payment radio option renders cleanly.",
+          "Save the settings, then open your WooCommerce checkout page as a guest shopper to confirm the Payvify payment radio option renders cleanly.",
       },
       {
         step_number: 4,
-        title: "Place a Sandbox Test Order and Trigger Simulated HMAC Fulfillment",
-        body_markdown: `Add a test product to your WooCommerce cart, proceed to Checkout, choose **Pay with USDC or USDT**, and click **Place Order**. Behind the scenes, WordPress sends an authenticated \`POST /api/v1/invoices\` request containing the order total, \`order_id\`, \`wc_order_key\`, \`callback_url\`, and \`success_url\` (your WooCommerce order-received page), sets the order to \`Pending payment\`, and redirects the browser to \`/pay/[invoice_id]\`.
+        title: "Place a $1 Test Order and Pay It From Your Wallet",
+        body_markdown: `Add a test product to your WooCommerce cart, proceed to Checkout, choose **Pay with crypto**, and click **Place Order**. Behind the scenes, WordPress sends an authenticated \`POST /api/v1/invoices\` request containing the order total and its currency (USD or EUR), \`order_id\`, \`callback_url\`, and \`success_url\` (your WooCommerce order-received page), sets the order to \`Pending payment\`, and redirects the browser to \`/pay/[invoice_id]\`.
 
-On the hosted checkout page, click **Simulate Testnet Payment** (available on Base Sepolia). Payvify marks the invoice \`paid\`, computes \`X-Payvify-Signature: sha256=<hmac>\` over the raw JSON body, and dispatches the webhook \`POST\` to \`?wc-api=wc_gateway_payvify\`.`,
+On the hosted checkout page, pay the \$1 order from your own wallet with USDC on Base. Once it confirms, Payvify marks the invoice \`paid\`, computes \`X-Payvify-Signature: sha256=<hmac>\` over the raw JSON body, and dispatches the webhook \`POST\` to \`?wc-api=wc_payvify_gateway\`.`,
         verification:
           "Open WooCommerce -> Orders: confirm your test order automatically transitioned from 'Pending payment' to 'Processing' (or 'Completed' for virtual/downloadable products) with an order note recording the verified 0x transaction hash.",
       },
       {
         step_number: 5,
         title: "Allowlist the WC-API Endpoint Against Caching and Bot Firewalls",
-        body_markdown: `In production WordPress environments, aggressive page-caching plugins (WP Rocket, LiteSpeed Cache) or Web Application Firewalls (Cloudflare Bot Fight Mode, Wordfence) sometimes challenge or cache automated \`POST\` requests to \`/?wc-api=wc_gateway_payvify\`.
+        body_markdown: `In production WordPress environments, aggressive page-caching plugins (WP Rocket, LiteSpeed Cache) or Web Application Firewalls (Cloudflare Bot Fight Mode, Wordfence) sometimes challenge or cache automated \`POST\` requests to \`/?wc-api=wc_payvify_gateway\`.
 
 Configure two explicit exclusions before going live:
 1. **Page Cache Exclusion:** Exclude any URI containing \`wc-api=\` from HTML/query caching.
-2. **WAF / Cloudflare Rule:** Allowlist incoming \`POST\` requests to URI path/query \`*wc-api=wc_gateway_payvify*\` without JavaScript Managed Challenges or CAPTCHA interstitials—security is already enforced cryptographically via constant-time \`hash_equals()\` HMAC-SHA256 verification inside the PHP handler!`,
+2. **WAF / Cloudflare Rule:** Allowlist incoming \`POST\` requests to URI path/query \`*wc-api=wc_payvify_gateway*\` without JavaScript Managed Challenges or CAPTCHA interstitials—security is already enforced cryptographically via constant-time \`hash_equals()\` HMAC-SHA256 verification inside the PHP handler!`,
         verification:
           "Inspect the Webhook Delivery Logs table in Payvify /dashboard (Developer Mode) and confirm HTTP Status 200 OK on your test order callback.",
       },
       {
         step_number: 6,
-        title: "Switch Default Network to Base or Polygon Mainnet for Live Revenue",
-        body_markdown: `Once your sandbox order shows \`HTTP 200\` webhook delivery and automatic WooCommerce status completion, return to **WooCommerce -> Settings -> Payments -> Payvify**, change Default Network from \`base_sepolia\` to \`base\` (Base Mainnet) or \`polygon\` (Polygon Mainnet), and save. Your store is now live globally with zero custody risk.`,
+        title: "Check the Coins You Offer and Go Live",
+        body_markdown: `Once your \$1 test order shows \`HTTP 200\` webhook delivery and automatic WooCommerce status completion, return to **WooCommerce -> Settings -> Payments -> Payvify**, check that **Coins offered** is set the way you want (the customer chooses by default), and save. Your store is now live globally with zero custody risk.`,
         verification:
           "Place a $1.00 live mainnet test order to verify real wallet settlement into your hardware or Safe multisig address.",
       },
@@ -103,7 +103,7 @@ Understanding how Payvify's callback lifecycle maps to native WooCommerce status
 | :--- | :--- | :--- | :--- |
 | **Checkout Created (\`pending\`)** | Server-side \`X-Payvify-Key\` auth | \`pending\` (Awaiting Payment) | Stores \`_payvify_invoice_id\` meta on order |
 | **Block Confirming (\`confirming\`)** | Polled on hosted \`/pay/[id]\` | Remains \`pending\` / \`on-hold\` | Waits for chain finality threshold (2–3 blocks) |
-| **Webhook \`invoice.paid\`** | \`hash_equals()\` HMAC + \`wc_order_key\` match | \`processing\` (Physical) or \`completed\` (Virtual) | Records network, token amount, and explorer \`tx_hash\` |
+| **Webhook \`invoice.paid\`** | \`hash_equals()\` HMAC + invoice id, timestamp and amount match | \`processing\` (Physical) or \`completed\` (Virtual) | Records network, token amount, and explorer \`tx_hash\` |
 | **Duplicate / Replayed Webhook** | \`$order->is_paid()\` idempotency guard | No duplicate mutation (returns \`HTTP 200\`) | Safely ignored to prevent duplicate license emails |
 | **Window Elapsed (\`expired\`)** | 30-minute quote timer elapsed | WooCommerce stock hold released | Shopper can generate a fresh checkout attempt |
 
@@ -128,7 +128,7 @@ Consider an international WordPress store selling \$100 average carts (\$50,000/
           "Absolutely. Payvify registers as an independent WC_Payment_Gateway option at checkout so domestic credit-card buyers use Stripe while international, privacy-conscious, and crypto-holding buyers select USDC/USDT.",
       },
       {
-        question: "Can a malicious user fake a POST request to /?wc-api=wc_gateway_payvify to mark their order paid?",
+        question: "Can a malicious user fake a POST request to /?wc-api=wc_payvify_gateway to mark their order paid?",
         answer:
           "No. Without your AES-256-GCM encrypted whsec_... secret, an attacker cannot forge a valid X-Payvify-Signature HMAC-SHA256 digest over the raw request body. Any request with a missing or mismatched signature is rejected immediately with HTTP 401 before touching the order.",
       },
@@ -218,10 +218,10 @@ Highlighting that **Option A avoids \$40 SWIFT fees** (or offering a 1% fast-set
       {
         step_number: 3,
         title: "Generate a Memo-Tagged Link and High-Contrast PDF QR Code",
-        body_markdown: `Inside \`/dashboard\` (**Freelancer Mode**), open the **10-Second Payment Link & PDF QR Generator**:
+        body_markdown: `Inside \`/dashboard\` (**Freelancer Mode**), open the **Invoice link and QR code** card:
 1. Choose **Fixed Price** for an exact milestone (e.g., \`5000.00\`)—or choose **Client Enters Amount** if issuing a reusable monthly retainer link where hours vary each billing cycle!
 2. Enter a clear, audit-ready **Service Description / Invoice Memo** matching your PDF invoice number: \`Invoice #2026-114 — November Backend Architecture Retainer\`.
-3. Click **Create Payment Link & QR** and click **Download QR for PDF Invoice** to save the crisp 360px black-on-white PNG.`,
+3. Click **Create invoice link** and click **Download QR for PDF Invoice** to save the crisp 360px black-on-white PNG.`,
         verification:
           "Open the downloaded PNG and verify high contrast against a white PDF page background.",
       },
@@ -258,7 +258,7 @@ See what actually reaches a freelancer's pocket on a **\$5,000.00 USD** cross-bo
 ### Handling Multi-Currency (EUR / GBP) Client Contracts Cleanly
 If a European client contracts you for **€4,000 EUR**, you have two frictionless choices:
 1. Agree in the SOW to convert at the European Central Bank (ECB) mid-market rate on invoice date into USDC (zero bank spread!).
-2. Settle directly in **[Circle EURC](/accept/eurc)** on Base Mainnet via \`PayvifyRouter\`, preserving exact 1:1 Euro parity from client treasury to your wallet.`,
+2. Settle directly in **[Circle EURC](/accept/eurc)** on Base Mainnet, through \`PayvifyRouter\` once it lists EURC (until then the full amount reaches you and the fee goes on your fee balance), preserving exact 1:1 Euro parity from client treasury to your wallet.`,
     faqs: [
       {
         question: "What if my corporate client sends invoices through a Net-15 approval workflow so a 30-minute fixed link would expire?",
@@ -334,7 +334,7 @@ If a European client contracts you for **€4,000 EUR**, you have two frictionle
     ],
     intro_markdown: `Pasting a bare \`0x71C7...976F\` wallet string into a GitHub README, X (Twitter) bio, YouTube description, or consulting proposal creates immediate friction for supporters and clients: *Which blockchain network do you monitor? Should they send USDC or USDT? How do they tell you which invoice or sponsorship slot the transfer was for?* Worse, sharing traditional PayPal.me or bank wire details publicly often exposes your legal residential name or banking metadata to strangers on the internet.
 
-Payvify solves both problems with your built-in **Public Payment Profile (\`/@username\`)**—engineered for [independent consultants](/solutions/freelancers), [creators, educators, and open-source maintainers](/solutions/creators). Visitors land on a fast, high-trust dark-mode checkout widget bearing your handle, custom services bio, **Direct Non-Custodial Settlement (0.5% Fee)** badge, network selector, and optional client reference note.
+Payvify solves both problems with your built-in **Public Payment Profile (\`/@username\`)**—engineered for [independent consultants](/solutions/freelancers), [creators, educators, and open-source maintainers](/solutions/creators). Visitors land on a fast, high-trust dark-mode checkout widget bearing your handle, custom services bio, a **Paid straight to their own wallet** badge, amount and currency fields, a coin selector, and an optional client reference note.
 
 This guide shows you how to optimize your \`/@username\` profile for maximum trust and conversion, pair it with tiered fixed links, and deploy print/slide QR codes for live streams, podcasts, and conference talks.`,
     steps: [
@@ -353,10 +353,10 @@ Avoid vague bios like *"Send crypto here."* Instead, state **who you are** and *
         step_number: 2,
         title: "Test the Visitor Checkout Flow With a Reference Note",
         body_markdown: `On your live \`/@username\` page, test the exact experience a client or sponsor sees:
-1. Choose a preset quick-amount pill or type a custom USD value (minimum \$0.50).
-2. Select preferred token (\`USDC\` or \`USDT\`) and settlement chain (\`Base\`, \`Polygon\`, \`Arbitrum\`, \`BNB Smart Chain\`, or \`Base Sepolia\`).
-3. Fill in the **Invoice Reference or Client Note** field (e.g., \`Sponsor Banner — December Newsletter (@acme_dev)\`).
-4. Click **Proceed to Instant Crypto Checkout**, which provisions a dedicated invoice via \`POST /api/public/pay/[username]\` (protected by IP rate limiting) and launches \`/pay/[invoice_id]\`.`,
+1. Pick a suggested amount or type your own under **Amount**, and choose USD or EUR under **Currency**.
+2. Under **Coin**, keep **Any coin (choose on the next page)** or pick one of the coins your store accepts, such as USDC on Base.
+3. Fill in the **Invoice Reference or Client Note (Optional)** field (e.g., \`Sponsor Banner — December Newsletter (@acme_dev)\`).
+4. Click **Proceed to Instant Crypto Checkout**. Payvify creates the invoice through \`POST /api/public/pay/[username]\` (rate limited per IP address). With **Any coin** the visitor goes on to \`/pay/[invoice_id]\` to choose the coin; with a coin picked, the payment details open on the same page.`,
         verification:
           "Confirm your test note appears cleanly in the 'Date & Memo' column of your /dashboard Net Income Ledger.",
       },

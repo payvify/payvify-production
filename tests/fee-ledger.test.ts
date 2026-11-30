@@ -2,11 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   FEE_BALANCE_LIMIT_USD,
+  FEE_LEDGER_KIND_LABELS,
   describeFeeBalance,
   feeBalanceDueMessage,
+  feeBalanceRailGroups,
+  feeLedgerKindRefersToPayment,
   isFeeUncollectableRail,
   isSameWallet,
   owedFeePercentIfUncollected,
+  requiresProvenOwnPayment,
 } from "../src/lib/fee-ledger";
 import {
   buildSolanaPaymentTransaction,
@@ -42,11 +46,69 @@ test("a fee is owed only when one was due and was not collected", () => {
 });
 
 test("which rails cannot take the fee on-chain", () => {
-  assert.equal(isFeeUncollectableRail({ network: "bitcoin", family: "bitcoin", resolvedMode: "direct_p2p" }), true);
-  assert.equal(isFeeUncollectableRail({ network: "bitcoin", family: "bitcoin", resolvedMode: "router_split" }), true);
-  assert.equal(isFeeUncollectableRail({ network: "base", family: "evm", resolvedMode: "direct_p2p" }), true);
-  assert.equal(isFeeUncollectableRail({ network: "base", family: "evm", resolvedMode: "router_split" }), false);
-  assert.equal(isFeeUncollectableRail({ network: "solana", family: "solana", resolvedMode: "router_split" }), false);
+  const rail = (network: string, family: "evm" | "solana" | "bitcoin" | "tron", resolvedMode: "router_split" | "direct_p2p") =>
+    isFeeUncollectableRail({ network, family, resolvedMode });
+  // Bitcoin, in both modes: the split-output mode asks for a fee output, but a
+  // QR code or exchange payment of the whole amount is accepted without it.
+  assert.equal(rail("bitcoin", "bitcoin", "direct_p2p"), true);
+  assert.equal(rail("bitcoin", "bitcoin", "router_split"), true);
+  // Litecoin, Dogecoin and TRON are always paid directly.
+  assert.equal(rail("litecoin", "bitcoin", "direct_p2p"), true);
+  assert.equal(rail("litecoin", "bitcoin", "router_split"), true);
+  assert.equal(rail("dogecoin", "bitcoin", "router_split"), true);
+  assert.equal(rail("tron", "tron", "direct_p2p"), true);
+  assert.equal(rail("tron", "tron", "router_split"), true);
+  // EVM through the router, or a direct transfer.
+  assert.equal(rail("base", "evm", "direct_p2p"), true);
+  assert.equal(rail("base", "evm", "router_split"), false);
+  // Solana with a treasury splits the payment; without one it goes direct.
+  assert.equal(rail("solana", "solana", "router_split"), false);
+  assert.equal(rail("solana", "solana", "direct_p2p"), true);
+});
+
+test("ledger kinds, surcharges included, have names for the merchant", () => {
+  assert.deepEqual(Object.keys(FEE_LEDGER_KIND_LABELS).sort(), ["accrual", "adjustment", "payment", "surcharge"]);
+  for (const label of Object.values(FEE_LEDGER_KIND_LABELS)) {
+    assert.match(label, /^[A-Z][a-z]/, "sentence case");
+  }
+  assert.equal(feeLedgerKindRefersToPayment("accrual"), true);
+  assert.equal(feeLedgerKindRefersToPayment("surcharge"), true);
+  assert.equal(feeLedgerKindRefersToPayment("payment"), false);
+  assert.equal(feeLedgerKindRefersToPayment("adjustment"), false);
+});
+
+test("the notice names the paused methods truthfully for the platform's setup", () => {
+  const plain = feeBalanceRailGroups({ bitcoin: false, solana: true });
+  assert.deepEqual(plain.paused, [
+    "Bitcoin",
+    "Litecoin",
+    "Dogecoin",
+    "TRON (USDT and TRX)",
+    "ETH, POL and BNB",
+    "Any coin sent by direct transfer",
+  ]);
+  assert.deepEqual(plain.unaffected, ["USDC and USDT through the Payvify router", "Solana"]);
+
+  // The split-output mode does not keep Bitcoin open: the fee output is not enforced.
+  const splitBitcoin = feeBalanceRailGroups({ bitcoin: true, solana: true });
+  assert.deepEqual(splitBitcoin, plain);
+  assert.ok(splitBitcoin.paused.includes("Bitcoin"));
+  assert.equal(splitBitcoin.unaffected.some((t) => /Bitcoin/.test(t)), false);
+  assert.deepEqual(feeBalanceRailGroups({ solana: true }), plain, "the Bitcoin flag may be left out");
+
+  const noSolanaTreasury = feeBalanceRailGroups({ bitcoin: false, solana: false });
+  assert.ok(noSolanaTreasury.paused.includes("Solana"));
+  assert.equal(noSolanaTreasury.unaffected.includes("Solana"), false);
+  for (const text of [...noSolanaTreasury.paused, ...noSolanaTreasury.unaffected]) {
+    assert.doesNotMatch(text, /testnet|audited/i);
+  }
+});
+
+test("only a fee balance payment, paid into the platform's shared address, needs a provably own payment", () => {
+  assert.equal(requiresProvenOwnPayment({ kind: "fee_settlement" }), true);
+  assert.equal(requiresProvenOwnPayment({ kind: "payment" }), false);
+  assert.equal(requiresProvenOwnPayment({ kind: null }), false);
+  assert.equal(requiresProvenOwnPayment({}), false, "rows from before the kind column");
 });
 
 test("wallet comparison follows each network's address rules", () => {
@@ -63,6 +125,7 @@ test("the message names the rail, the balance and the limit", () => {
   assert.match(btc, /\$5\.12/);
   assert.match(btc, /\$5\.00/);
   assert.match(feeBalanceDueMessage({ network: "base", balanceUsd: 6 }), /^Direct transfers are paused/);
+  assert.match(feeBalanceDueMessage({ network: "solana", balanceUsd: 6 }), /^Solana payments are paused/);
 });
 
 // Real, well-known Solana addresses, used only as public keys.

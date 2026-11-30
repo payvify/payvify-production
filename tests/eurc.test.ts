@@ -86,6 +86,85 @@ test("the invoice schema accepts EURC and a stated amount currency", () => {
   assert.equal(BaseCreateInvoiceSchema.safeParse({ amount: 50, currency: "EURS", network: "base", order_id: "A1" }).success, false);
 });
 
+test("a fixed invoice in euros keeps the amount it was asked for (stored and returned)", async () => {
+  const { serializeInvoicePublic } = await import("../src/lib/invoices");
+  const { buildResolvedConfig } = await import("../src/lib/runtime-config");
+  const cfg = buildResolvedConfig(
+    {
+      id: 1,
+      fee_percent: 0.5,
+      promo_zero_fee: 0,
+      treasury_base: "",
+      treasury_polygon: "",
+      treasury_arbitrum: "",
+      treasury_bsc: "",
+      treasury_base_sepolia: "",
+      router_base: "",
+      router_polygon: "",
+      router_arbitrum: "",
+      router_bsc: "",
+      router_base_sepolia: "",
+      updated_at: "2026-11-30T00:00:00.000Z",
+    },
+    {}
+  );
+  const saved = globalThis.__payvifyRuntimeConfigCache;
+  globalThis.__payvifyRuntimeConfigCache = { expiresAt: Date.now() + 60_000, data: cfg };
+  const row = {
+    id: "inv_0123456789abcdef0123",
+    merchant_id: "m_1",
+    order_id: "EU-1",
+    description: null,
+    allow_open_amount: 0,
+    status: "pending",
+    base_amount: 273.3,
+    pay_amount: "250.0031",
+    pay_amount_units: "250003100",
+    fee_percent: 0,
+    fee_amount: "0.00",
+    merchant_amount: "273.3",
+    currency: "EURC",
+    network: "base",
+    token_address: BASE_EURC_ADDRESS,
+    token_decimals: 6,
+    settlement_mode: "direct_p2p",
+    merchant_wallet: "0x9a96684E88aa5acE97bf304F72D5ea89b269D2B7",
+    treasury_wallet: "",
+    router_address: null,
+    invoice_bytes32: "0x" + "11".repeat(32),
+    micro_offset: 31,
+    tx_hash: null,
+    payer_wallet: null,
+    confirmations: 0,
+    callback_url: null,
+    success_url: null,
+    metadata_json: null,
+    paid_at: null,
+    expires_at: new Date(Date.now() + 30 * 60_000).toISOString(),
+    created_at: new Date().toISOString(),
+    created_block: null,
+    customer_rail: 0,
+    amount_currency: "EUR",
+    requested_amount: 250,
+  };
+  try {
+    const pub = await serializeInvoicePublic(row as never, "Shop");
+    assert.equal(pub.amount_currency, "EUR");
+    assert.equal(pub.requested_amount, 250);
+    assert.equal(pub.base_amount, 273.3);
+    assert.equal(pub.pay_amount, "250.0031");
+    // A row written before the amount was stored reads as dollars, amount unknown.
+    const legacy = await serializeInvoicePublic(
+      { ...row, amount_currency: undefined, requested_amount: undefined } as never,
+      "Shop"
+    );
+    assert.equal(legacy.amount_currency, "USD");
+    assert.equal(legacy.requested_amount, null);
+  } finally {
+    globalThis.__payvifyRuntimeConfigCache = saved;
+  }
+});
+
 test("a Solana EURC payment uses the EURC mint and carries both transfers", async () => {
   const tx = await buildSolanaPaymentTransaction({
     payer: "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",

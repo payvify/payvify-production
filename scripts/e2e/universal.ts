@@ -2,18 +2,23 @@
 // customer, through the application's real code and routes, inside one database
 // transaction that is rolled back.
 //
-// The new invoice columns are added to a TEMPORARY copy of the invoices table:
-// it is private to this connection and shadows the real one, so the real table
-// is never altered or locked. Telegram and email calls are answered locally
-// (see _no-telegram.ts). Chain reads (router fee, block numbers, prices) are real.
+// Accounts, stores, invoices and the fee ledger are TEMPORARY copies (see
+// _tx.ts): private to this connection, they shadow the real tables, so no live
+// row is written or locked; the universal-checkout columns are added to the
+// copy of invoices. Telegram and email calls are answered locally (see
+// _no-telegram.ts). Chain reads (router fee, block numbers, prices) are real,
+// through public endpoints that never update rpc_endpoints.
+//
+// What is on offer is derived from the configuration and the store's
+// addresses, not fixed numbers: a coin the operator pauses changes it.
 import "./_no-telegram";
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { Client } from "pg";
 import { Wallet } from "ethers";
 import { Keypair } from "@solana/web3.js";
+import { ACCOUNT_TABLES, insertRow, openTestTransaction, testStoreFrom, testUserFrom } from "./_tx";
 
 let failed = 0;
 function check(ok: boolean, label: string, detail?: unknown) {
@@ -40,26 +45,13 @@ setTimeout(() => {
 }, 300_000).unref();
 
 async function main() {
-  const client = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-  await client.connect();
-  await client.query("BEGIN");
-  await client.query("SET LOCAL statement_timeout = '60s'");
-  await client.query("SET LOCAL lock_timeout = '3s'");
-  await client.query("CREATE TEMP TABLE invoices (LIKE public.invoices INCLUDING ALL)");
-  await client.query(between(readFileSync("src/lib/db.ts", "utf8"), "const UNIVERSAL_CHECKOUT_DDL = `", "`;"));
-
-  let depth = 0;
-  const txClient = {
-    query: (sql: any, params?: any) => {
-      const text = typeof sql === "string" ? sql.trim().toUpperCase() : "";
-      if (text === "BEGIN") return client.query(`SAVEPOINT nested_${++depth}`);
-      if (text === "COMMIT") return client.query(`RELEASE SAVEPOINT nested_${depth--}`);
-      if (text === "ROLLBACK") return client.query(`ROLLBACK TO SAVEPOINT nested_${depth--}`);
-      return params === undefined ? client.query(sql) : client.query(sql, params);
-    },
-    release: () => undefined,
-  };
-  (globalThis as any).__payvifyPgPool = { query: txClient.query, connect: async () => txClient, on: () => undefined, end: async () => undefined };
+  // Already applied to the live table (2026-11-29); every statement is idempotent on the copy,
+  // where it is replayed before the transaction becomes read-only.
+  const tx = await openTestTransaction({
+    shadow: ACCOUNT_TABLES,
+    tempDdl: [between(readFileSync("src/lib/db.ts", "utf8"), "const UNIVERSAL_CHECKOUT_DDL = `", "`;")],
+  });
+  const client = tx.client;
 
   try {
     const db = await import("../../src/lib/db");
@@ -68,27 +60,35 @@ async function main() {
     const verification = await import("../../src/lib/invoice-verification");
     const route = await import("../../src/app/api/v1/invoices/[invoice_id]/route");
     const verifyRoute = await import("../../src/app/api/verify-payment/route");
-    const runtime = await (await import("../../src/lib/runtime-config")).getRuntimeConfig({ bypassCache: true });
+    const runtimeConfig = await import("../../src/lib/runtime-config");
+    const { candidateRails } = await import("../../src/lib/invoice-rail");
+    const runtime = await runtimeConfig.getRuntimeConfig({ bypassCache: true });
 
-    // ---------- a store with a payout address on every network ----------
+    // ---------- a store with a payout address on six of the nine networks ----------
     const tag = Date.now().toString(36);
-    const tmplUser = await db.queryOne<any>("SELECT * FROM users ORDER BY created_at ASC LIMIT 1");
-    const tmplStore = await db.queryOne<any>("SELECT * FROM merchants ORDER BY created_at ASC LIMIT 1");
+    // Column templates from the live tables; every personal or secret field is replaced.
+    const tmplUser = await db.queryOne<any>("SELECT * FROM public.users ORDER BY created_at ASC LIMIT 1");
+    const tmplStore = await db.queryOne<any>("SELECT * FROM public.merchants ORDER BY created_at ASC LIMIT 1");
     const evm = Wallet.createRandom().address;
     const sol = (await Keypair.generate()).publicKey.toBase58();
     const btc = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
-    const user = { ...tmplUser, id: `usr_e2e_${tag}`, username: `e2e_univ_${tag}`, role: "merchant", status: "active", two_fa_enabled: 0, telegram_chat_id: null, telegram_prefs: null, referral_code: null, referred_by_user_id: null };
-    const store = {
-      ...tmplStore, id: `mrc_e2e_${tag}`, user_id: user.id, name: "E2E Universal Store", api_key_hash: `e2e_${tag}`, callback_url: null,
-      default_settlement_mode: "auto", allow_direct_settlement: 0,
+    const user = testUserFrom(tmplUser, { id: `usr_e2e_${tag}`, username: `e2e_univ_${tag}` });
+    // Litecoin, Dogecoin and TRON are left without an address on purpose.
+    const store = testStoreFrom(tmplStore, {
+      id: `mrc_e2e_${tag}`, user_id: user.id, name: "E2E Universal Store", api_key_hash: `e2e_${tag}`,
       wallet_base: evm, wallet_polygon: evm, wallet_arbitrum: evm, wallet_bsc: evm, wallet_base_sepolia: evm,
       solana_payout_address: sol, bitcoin_payout_address: btc,
-    };
+    });
     for (const [table, row] of [["users", user], ["merchants", store]] as const) {
-      const cols = Object.keys(row);
-      await db.execute(`INSERT INTO ${table} (${cols.join(", ")}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")})`, cols.map((k) => (row as any)[k]));
+      const ins = insertRow(table, row);
+      await db.execute(ins.text, ins.values);
     }
     const merchant = (await db.queryOne<any>("SELECT * FROM merchants WHERE id = $1", [store.id]))!;
+    // What a customer can be offered: pairs whose network and coin are on, on a network the store has an address for.
+    const payoutFor: Record<string, string> = { base: evm, polygon: evm, arbitrum: evm, bsc: evm, solana: sol, bitcoin: btc, litecoin: "", dogecoin: "", tron: "" };
+    const offerable = (filters: { network?: string; currency?: string }) =>
+      candidateRails(filters).filter((r) => runtimeConfig.isRailEnabledInConfig(runtime, r.network, r.currency) && Boolean(payoutFor[r.network]));
+    const allOffered = offerable({}).length;
 
     let n = 0;
     const create = (input: Record<string, unknown>) =>
@@ -112,7 +112,7 @@ async function main() {
     await drain();
     const p1: any = c1.responsePayload;
     check(p1.checkout_mode === "customer_selects_rail" && p1.payment_instructions === null, "it is created without payment instructions");
-    check(p1.customer_choice.offered.length === 18 && !p1.customer_choice.offered.some((r: any) => r.network === "base_sepolia"), "18 network and coin pairs are on offer, no testnet");
+    check(p1.customer_choice.offered.length === allOffered && !p1.customer_choice.offered.some((r: any) => r.network === "base_sepolia"), `${allOffered} network and coin pairs are on offer (every enabled pair the store has an address for), no testnet`, p1.customer_choice.offered.length);
     let row = await load(p1.invoice_id);
     check(row.network === null && row.currency === null && Number(row.customer_rail) === 1, "network and coin stay empty in the database");
     check(Number(row.base_amount) === 25 && Number(row.requested_amount) === 25 && row.amount_currency === "USD" && row.pay_amount === "0.00", "the amount is kept, nothing is priced yet");
@@ -134,7 +134,7 @@ async function main() {
     const options = await inv.listCustomerRailOptions(row);
     const opt = (net: string, cur: string) => options.find((o) => o.network === net && o.currency === cur);
     console.log("        " + options.map((o) => `${o.network}/${o.currency}=${o.available ? (o.pay_amount ?? "open") + (o.pay_amount_exact ? "" : "~") : "x:" + o.reason}`).join("  "));
-    check(options.length === 18, "every network the store has an address for");
+    check(options.length === allOffered, `every enabled pair on a network the store has an address for (${allOffered})`, options.length);
     check(opt("base", "USDC")?.available === true && opt("base", "USDC")?.pay_amount === "25.00" && opt("base", "USDC")?.pay_amount_exact === true, "Base USDC: send exactly 25.00");
     check(opt("solana", "USDT")?.pay_amount === "25.00" && opt("solana", "USDT")?.token_standard === "SPL token", "Solana USDT: 25.00, SPL token");
     check(Boolean(opt("base", "EURC")?.pay_amount) && opt("base", "EURC")?.pay_amount !== "25.00", "Base EURC: priced in euros");
@@ -169,7 +169,12 @@ async function main() {
       await drain();
       check(s.outcome === "settled" && s.invoice.status === "paid", "it settles like any Bitcoin invoice");
       const owed = await db.query<any>("SELECT amount_usd::text AS a FROM fee_ledger WHERE invoice_id = $1 AND kind = 'accrual'", [row.id]);
-      check(owed.length === 1 && Math.abs(Number(owed[0].a) - 0.125) < 1e-6, "and its 0.50% is recorded as owed ($0.125)", owed);
+      const expectedOwed = (25 * runtime.effectiveFeePercent) / 100;
+      check(
+        expectedOwed > 0 ? owed.length === 1 && Math.abs(Number(owed[0].a) - expectedOwed) < 1e-6 : owed.length === 0,
+        `and its ${runtime.effectiveFeePercent}% is recorded as owed ($${expectedOwed})`,
+        owed
+      );
       r = await post(row.id, { action: "reset_rail" });
       check(r.status === 400, "a paid invoice cannot change its network");
     }
@@ -197,11 +202,13 @@ async function main() {
     console.log("[limits the merchant sets]");
     const c4 = await create({ currency: "USDC" });
     const p4: any = c4.responsePayload;
-    check(p4.customer_choice.currency === "USDC" && p4.customer_choice.offered.length === 5, "USDC on any network: 5 networks");
+    const usdcNetworks = offerable({ currency: "USDC" }).length;
+    check(p4.customer_choice.currency === "USDC" && p4.customer_choice.offered.length === usdcNetworks, `USDC on any network: ${usdcNetworks} networks`, p4.customer_choice.offered.length);
     check((await post(p4.invoice_id, { action: "select_rail", network: "base", currency: "USDT" })).status === 400, "another coin is refused");
     check((await post(p4.invoice_id, { action: "select_rail", network: "polygon", currency: "USDC" })).status === 200, "USDC on Polygon is accepted");
     const c5 = await create({ network: "solana" });
-    check((c5.responsePayload as any).customer_choice.offered.length === 4, "any coin on Solana: 4 coins");
+    const solanaCoins = offerable({ network: "solana" }).length;
+    check((c5.responsePayload as any).customer_choice.offered.length === solanaCoins, `any coin on Solana: ${solanaCoins} coins`, (c5.responsePayload as any).customer_choice.offered.length);
 
     console.log("[an amount stated in euros]");
     const c6 = await create({ amount: 20, amount_currency: "EUR" });
@@ -256,7 +263,7 @@ async function main() {
     check(testnetRefused, "a testnet is never offered to customers");
   } finally {
     await drain();
-    await client.query("ROLLBACK");
+    await tx.rollback();
     const after = await client.query(
       `SELECT (SELECT COUNT(*)::int FROM invoices WHERE order_id LIKE 'E2E-U-%') AS invoices,
               (SELECT COUNT(*)::int FROM users WHERE username LIKE 'e2e\\_univ\\_%') AS users,

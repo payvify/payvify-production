@@ -8,6 +8,8 @@ import {
   Activity,
   ChartLine,
   FileText,
+  Users,
+  type LucideIcon,
 } from "lucide-react";
 import { getAuthenticatedUser } from "@/lib/auth-server";
 import { AdminUnlockGate } from "@/components/AdminUnlockGate";
@@ -107,11 +109,16 @@ export default async function AdminLayout({
     feeBalancesDue: Number(counts?.balances_due ?? 0),
   };
 
-  const adminNav = [
+  const adminNav: Array<{ href: string; label: string; icon: LucideIcon }> = [
     {
       href: "/admin",
       label: "Master Control Center",
       icon: LayoutDashboard,
+    },
+    {
+      href: "/admin/merchants",
+      label: "Merchants",
+      icon: Users,
     },
     {
       href: "/admin/analytics",

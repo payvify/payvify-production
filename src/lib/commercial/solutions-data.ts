@@ -98,7 +98,7 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
       {
         question: "Do I need to write any code to use Payvify as a freelancer?",
         answer:
-          "Zero code is required. Freelancer Mode hides API keys and webhooks behind a clean 10-second Payment Link Generator, PDF QR downloader, and public /@username payment page.",
+          "Zero code is required. Freelancer Mode hides API keys and webhooks behind the Invoice link and QR code card, signed payment links that never expire, and the public /@username payment page.",
       },
       {
         question: "Can my client choose the exact amount to pay on an open retainer link?",
@@ -179,14 +179,14 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
           "Non-custodial wallets never allow silent pull-debits without user consent—a major trust advantage for buyers. SaaS platforms either sell discounted annual/quarterly plans or trigger automated renewal invoice emails via POST /api/v1/invoices, or offer prepaid usage credit wallets.",
       },
       {
-        question: "Can we test webhook fulfillment locally without spending mainnet funds?",
+        question: "How do we test webhook fulfillment before launch?",
         answer:
-          "Yes. Base Sepolia Testnet is enabled out of the box and includes a 1-click local payment simulator that dispatches real HMAC-SHA256 webhooks to your localhost endpoint.",
+          "payvify.io has no testnet. Send test webhook in Dashboard > Developers delivers a signed sample invoice.paid, marked as a test, to your endpoint without any payment. Then pay a real $1 invoice yourself in USDC on Base or Solana, where the network fee is under a cent, to run the whole flow end to end.",
       },
       {
         question: "What happens if our SaaS webhook endpoint is briefly offline during a deploy?",
         answer:
-          "Every delivery attempt, HTTP status code, and response snippet is recorded in /dashboard (and /admin), with 1-click idempotent manual replay.",
+          "A failed delivery is retried automatically, up to 5 attempts in total, about 2 minutes, 10 minutes, 30 minutes and 2 hours apart. Every attempt, its HTTP status and the start of the response are recorded in /dashboard, where you can also resend it by hand, and your server can read the invoice status at any time.",
       },
       {
         question: "Are our Merchant API keys stored securely?",
@@ -198,15 +198,15 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
   woocommerce: {
     slug: "woocommerce",
     name: "WooCommerce & WordPress Stores",
-    badge: "Single-File PHP Plugin · Zero Monthly App Fees · Instant Settlement",
+    badge: "Free WordPress Plugin · USD and EUR Stores · All 22 Coin Pairs",
     heroTitle:
       "WooCommerce Crypto Payment Gateway — No KYC, 0.5% Fee & Zero Chargebacks",
     metaTitle:
-      "WooCommerce Crypto Payment Plugin (USDC & USDT) | No KYC, 0.5% Flat Fee",
+      "WooCommerce Crypto Payment Plugin, No KYC, 0.5% Fee",
     metaDescription:
-      "Download payvify-woocommerce.php and add non-custodial USDC & USDT checkout to WordPress/WooCommerce in 5 minutes with HMAC-SHA256 automatic order fulfillment.",
+      "Free WooCommerce plugin for USD and EUR stores: customers pay in USDC, USDT, BTC, ETH, SOL and more, straight to your wallet. Orders update themselves.",
     heroSubtitle:
-      "High-growth WooCommerce stores routinely face sudden 10% rolling reserves or de-platforming from legacy processors. Install our lightweight, dependency-free PHP gateway plugin and settle stablecoin orders directly to your wallet.",
+      "High-growth WooCommerce stores routinely face sudden 10% rolling reserves or de-platforming from legacy processors. Install the free Payvify plugin and let customers pay in USDC, USDT, Bitcoin, ETH, Solana and more, straight to your wallet, whether your store is priced in US dollars or euros.",
     painPointsSolved: [
       {
         problem: "Sudden processor holds and rolling reserves freezing inventory cashflow",
@@ -216,7 +216,7 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
       {
         problem: "Bloated WordPress crypto plugins requiring external composer dependencies",
         solution:
-          "Single clean PHP file (payvify-woocommerce.php) using native WordPress HTTP APIs and timing-safe hash_equals() HMAC verification.",
+          "One PHP file with no Composer dependencies, built on WordPress's own HTTP API, with Checkout block and HPOS support and constant-time hash_equals() webhook checks.",
       },
       {
         problem: "Fraudulent chargebacks wiping out thin e-commerce product margins",
@@ -226,19 +226,19 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
     ],
     workflowSteps: [
       {
-        stepTitle: "1. Download payvify-woocommerce.php From /docs/woocommerce",
+        stepTitle: "1. Download the Plugin From /docs/woocommerce",
         stepDetail:
-          "Upload the single-file plugin to wp-content/plugins/payvify-woocommerce/ and activate it in WordPress Admin.",
+          "Download payvify-woocommerce.zip, then in WordPress Admin open Plugins -> Add New Plugin -> Upload Plugin, upload the zip as it is and activate Payvify for WooCommerce.",
       },
       {
         stepTitle: "2. Paste Your Store API Key & Webhook Secret",
         stepDetail:
-          "In WooCommerce -> Settings -> Payments -> Payvify, enter your pvf_live_... key, whsec_... secret, and preferred default chain.",
+          "In WooCommerce -> Settings -> Payments -> Payvify, paste the pvf_live_... key and whsec_... secret from Dashboard -> Developers, keep Coins offered on the customer's choice (or pick one coin), and click Test connection.",
       },
       {
-        stepTitle: "3. Orders Auto-Complete via Signed WC-API Callback",
+        stepTitle: "3. Orders Mark Themselves Paid",
         stepDetail:
-          "When buyers pay on Base, Polygon, Arbitrum, or BSC, Payvify calls ?wc-api=wc_gateway_payvify, verifies HMAC, and marks the WooCommerce order Processing/Completed.",
+          "When the payment confirms, Payvify calls ?wc-api=wc_payvify_gateway with a signed webhook; the plugin checks the signature, time, invoice and amount and marks the order Processing or Completed. If a firewall blocks the webhook, the plugin asks Payvify for the status when the customer returns and every 10 minutes.",
       },
     ],
     savingsScenario: {
@@ -254,22 +254,27 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
       {
         question: "Where can I download the official Payvify WooCommerce plugin?",
         answer:
-          "Download it directly at /docs/woocommerce (served dynamically from /api/docs/woocommerce-plugin) with zero registration wall.",
+          "At /docs/woocommerce, free and without registration: payvify-woocommerce.zip for the Upload Plugin screen, and the single PHP file for installing by FTP.",
+      },
+      {
+        question: "Does it work for a store priced in euros?",
+        answer:
+          "Yes. Stores priced in US dollars or euros can use it, and the order total is sent in that currency. For any other store currency the payment method is hidden and the admin sees a notice.",
       },
       {
         question: "How does the plugin prevent fake order-paid webhook requests?",
         answer:
-          "The plugin reads raw php://input bytes, computes hash_hmac('sha256', $rawBody, $webhookSecret), compares it via PHP's constant-time hash_equals(), and verifies both the invoice ID and WooCommerce order_key before calling $order->payment_complete().",
+          "The plugin reads raw php://input bytes, computes hash_hmac('sha256', $rawBody, $webhookSecret), compares it with PHP's constant-time hash_equals() and refuses a timestamp more than 15 minutes old. It then requires the invoice ID stored on the order and an amount that matches the order total; a wrong amount only adds an order note for review.",
       },
       {
         question: "Does the plugin slow down WordPress frontend page speed?",
         answer:
-          "Not at all. Zero external JavaScript is loaded on your product or cart pages; invoice creation happens server-to-server only when a customer clicks Place Order.",
+          "No. Nothing is added to your product pages; the Checkout block gets a small script that shows the payment option, and the invoice is created server to server only when a customer places the order.",
       },
       {
         question: "Is duplicate webhook delivery safe on WooCommerce orders?",
         answer:
-          "Yes. The callback handler checks $order->is_paid() first and returns an idempotent HTTP 200 if already fulfilled.",
+          "Yes. An order that is already paid is left as it is and the webhook is answered with HTTP 200, so retries and resends never mark an order paid twice.",
       },
     ],
   },
@@ -282,7 +287,7 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
     metaTitle:
       "Crypto Payment Gateway for Digital Products & Software Keys | Zero Chargebacks",
     metaDescription:
-      "Protect digital downloads, software licenses, courses, and templates from chargeback fraud. Instant non-custodial USDC & USDT settlement at a 0.5% flat fee.",
+      "Protect digital downloads, software licenses, courses, and templates from chargeback fraud, with non-custodial USDC & USDT settlement at a 0.5% flat fee.",
     heroSubtitle:
       "Sellers of instant-delivery software keys, UI kits, e-books, and online courses are prime targets for 'friendly fraud' card reversals—losing both the digital product and a $25 dispute fee. On-chain stablecoin finality keeps 99.5% of every sale permanently.",
     painPointsSolved: [
@@ -360,7 +365,7 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
     metaTitle:
       "B2B Crypto Invoicing for Agencies & Dev Shops | Replace SWIFT Wires (0.5% Fee)",
     metaDescription:
-      "Settle high-value international agency retainers in USDC & USDT directly into your corporate Safe multisig at 0.5% flat fee—replacing slow 4.5% SWIFT wires.",
+      "Settle international agency retainers in USDC & USDT directly into your corporate Safe multisig at a 0.5% flat fee, instead of slow 4.5% SWIFT wires.",
     heroSubtitle:
       "International B2B wires get stuck in correspondent bank compliance queues for 3 to 5 business days while intermediary banks shave off $45 wire fees and 3% FX spreads. Settle client retainers straight into your agency's Safe multisig in seconds.",
     painPointsSolved: [
@@ -438,7 +443,7 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
     metaTitle:
       "Crypto Tipping & Sponsorship Page for Creators | /@username (0.5% Fee, No KYC)",
     metaDescription:
-      "Launch a borderless /@username USDC & USDT payment and sponsorship page in 30 seconds. Keep 99.5% of every contribution with sub-cent Layer-2 gas and zero platform lock-in.",
+      "Launch a /@username payment and sponsorship page in 30 seconds and keep 99.5% of every contribution, with sub-cent Layer-2 network fees and no lock-in.",
     heroSubtitle:
       "Creator platforms take 5%–30% cuts, restrict payouts in dozens of countries, and hold creator balances for weeks. Claim your Payvify /@username page to accept global sponsorships, tips, and coaching payments straight to your wallet.",
     painPointsSolved: [

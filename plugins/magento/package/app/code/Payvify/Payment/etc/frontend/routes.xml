@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Payvify crypto payments for Magento 2.
+ * Copyright (c) 2026 Payvify. MIT License, see LICENSE.txt.
+ *
+ * /payvify/redirect  after the order is placed: create or reuse the invoice, go to the payment page
+ * /payvify/return    success_url: status check, then the success page
+ * /payvify/webhook   signed payment notifications (POST)
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:App/etc/routes.xsd">
+    <router id="standard">
+        <route id="payvify" frontName="payvify">
+            <module name="Payvify_Payment"/>
+        </route>
+    </router>
+</config>

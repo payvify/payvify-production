@@ -1,34 +1,11 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
-import { isTestnetEnabled } from "@/lib/testnet";
-
-/** The coins offered when the customer chooses the network, and how they are labelled. */
-const ANY_NETWORK_COINS = ["any", "USDC", "USDT", "EURC", "ETH"] as const;
-const COIN_LABELS: Record<string, string> = {
-  USDC: "USDC (USD Coin)",
-  USDT: "USDT (Tether USD)",
-  EURC: "EURC (Euro Coin)",
-  SOL: "SOL (Native Solana)",
-  BTC: "BTC (Native Bitcoin)",
-  ETH: "ETH (Native Ether)",
-  POL: "POL (Native Polygon)",
-  BNB: "BNB (Native BNB Chain)",
-};
-function coinOptionLabel(sym: string, anyNetwork: boolean): string {
-  if (sym === "any") return "Any coin (customer chooses)";
-  const label = COIN_LABELS[sym] || sym;
-  if (!anyNetwork) return label;
-  if (sym === "EURC") return `${label}, on Base or Solana`;
-  if (sym === "ETH") return `${label}, on Base or Arbitrum`;
-  return `${label}, any network`;
-}
 import {
   Zap,
-  QrCode,
-  Download,
   Copy,
   Check,
   ExternalLink,
@@ -37,7 +14,7 @@ import {
   ShieldCheck,
   Wallet,
   Lock,
-  Loader2,
+  Link2,
 } from "lucide-react";
 import {
   ALL_SUPPORTED_NETWORKS,
@@ -47,11 +24,15 @@ import {
   isValidDogecoinAddress,
   isValidTronAddress,
   isValidSolanaAddress,
-  type NetworkKey,
-  type SupportedCurrency,
 } from "@/lib/chain-constants";
 import type { MerchantRow, InvoiceRow } from "@/lib/db";
 import type { TranslationDictionary } from "@/i18n/en";
+import { InvoiceLinkGenerator } from "@/components/dashboard/links/InvoiceLinkGenerator";
+import {
+  INVOICE_LINK_SUBMIT_LABEL,
+  formatUtcDateTime,
+  paymentPageOrigin,
+} from "@/components/dashboard/links/link-format";
 
 type SafeStore = Omit<
   MerchantRow,
@@ -72,9 +53,28 @@ interface FreelancerWorkspaceProps {
   invoices: InvoiceRow[];
   activeFeePercent: number;
   appBaseUrl: string;
-  /** Totals over the whole history, computed on the server. */
-  earnings?: { paidCount: number; grossUsd: number; feesUsd: number; netUsd: number };
+  /**
+   * Totals of paid customer payments over the whole history, computed on the
+   * server (loadLifetimeEarnings): fees are the on-chain fee, fee-balance
+   * charges and white-label charges, and net is gross minus all of them.
+   * Required: the invoice list holds the latest invoices only and knows
+   * nothing of fee-balance charges, so it cannot stand in for these.
+   */
+  earnings: { paidCount: number; grossUsd: number; feesUsd: number; netUsd: number };
+  /**
+   * The platform's payment window for fixed-amount invoices, in minutes
+   * (runtime invoiceExpiryMinutes). Shown next to the invoice link generator;
+   * without it the exact expiry appears once a link is created.
+   */
+  invoiceExpiryMinutes?: number;
 }
+
+const STATUS_PILL: Record<string, string> = {
+  paid: "bg-emerald-500/20 text-emerald-300",
+  confirming: "bg-sky-500/20 text-sky-300",
+  expired: "bg-slate-500/20 text-slate-300",
+  pending: "bg-amber-500/20 text-amber-300",
+};
 
 export function FreelancerWorkspace({
   dict,
@@ -84,28 +84,9 @@ export function FreelancerWorkspace({
   activeFeePercent,
   appBaseUrl,
   earnings,
+  invoiceExpiryMinutes,
 }: FreelancerWorkspaceProps) {
   const router = useRouter();
-
-  // 10-Second Link Generator State
-  const [pricingType, setPricingType] = useState<"fixed" | "open">("fixed");
-  const [amount, setAmount] = useState<string>("150.00");
-  // "any": the customer chooses on the payment page (universal checkout).
-  const [currency, setCurrency] = useState<SupportedCurrency | "any">("any");
-  const [network, setNetwork] = useState<NetworkKey | "any">("any");
-  const [memo, setMemo] = useState<string>("");
-  const [creating, setCreating] = useState(false);
-
-  const [createdInvoice, setCreatedInvoice] = useState<{
-    invoice_id: string;
-    payment_url: string;
-    allow_open_amount: boolean;
-    pay_amount: string;
-    currency: string;
-    network_name: string;
-    description: string | null;
-  } | null>(null);
-  const [pdfQrDataUrl, setPdfQrDataUrl] = useState<string>("");
 
   // Public Profile & Bio State
   const [bio, setBio] = useState<string>(user.bio || "");
@@ -163,20 +144,12 @@ export function FreelancerWorkspace({
       .catch(() => {});
   }, [publicProfileUrl]);
 
-  useEffect(() => {
-    if (!createdInvoice) {
-      setPdfQrDataUrl("");
-      return;
-    }
-    // Print-ready high-contrast QR for PDF invoices (black on white, 360px)
-    QRCode.toDataURL(createdInvoice.payment_url, {
-      width: 360,
-      margin: 2,
-      color: { dark: "#090d16", light: "#ffffff" },
-    })
-      .then(setPdfQrDataUrl)
-      .catch(() => {});
-  }, [createdInvoice]);
+  const openWalletEditor = () => {
+    setShowWalletEditor(true);
+    window.setTimeout(() => {
+      document.getElementById("payout-wallet-editor")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+  };
 
   const copyText = async (val: string, key: string) => {
     try {
@@ -185,70 +158,6 @@ export function FreelancerWorkspace({
       setTimeout(() => setCopiedKey(null), 2000);
     } catch {
       // Ignore clipboard failure
-    }
-  };
-
-  const handleGenerateLink = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!primaryStore) return;
-    setFeedback(null);
-    setCreating(true);
-
-    try {
-      const isOpen = pricingType === "open";
-      const orderRef = `INV-${Date.now().toString(36).toUpperCase()}`;
-
-      const res = await fetch("/api/merchant/invoices", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          merchant_id: primaryStore.id,
-          amount: isOpen ? 0 : Number(amount),
-          // EURC is billed in euros: the client pays exactly this amount.
-          amount_currency: currency === "EURC" ? "EUR" : "USD",
-          allow_open_amount: isOpen,
-          description: memo.trim() || undefined,
-          currency: currency === "any" ? undefined : currency,
-          network: network === "any" ? undefined : network,
-          order_id: orderRef,
-          success_url: publicProfileUrl,
-        }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setFeedback({
-          type: "error",
-          text: data.error || "Could not create payment link.",
-        });
-        return;
-      }
-
-      // A link that leaves the choice to the customer has no payment instructions yet.
-      const fixed = data.payment_instructions;
-      const statedInEur = data.amount_currency === "EUR";
-      setCreatedInvoice({
-        invoice_id: data.invoice_id,
-        payment_url: data.payment_url,
-        allow_open_amount: Boolean(data.allow_open_amount),
-        pay_amount: fixed
-          ? fixed.pay_amount
-          : Number(statedInEur ? data.requested_amount : data.base_amount).toFixed(2),
-        currency: fixed ? fixed.currency : statedInEur ? "EUR" : "USD",
-        network_name: fixed
-          ? fixed.network_name
-          : "Network and coin chosen by the customer",
-        description: data.description || null,
-      });
-      setMemo("");
-      router.refresh();
-    } catch {
-      setFeedback({
-        type: "error",
-        text: "Network error while creating link.",
-      });
-    } finally {
-      setCreating(false);
     }
   };
 
@@ -276,6 +185,8 @@ export function FreelancerWorkspace({
         text: `Saved public bio on /@${user.username}.`,
       });
       router.refresh();
+    } catch {
+      setFeedback({ type: "error", text: "Network error: the bio was not saved." });
     } finally {
       setSavingBio(false);
     }
@@ -358,22 +269,9 @@ export function FreelancerWorkspace({
     window.location.href = "/api/merchant/invoices/export";
   };
 
-  // Net Income KPIs
-  const paidInvoices = invoices.filter((i) => i.status === "paid");
-  // The server's totals cover the whole history; the list holds the latest only.
-  const paidCount = earnings?.paidCount ?? paidInvoices.length;
-  const grossSettled =
-    earnings?.grossUsd ?? paidInvoices.reduce((s, i) => s + Number(i.base_amount), 0);
-  const totalPlatformFees =
-    earnings?.feesUsd ??
-    paidInvoices.reduce((s, i) => s + Number(i.fee_amount || 0), 0);
-  const netReceived =
-    earnings?.netUsd ??
-    paidInvoices.reduce((s, i) => s + Number(i.merchant_amount || 0), 0);
-
-  const previewNumeric = pricingType === "fixed" ? Number(amount) || 0 : 0;
-  const previewFee = (previewNumeric * activeFeePercent) / 100;
-  const previewNet = Math.max(0, previewNumeric - previewFee);
+  // Net income KPIs: the server's totals over the whole history.
+  const { paidCount, grossUsd: grossSettled, feesUsd: totalPlatformFees, netUsd: netAfterFees } =
+    earnings;
 
   return (
     <div className="space-y-8">
@@ -393,14 +291,12 @@ export function FreelancerWorkspace({
       {/* Net Income & Wallet KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="p-5 rounded-2xl bg-carbon-900 border border-emerald-500/35">
-          <div className="text-xs text-slate-400">
-            {dict.dashboard.colNetReceived} (Settled)
-          </div>
+          <div className="text-xs text-slate-400">Net after every Payvify fee</div>
           <div className="text-2xl font-extrabold font-mono text-emerald-400 mt-1">
-            ${netReceived.toFixed(2)}
+            ${netAfterFees.toFixed(2)}
           </div>
           <div className="text-[11px] text-slate-400 mt-1">
-            Direct to self-custody wallet
+            Gross minus fees taken in the payment, fee-balance charges and white-label charges
           </div>
         </div>
 
@@ -417,14 +313,14 @@ export function FreelancerWorkspace({
         </div>
 
         <div className="p-5 rounded-2xl bg-carbon-900 border border-slate-800">
-          <div className="text-xs text-slate-400">
-            Platform Routing Fees ({activeFeePercent.toFixed(2)}%)
-          </div>
+          <div className="text-xs text-slate-400">Payvify fees</div>
           <div className="text-2xl font-extrabold font-mono text-slate-200 mt-1">
             ${totalPlatformFees.toFixed(2)}
           </div>
-          <div className="text-[11px] text-emerald-400 mt-1">
-            Zero monthly subscription
+          <div className="text-[11px] text-slate-400 mt-1">
+            {activeFeePercent.toFixed(2)}% per payment, in the payment or on your fee balance, plus
+            any white-label charge.{" "}
+            <span className="text-emerald-400">No monthly subscription.</span>
           </div>
         </div>
 
@@ -434,6 +330,8 @@ export function FreelancerWorkspace({
             <button
               type="button"
               onClick={() => setShowWalletEditor((v) => !v)}
+              aria-expanded={showWalletEditor}
+              aria-controls="payout-wallet-editor"
               className="text-xs font-semibold text-emerald-400 hover:underline"
             >
               {showWalletEditor ? "Close" : "Change"}
@@ -455,19 +353,24 @@ export function FreelancerWorkspace({
           id="payout-wallet-editor"
           onSubmit={handleUpdateAllNetworkWallets}
           className="p-5 rounded-2xl bg-carbon-900 border border-emerald-500/35 space-y-4"
+          aria-labelledby="payout-wallet-editor-title"
         >
           <div className="flex items-center gap-2 text-sm font-bold text-white">
-            <Wallet className="w-4 h-4 text-emerald-400" />
-            <span>
-              Update Multi-Chain Receiving Wallets (EVM, Solana &amp; Bitcoin)
-            </span>
+            <Wallet className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+            <h2 id="payout-wallet-editor-title">Payout wallets</h2>
           </div>
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            The addresses your customers pay into: one EVM address for Base, Polygon, Arbitrum
+            and BNB Smart Chain, plus optional Solana, Bitcoin, Litecoin, Dogecoin and TRON
+            addresses. A coin starts working as soon as its address is saved.
+          </p>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">
-                EVM Wallet (Base, Polygon, Arbitrum, BSC) *
+              <label htmlFor="payout-evm" className="block text-[11px] text-slate-400 mb-1">
+                EVM wallet (Base, Polygon, Arbitrum, BNB Smart Chain) *
               </label>
               <input
+                id="payout-evm"
                 type="text"
                 required
                 spellCheck={false}
@@ -478,10 +381,11 @@ export function FreelancerWorkspace({
               />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">
-                Solana Wallet (Base58 — Optional)
+              <label htmlFor="payout-solana" className="block text-[11px] text-slate-400 mb-1">
+                Solana wallet (Base58, optional)
               </label>
               <input
+                id="payout-solana"
                 type="text"
                 spellCheck={false}
                 value={solanaWalletInput}
@@ -497,10 +401,11 @@ export function FreelancerWorkspace({
                 )}
             </div>
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">
-                Bitcoin Wallet (bc1q / bc1p / 1 / 3 — Optional)
+              <label htmlFor="payout-bitcoin" className="block text-[11px] text-slate-400 mb-1">
+                Bitcoin wallet (bc1q / bc1p / 1 / 3, optional)
               </label>
               <input
+                id="payout-bitcoin"
                 type="text"
                 spellCheck={false}
                 value={bitcoinWalletInput}
@@ -517,7 +422,7 @@ export function FreelancerWorkspace({
             </div>
             <div>
               <label htmlFor="payout-litecoin" className="block text-[11px] text-slate-400 mb-1">
-                Litecoin Wallet (ltc1 / L / M — Optional)
+                Litecoin wallet (ltc1 / L / M, optional)
               </label>
               <input
                 id="payout-litecoin"
@@ -537,7 +442,7 @@ export function FreelancerWorkspace({
             </div>
             <div>
               <label htmlFor="payout-dogecoin" className="block text-[11px] text-slate-400 mb-1">
-                Dogecoin Wallet (D / A / 9 — Optional)
+                Dogecoin wallet (D / A / 9, optional)
               </label>
               <input
                 id="payout-dogecoin"
@@ -557,7 +462,7 @@ export function FreelancerWorkspace({
             </div>
             <div>
               <label htmlFor="payout-tron" className="block text-[11px] text-slate-400 mb-1">
-                TRON Wallet for USDT TRC-20 and TRX (T... — Optional)
+                TRON wallet for USDT TRC-20 and TRX (T..., optional)
               </label>
               <input
                 id="payout-tron"
@@ -579,9 +484,14 @@ export function FreelancerWorkspace({
           <div className="flex flex-wrap items-center justify-end gap-3">
             {(user.two_fa_enabled || user.role === "super_admin") && (
               <div className="flex gap-2">
+                <label htmlFor="payout-wallet-otp" className="sr-only">
+                  One-time code
+                </label>
                 <input
+                  id="payout-wallet-otp"
                   type="text"
                   inputMode="numeric"
+                  autoComplete="one-time-code"
                   maxLength={6}
                   value={walletOtp}
                   onChange={(e) =>
@@ -595,348 +505,57 @@ export function FreelancerWorkspace({
                   onClick={handleRequestWalletOtp}
                   className="px-3 py-2 rounded-xl bg-carbon-800 border border-slate-700 text-xs font-semibold text-amber-300 whitespace-nowrap"
                 >
-                  <Lock className="w-3.5 h-3.5 inline mr-1" />
-                  OTP
+                  <Lock className="w-3.5 h-3.5 inline mr-1" aria-hidden="true" />
+                  Send code
                 </button>
               </div>
             )}
             <button
               type="submit"
               disabled={savingWallet}
-              className="py-2.5 px-5 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400"
+              className="py-2.5 px-5 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-60"
             >
-              {savingWallet ? "Saving..." : "Save Wallets"}
+              {savingWallet ? "Saving..." : "Save wallets"}
             </button>
           </div>
         </form>
       )}
 
-      {/* Main Two-Column Freelancer Grid: 10-Sec Generator + Public @username Profile */}
+      {/* Invoice link generator + public @username profile */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* LEFT: 10-Second Payment Link & PDF QR Generator */}
         <div data-tour="fl-quick-invoice" className="lg:col-span-7 p-6 sm:p-7 rounded-2xl bg-carbon-900 border border-slate-800 space-y-6">
           <div>
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-semibold mb-2">
-              <Zap className="w-3.5 h-3.5" />
+              <Zap className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Zero-Code Client Billing</span>
             </div>
-            <h2 className="text-xl font-bold text-white">
-              {dict.dashboard.quickGeneratorTitle}
-            </h2>
+            {/* Not dict.dashboard.quickGeneratorTitle/Subtitle: they call this a payment link, the never-expiring kind. */}
+            <h2 className="text-xl font-bold text-white">Invoice link and QR code</h2>
             <p className="text-xs text-slate-400 mt-1">
-              {dict.dashboard.quickGeneratorSubtitle}
+              One invoice for one payment, with a deadline: a fixed price or an amount your client
+              enters, with a high-contrast QR code for PDF invoices.
+            </p>
+            <p className="text-xs text-slate-400 mt-2">
+              Selling the same thing again and again, or adding a pay button to your site?{" "}
+              <Link
+                href="/dashboard/links"
+                className="inline-flex items-center gap-1 font-semibold text-emerald-300 hover:underline"
+              >
+                <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
+                Payment links never expire
+              </Link>
             </p>
           </div>
 
-          <form onSubmit={handleGenerateLink} className="space-y-4">
-            {/* Fixed vs Open Amount Toggle */}
-            <div
-              role="tablist"
-              aria-label="Invoice Pricing Mode"
-              className="payvify-tablist grid grid-cols-2 gap-2 p-1 rounded-xl bg-carbon-950 border border-slate-800"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={pricingType === "fixed"}
-                onClick={() => setPricingType("fixed")}
-                className={`py-2.5 px-3 rounded-lg text-xs font-semibold transition-colors ${
-                  pricingType === "fixed"
-                    ? "bg-carbon-850 text-emerald-300"
-                    : "text-slate-400 hover:text-white"
-                }`}
-              >
-                {dict.dashboard.fixedAmountTab}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={pricingType === "open"}
-                onClick={() => setPricingType("open")}
-                className={`py-2.5 px-3 rounded-lg text-xs font-semibold transition-colors ${
-                  pricingType === "open"
-                    ? "bg-carbon-850 text-emerald-300"
-                    : "text-slate-400 hover:text-white"
-                }`}
-              >
-                {dict.dashboard.openAmountTab}
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {pricingType === "fixed" ? (
-                <div>
-                  <label
-                    htmlFor="fl-amount"
-                    className="block text-xs font-semibold text-slate-300 mb-1.5"
-                  >
-                    Invoice Amount ({currency === "EURC" ? "EUR" : "USD"}) *
-                  </label>
-                  <input
-                    id="fl-amount"
-                    type="number"
-                    step="0.01"
-                    min="0.50"
-                    required
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-carbon-950 border border-slate-800 text-sm font-mono text-white focus:outline-none focus:border-emerald-500"
-                  />
-                  <div className="text-[11px] text-slate-500 mt-1 font-mono">
-                    Fee ({activeFeePercent.toFixed(2)}%): ${previewFee.toFixed(2)} &middot; Net: ${previewNet.toFixed(2)}
-                  </div>
-                </div>
-              ) : (
-                <div className="p-3.5 rounded-xl bg-carbon-950 border border-slate-800 flex flex-col justify-center">
-                  <div className="text-xs font-semibold text-emerald-300">
-                    Open-Amount Link Active
-                  </div>
-                  <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
-                    Your client enters the USD amount on checkout before locking exact stablecoin instructions.
-                  </p>
-                </div>
-              )}
-
-              <div>
-                <label
-                  htmlFor="fl-currency"
-                  className="block text-xs font-semibold text-slate-300 mb-1.5"
-                >
-                  Settlement Asset
-                </label>
-                <select
-                  id="fl-currency"
-                  value={currency}
-                  onChange={(e) =>
-                    setCurrency(e.target.value as SupportedCurrency | "any")
-                  }
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-carbon-950 border border-slate-800 text-sm text-white"
-                >
-                  {(network === "any"
-                    ? [...ANY_NETWORK_COINS]
-                    : ALL_SUPPORTED_NETWORKS[network]?.supportedCurrencies || [
-                        "USDC",
-                        "USDT",
-                      ]
-                  ).map((sym) => (
-                    <option key={sym} value={sym}>
-                      {coinOptionLabel(sym, network === "any")}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="sm:col-span-2">
-                <label
-                  htmlFor="fl-network"
-                  className="block text-xs font-semibold text-slate-300 mb-1.5"
-                >
-                  Blockchain Network
-                </label>
-                <select
-                  id="fl-network"
-                  value={network}
-                  onChange={(e) => {
-                    const nextNet = e.target.value as NetworkKey | "any";
-                    setNetwork(nextNet);
-                    const allowed: ReadonlyArray<SupportedCurrency | "any"> =
-                      nextNet === "any"
-                        ? ANY_NETWORK_COINS
-                        : ALL_SUPPORTED_NETWORKS[nextNet]?.supportedCurrencies || ["USDC"];
-                    if (!allowed.includes(currency)) {
-                      setCurrency(allowed[0]);
-                    }
-                  }}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-carbon-950 border border-slate-800 text-sm text-white"
-                >
-                  <option value="any">
-                    Customer chooses (universal checkout)
-                  </option>
-                  <option value="base">Base Mainnet (~$0.004 gas, 2s)</option>
-                  <option value="solana">
-                    Solana Mainnet (~$0.0005 fee, ~0.4s — USDC / USDT / SOL)
-                  </option>
-                  <option value="bitcoin">
-                    Bitcoin Mainnet (Direct UTXO BTC — Zero Custody)
-                  </option>
-                  <option value="tron">TRON (USDT TRC-20 or TRX)</option>
-                  <option value="litecoin">Litecoin Mainnet (LTC, ~2.5 min blocks)</option>
-                  <option value="dogecoin">Dogecoin Mainnet (DOGE, ~1 min blocks)</option>
-                  <option value="polygon">Polygon Mainnet (~$0.008 gas, 2s)</option>
-                  <option value="arbitrum">Arbitrum One (~$0.01 gas, 1s)</option>
-                  <option value="bsc">BNB Smart Chain / BSC</option>
-                  {isTestnetEnabled() && (
-                    <option value="base_sepolia">
-                      Base Sepolia Testnet (Free Local Sandbox)
-                    </option>
-                  )}
-                </select>
-                {network === "solana" &&
-                  !primaryStore?.solana_payout_address?.trim() && (
-                    <p className="text-xs text-amber-300 mt-1.5">
-                      Add your Solana Base58 payout address first:{" "}
-                      <button
-                        type="button"
-                        onClick={() => setShowWalletEditor(true)}
-                        className="underline font-semibold text-emerald-400"
-                      >
-                        Configure Solana Wallet
-                      </button>
-                    </p>
-                  )}
-                {(network === "litecoin" || network === "dogecoin" || network === "tron") &&
-                  !(network === "litecoin"
-                    ? primaryStore?.litecoin_payout_address
-                    : network === "dogecoin"
-                      ? primaryStore?.dogecoin_payout_address
-                      : primaryStore?.tron_payout_address)?.trim() && (
-                    <p className="text-xs text-amber-300 mt-1.5">
-                      Add your {ALL_SUPPORTED_NETWORKS[network].shortName} payout address first:{" "}
-                      <button
-                        type="button"
-                        onClick={() => setShowWalletEditor(true)}
-                        className="underline font-semibold text-emerald-400"
-                      >
-                        Configure {ALL_SUPPORTED_NETWORKS[network].shortName} Wallet
-                      </button>
-                    </p>
-                  )}
-                {network === "bitcoin" &&
-                  !primaryStore?.bitcoin_payout_address?.trim() && (
-                    <p className="text-xs text-amber-300 mt-1.5">
-                      Add your Bitcoin Mainnet payout address first:{" "}
-                      <button
-                        type="button"
-                        onClick={() => setShowWalletEditor(true)}
-                        className="underline font-semibold text-emerald-400"
-                      >
-                        Configure Bitcoin Wallet
-                      </button>
-                    </p>
-                  )}
-              </div>
-
-              <div className="sm:col-span-2">
-                <label
-                  htmlFor="fl-memo"
-                  className="block text-xs font-semibold text-slate-300 mb-1.5"
-                >
-                  {dict.dashboard.serviceMemoLabel} (Optional)
-                </label>
-                <input
-                  id="fl-memo"
-                  type="text"
-                  maxLength={200}
-                  value={memo}
-                  onChange={(e) => setMemo(e.target.value)}
-                  placeholder="e.g., Brand Design Retainer — November Milestone"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-carbon-950 border border-slate-800 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={creating}
-              className="w-full py-3.5 px-5 rounded-xl text-sm font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-60 transition-colors flex items-center justify-center gap-2"
-            >
-              {creating ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Generating Link & QR...</span>
-                </>
-              ) : (
-                <>
-                  <QrCode className="w-4 h-4" />
-                  <span>{dict.dashboard.createPaymentLinkBtn}</span>
-                </>
-              )}
-            </button>
-          </form>
-
-          {/* Instant Shareable Link & Printable PDF QR Result */}
-          {createdInvoice && (
-            <div className="p-5 rounded-2xl bg-emerald-950/25 border border-emerald-500/40 space-y-4">
-              <div className="flex flex-col sm:flex-row items-center gap-5">
-                {pdfQrDataUrl && (
-                  <div className="p-2 rounded-xl bg-white shrink-0 shadow-md">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={pdfQrDataUrl}
-                      alt="Printable Invoice QR Code"
-                      width={140}
-                      height={140}
-                      className="rounded"
-                    />
-                  </div>
-                )}
-
-                <div className="flex-1 w-full space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-mono uppercase tracking-wider text-emerald-400">
-                      Shareable Invoice Ready
-                    </span>
-                    <span className="text-xs font-mono text-slate-300">
-                      {createdInvoice.network_name}
-                    </span>
-                  </div>
-
-                  <div className="text-xl font-extrabold font-mono text-white">
-                    {createdInvoice.allow_open_amount
-                      ? `Open Amount (${createdInvoice.currency})`
-                      : `${createdInvoice.pay_amount} ${createdInvoice.currency}`}
-                  </div>
-
-                  {createdInvoice.description && (
-                    <div className="text-xs text-slate-300">
-                      Memo: {createdInvoice.description}
-                    </div>
-                  )}
-
-                  <div className="flex items-center gap-2">
-                    <code className="flex-1 p-2.5 rounded-lg bg-carbon-950 border border-slate-800 text-xs font-mono text-emerald-300 break-all">
-                      {createdInvoice.payment_url}
-                    </code>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        copyText(createdInvoice.payment_url, "fl_inv_url")
-                      }
-                      className="p-2.5 rounded-lg bg-carbon-800 border border-slate-700 text-white shrink-0"
-                    >
-                      {copiedKey === "fl_inv_url" ? (
-                        <Check className="w-4 h-4 text-emerald-400" />
-                      ) : (
-                        <Copy className="w-4 h-4" />
-                      )}
-                    </button>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {pdfQrDataUrl && (
-                      <a
-                        href={pdfQrDataUrl}
-                        download={`payvify-qr-${createdInvoice.invoice_id}.png`}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-white text-slate-950 hover:bg-slate-200 transition-colors"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        {dict.dashboard.downloadQrPngBtn}
-                      </a>
-                    )}
-                    <a
-                      href={createdInvoice.payment_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors"
-                    >
-                      Open Checkout
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+          <InvoiceLinkGenerator
+            dict={dict}
+            stores={primaryStore ? [primaryStore] : []}
+            successUrl={publicProfileUrl}
+            invoiceExpiryMinutes={invoiceExpiryMinutes}
+            onConfigureWallet={openWalletEditor}
+            activeFeePercent={activeFeePercent}
+            submitLabel={INVOICE_LINK_SUBMIT_LABEL}
+          />
         </div>
 
         {/* RIGHT: Public Freelancer Profile (https://payvify.io/@username) */}
@@ -944,7 +563,7 @@ export function FreelancerWorkspace({
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-400 mb-1">
-                <UserCheck className="w-3.5 h-3.5" />
+                <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Permanent Payment & Tipping Handle</span>
               </div>
               <h2 className="text-lg font-bold text-white">
@@ -956,7 +575,7 @@ export function FreelancerWorkspace({
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={profileQrUrl}
-                  alt={`@${user.username} QR`}
+                  alt={`QR code of the payment page of @${user.username}`}
                   width={68}
                   height={68}
                 />
@@ -969,18 +588,19 @@ export function FreelancerWorkspace({
               Shareable Public URL
             </div>
             <div className="flex items-center gap-2">
-              <code className="flex-1 text-xs font-mono text-emerald-300 break-all">
+              <code className="flex-1 min-w-0 text-xs font-mono text-emerald-300 break-all">
                 {publicProfileUrl}
               </code>
               <button
                 type="button"
                 onClick={() => copyText(publicProfileUrl, "pub_profile")}
+                aria-label={copiedKey === "pub_profile" ? "Link copied" : "Copy public page link"}
                 className="p-2 rounded-lg bg-carbon-800 border border-slate-700 text-white"
               >
                 {copiedKey === "pub_profile" ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  <Check className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
                 ) : (
-                  <Copy className="w-3.5 h-3.5" />
+                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                 )}
               </button>
               <a
@@ -989,10 +609,18 @@ export function FreelancerWorkspace({
                 rel="noopener noreferrer"
                 className="p-2 rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400"
                 title="Open Public Profile"
+                aria-label="Open public payment page"
               >
-                <ExternalLink className="w-3.5 h-3.5" />
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
               </a>
             </div>
+            <p className="text-[11px] text-slate-400">
+              Fix the amount, note or coin for a link or a pay button in{" "}
+              <Link href="/dashboard/links" className="font-semibold text-emerald-300 hover:underline">
+                Payment links
+              </Link>
+              .
+            </p>
           </div>
 
           <form onSubmit={handleSaveBio} className="space-y-3">
@@ -1008,7 +636,7 @@ export function FreelancerWorkspace({
               maxLength={400}
               value={bio}
               onChange={(e) => setBio(e.target.value)}
-              placeholder="Full-Stack Engineer & Product Designer. Pay retainers, milestones, or tips directly in USDC/USDT with instant on-chain confirmation."
+              placeholder="Full-stack engineer and product designer. Pay retainers, milestones or tips in USDC, USDT, Bitcoin and more, straight to my wallet."
               className="w-full p-3 rounded-xl bg-carbon-950 border border-slate-800 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500 leading-relaxed"
             />
             <button
@@ -1030,7 +658,14 @@ export function FreelancerWorkspace({
               {dict.dashboard.accountingTitle}
             </h2>
             <p className="text-xs text-slate-400">
-              Transparent reconciliation of gross client payments, {activeFeePercent.toFixed(2)}% platform routing fees, and net stablecoins settled in your wallet.
+              Each invoice with its gross amount, the Payvify fee taken in the payment and the amount
+              for your wallet. A fee recorded on your fee balance instead (for coins whose fee cannot
+              be split in the payment) is not in the table: it is in the totals above and in the
+              monthly statements under{" "}
+              <Link href="/dashboard/reports" className="font-semibold text-emerald-300 hover:underline">
+                Reports
+              </Link>
+              . Open a payment for its full details.
             </p>
           </div>
 
@@ -1039,7 +674,7 @@ export function FreelancerWorkspace({
             onClick={handleExportCsv}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors self-start sm:self-auto"
           >
-            <FileSpreadsheet className="w-4 h-4" />
+            <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
             {dict.dashboard.exportCsvBtn}
           </button>
         </div>
@@ -1078,20 +713,40 @@ export function FreelancerWorkspace({
                   // Left to the customer, who has not chosen yet: amounts are in USD.
                   const awaitingChoice = !inv.network;
                   const coin = inv.currency ?? "USD";
+                  // Started on the public page: through a locked payment link, or not.
+                  const origin = paymentPageOrigin(inv.metadata_json);
 
                   return (
                     <tr key={inv.id}>
-                      <th scope="row" className="text-xs">
-                        <div className="font-semibold text-white">
-                          {inv.description || inv.order_id}
-                        </div>
-                        <div className="text-[11px] font-mono text-slate-400 mt-0.5">
-                          {new Date(inv.created_at).toLocaleDateString("en-US", {
-                            year: "numeric",
-                            month: "short",
-                            day: "numeric",
-                          })}{" "}
-                          &middot; {inv.id}
+                      <th scope="row" className="text-xs !whitespace-normal min-w-[10rem]">
+                        <Link
+                          href={`/dashboard/payments/${encodeURIComponent(inv.id)}`}
+                          className="font-semibold text-white hover:text-emerald-300 hover:underline break-words focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 rounded"
+                        >
+                          {inv.description || inv.order_id || inv.id}
+                        </Link>
+                        {origin && (
+                          <div className="mt-1">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                origin === "locked_link"
+                                  ? "bg-emerald-500/15 text-emerald-300"
+                                  : "bg-amber-500/15 text-amber-200"
+                              }`}
+                            >
+                              {origin === "locked_link" ? (
+                                <>
+                                  <Lock className="w-3 h-3" aria-hidden="true" />
+                                  Locked payment link
+                                </>
+                              ) : (
+                                "Payment page, amount not locked"
+                              )}
+                            </span>
+                          </div>
+                        )}
+                        <div className="text-[11px] font-mono font-normal text-slate-400 mt-0.5 break-all">
+                          {formatUtcDateTime(inv.created_at)} &middot; {inv.id}
                         </div>
                       </th>
                       <td
@@ -1120,7 +775,7 @@ export function FreelancerWorkspace({
                         className="font-mono text-xs text-slate-400"
                       >
                         {inv.allow_open_amount === 1
-                          ? `${inv.fee_percent.toFixed(2)}%`
+                          ? `${Number(inv.fee_percent).toFixed(2)}%`
                           : awaitingChoice
                             ? "-"
                             : Number(inv.fee_amount) > 0
@@ -1140,13 +795,7 @@ export function FreelancerWorkspace({
                       <td data-label="Status">
                         <span
                           className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                            inv.status === "paid"
-                              ? "bg-emerald-500/20 text-emerald-300"
-                              : inv.status === "confirming"
-                                ? "bg-sky-500/20 text-sky-300"
-                                : inv.status === "expired"
-                                  ? "bg-rose-500/20 text-rose-300"
-                                  : "bg-amber-500/20 text-amber-300"
+                            STATUS_PILL[inv.status] || STATUS_PILL.pending
                           }`}
                         >
                           {inv.status}
@@ -1163,17 +812,18 @@ export function FreelancerWorkspace({
                             >
                               {inv.tx_hash.slice(0, 8)}...
                               {inv.tx_hash.slice(-4)}
-                              <ExternalLink className="w-3 h-3" />
+                              <ExternalLink className="w-3 h-3" aria-hidden="true" />
                             </a>
                           ) : (
                             <a
-                              href={`/pay/${inv.id}`}
+                              href={`/pay/${encodeURIComponent(inv.id)}`}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1 text-sky-400 hover:underline"
                             >
-                              Payment Link
-                              <ExternalLink className="w-3 h-3" />
+                              Checkout
+                              <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                              <span className="sr-only">(opens in a new tab)</span>
                             </a>
                           )}
                         </div>

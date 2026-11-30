@@ -6,14 +6,16 @@
 // store is given that transfer's recipient as its payout address, and an
 // invoice is set to that transfer's amount and to a time before it. The
 // verifier must then find and settle it exactly as it would a customer's
-// payment. The invoices and stores live in temporary tables (which shadow the
-// real ones), so nothing real is touched and nothing is left behind.
+// payment. Accounts, stores, invoices and the fee ledger live in temporary
+// tables (which shadow the real ones; see _tx.ts), so nothing real is touched
+// and nothing is left behind. The store belongs to a test account of its own,
+// so no real account's fee balance is read or changed.
 import "./_no-telegram";
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
-import { Client } from "pg";
 import { readFileSync } from "fs";
 import { Wallet } from "ethers";
+import { ACCOUNT_TABLES, insertRow, openTestTransaction, testStoreFrom, testUserFrom } from "./_tx";
 
 let failed = 0;
 function check(ok: boolean, label: string, extra?: unknown) {
@@ -103,26 +105,12 @@ async function main() {
   console.log(`   DOGE ${Number(dogeSample.amount) / 1e8} to ${dogeSample.to} (${dogeTx.confirmations} confirmations)`);
 
   // ---------------------------------------------------------- database
-  const client = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-  await client.connect();
-  await client.query("BEGIN");
-  await client.query("SET LOCAL statement_timeout = '60s'");
-  await client.query("SET LOCAL lock_timeout = '3s'");
-  await client.query("CREATE TEMP TABLE invoices (LIKE public.invoices INCLUDING ALL)");
-  await client.query("CREATE TEMP TABLE merchants (LIKE public.merchants INCLUDING ALL)");
-  await client.query(between(readFileSync("src/lib/db.ts", "utf8"), "const ALT_CHAIN_PAYOUTS_DDL = `", "`;"));
-  let depth = 0;
-  const txClient = {
-    query: (sql: any, params?: any) => {
-      const text = typeof sql === "string" ? sql.trim().toUpperCase() : "";
-      if (text === "BEGIN") return client.query(`SAVEPOINT nested_${++depth}`);
-      if (text === "COMMIT") return client.query(`RELEASE SAVEPOINT nested_${depth--}`);
-      if (text === "ROLLBACK") return client.query(`ROLLBACK TO SAVEPOINT nested_${depth--}`);
-      return params === undefined ? client.query(sql) : client.query(sql, params);
-    },
-    release: () => undefined,
-  };
-  (globalThis as any).__payvifyPgPool = { query: txClient.query, connect: async () => txClient, on: () => undefined, end: async () => undefined };
+  // Already applied to the live table; idempotent on the copy, replayed there before the transaction becomes read-only.
+  const tx = await openTestTransaction({
+    shadow: ACCOUNT_TABLES,
+    tempDdl: [between(readFileSync("src/lib/db.ts", "utf8"), "const ALT_CHAIN_PAYOUTS_DDL = `", "`;")],
+  });
+  const client = tx.client;
 
   try {
     const db = await import("../../src/lib/db");
@@ -135,29 +123,29 @@ async function main() {
     console.log("store and payment methods");
     check(runtime.chainEnabled.tron && runtime.chainEnabled.litecoin && runtime.chainEnabled.dogecoin, "the new networks are on by default");
     const tag = Date.now().toString(36);
+    // Column templates from the live tables; every personal or secret field is replaced.
+    const tmplUser = await db.queryOne<any>("SELECT * FROM public.users ORDER BY created_at ASC LIMIT 1");
     const tmplStore = await db.queryOne<any>("SELECT * FROM public.merchants ORDER BY created_at ASC LIMIT 1");
     const evm = Wallet.createRandom().address;
-    const store = {
-      ...tmplStore,
+    const user = testUserFrom(tmplUser, { id: `usr_e2e_alt_${tag}`, username: `e2e_alt_${tag}` });
+    const store = testStoreFrom(tmplStore, {
       id: `mrc_e2e_alt_${tag}`,
+      user_id: user.id,
       name: "E2E Alt Chains Store",
       api_key_hash: `e2e_alt_${tag}`,
-      callback_url: null,
-      default_settlement_mode: "auto",
-      allow_direct_settlement: 0,
       wallet_base: evm,
       wallet_polygon: evm,
       wallet_arbitrum: evm,
       wallet_bsc: evm,
       wallet_base_sepolia: evm,
-      solana_payout_address: "",
-      bitcoin_payout_address: "",
       litecoin_payout_address: ltcSample.to,
       dogecoin_payout_address: dogeSample.to,
       tron_payout_address: tronSample.to,
-    };
-    const cols = Object.keys(store);
-    await db.execute(`INSERT INTO merchants (${cols.join(", ")}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")})`, cols.map((k) => (store as any)[k]));
+    });
+    for (const [table, row] of [["users", user], ["merchants", store]] as const) {
+      const ins = insertRow(table, row);
+      await db.execute(ins.text, ins.values);
+    }
     const merchant = (await db.queryOne<any>("SELECT * FROM merchants WHERE id = $1", [store.id]))!;
     const listed = await methods.describeStorePaymentMethods(merchant);
     const pick = (network: string, currency: string) => listed.find((m) => m.network === network && m.currency === currency);
@@ -190,10 +178,19 @@ async function main() {
       );
       return { status: res.status, data: await res.json() };
     };
-    /** Sets the invoice to the sampled transfer: its amount and a time before it. */
+    /**
+     * Sets the invoice to the sampled transfer: its amount and a time before it.
+     * Two open invoices may not ask for the same amount on the same address
+     * (idx_invoices_open_amount_unique), so the store's earlier test invoices
+     * still open with that amount are expired first; each check stands alone.
+     */
     const alignTo = async (id: string, units: bigint, txTimeSeconds: number) => {
       const created = new Date((txTimeSeconds - 600) * 1000).toISOString();
       const expires = new Date(Date.now() + 30 * 60_000).toISOString();
+      await db.execute(
+        "UPDATE invoices SET status = 'expired' WHERE merchant_id = $1 AND id <> $2 AND status IN ('pending', 'confirming') AND pay_amount_units = $3",
+        [store.id as string, id, units.toString()]
+      );
       await db.execute("UPDATE invoices SET pay_amount_units = $1, created_at = $2, expires_at = $3 WHERE id = $4", [units.toString(), created, expires, id]);
     };
     const verify = async (id: string) => {
@@ -262,7 +259,7 @@ async function main() {
 
     // ------------------------------------------------------ refused addresses
     console.log("payout address checks");
-    await db.execute("UPDATE merchants SET litecoin_payout_address = $1 WHERE id = $2", ["3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy", store.id]);
+    await db.execute("UPDATE merchants SET litecoin_payout_address = $1 WHERE id = $2", ["3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy", store.id as string]);
     const bad = (await db.queryOne<any>("SELECT * FROM merchants WHERE id = $1", [store.id]))!;
     let refused = false;
     try {
@@ -273,11 +270,10 @@ async function main() {
     check(refused, "a Bitcoin address in the Litecoin field is refused before any invoice is made");
   } finally {
     await drain();
-    await client.query("ROLLBACK");
+    await tx.rollback();
     const left = await client.query(
       `SELECT (SELECT COUNT(*)::int FROM invoices WHERE order_id LIKE 'E2E-ALT-%') AS invoices,
-              (SELECT COUNT(*)::int FROM merchants WHERE id LIKE 'mrc\\_e2e\\_alt\\_%') AS stores,
-              (SELECT COUNT(*)::int FROM fee_ledger WHERE invoice_id LIKE 'inv%' AND created_at > now()::text AND false) AS ledger`
+              (SELECT COUNT(*)::int FROM merchants WHERE id LIKE 'mrc\\_e2e\\_alt\\_%') AS stores`
     );
     console.log(`rolled back — test invoices left: ${left.rows[0].invoices} | test stores left: ${left.rows[0].stores}`);
     await client.end();

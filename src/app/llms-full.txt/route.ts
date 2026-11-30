@@ -12,6 +12,25 @@ import {
 import { filterLiveBlogPosts, filterLiveGuides } from "@/lib/content-visibility";
 import { SITE_BASE_URL } from "@/lib/schema";
 import { getRuntimeConfig } from "@/lib/runtime-config";
+import {
+  INTEGRATIONS_HUB_PATH,
+  WOOCOMMERCE_DOCS_PATH,
+  buildIntegrationsLlmsSection,
+  getIntegration,
+  pluginReleaseFor,
+} from "@/lib/integrations";
+import { BASE_EURC_ADDRESS, SOLANA_EURC_MINT } from "@/lib/chain-constants";
+import { acceptPageUrls, mainnetPairCount } from "../llms.txt/llms-content";
+
+/** The WooCommerce plugin facts, from the plugin manifest (never a hand-written version). */
+function wooCommercePluginText(): string {
+  const entry = getIntegration("woocommerce");
+  const release = entry ? pluginReleaseFor(entry) : undefined;
+  const zip = release
+    ? `the zip ${SITE_BASE_URL}${release.downloadPath} (version ${release.version}, SHA-256 ${release.sha256})`
+    : `the zip listed on ${SITE_BASE_URL}${WOOCOMMERCE_DOCS_PATH}`;
+  return `Downloadable as ${zip}, or as the single PHP file \`payvify-woocommerce.php\` from \`GET ${SITE_BASE_URL}/api/docs/woocommerce-plugin\`. It works in stores priced in USD or EUR, with the classic checkout and the Checkout block, and offers each of the ${mainnetPairCount()} network and coin pairs the store has a payout address for. It creates an invoice per order, verifies the HMAC-SHA256 webhook and marks the order paid. Setup guide: ${SITE_BASE_URL}${WOOCOMMERCE_DOCS_PATH}.`;
+}
 
 export const dynamic = "force-dynamic";
 
@@ -211,7 +230,7 @@ Canonical Origin: ${SITE_BASE_URL}
 Summary Index: ${SITE_BASE_URL}/llms.txt
 XML Sitemap: ${SITE_BASE_URL}/sitemap.xml
 Active Protocol Fee: ${activeFee.toFixed(2)}% (${feeBps} bps; $0.00 monthly fee; immutable Solidity cap MAX_FEE_BPS = 500 / 5.00%)
-Merchant Net Settlement: ${netMerchantPct}% settled directly to the merchant's own wallet in the same block
+Merchant Net Settlement: ${netMerchantPct}% settled directly to the merchant's own wallet in the same transaction on router and Solana payments; on the direct rails (Bitcoin, Litecoin, Dogecoin, TRON, native ETH, POL and BNB) the merchant receives 100% and the ${activeFee.toFixed(2)}% fee is added to the merchant's fee balance
 Custody Model: 100% Non-Custodial (Payvify never holds, pools, sweeps, or controls merchant private keys or funds)
 Onboarding Model: Instant No-KYC / No-KYB non-custodial wallet registration paired with real-time OFAC/AML wallet address screening
 Supported UI Languages: English (en), Russian (ru), Spanish (es), French (fr), German (de)
@@ -231,7 +250,7 @@ Payvify eliminates custodial intermediary risk, rolling reserves, withdrawal del
    - If a merchant or chain operates without a router contract, Payvify supports \`direct_p2p\` micro-decimal verification mode sending 100% directly to the merchant's wallet.
 
 2. **Solana Mainnet Native Atomic Settlement (~0.4s block time):**
-   - Constructs a single atomic Solana transaction transferring ${netMerchantPct}% to the merchant's Associated Token Account (or native SOL pubkey) and ${activeFee.toFixed(2)}% to the treasury for canonical SPL USDC, SPL USDT, or native SOL, verified via \`getTransaction\` at \`confirmed\` commitment.
+   - Constructs a single atomic Solana transaction transferring ${netMerchantPct}% to the merchant's Associated Token Account (or native SOL pubkey) and ${activeFee.toFixed(2)}% to the treasury for canonical SPL USDC, SPL USDT, SPL EURC, or native SOL, verified via \`getTransaction\` at \`confirmed\` commitment.
 
 3. **Bitcoin Mainnet Native BIP-21 UTXO Settlement:**
    - Generates standard BIP-21 payment URIs for SegWit (\`bc1q...\`), Taproot (\`bc1p...\`), and Base58Check addresses with a strict 546-satoshi dust floor, verified deterministically via redundant Esplora indexers (\`mempool.space\` and \`blockstream.info\`).
@@ -241,7 +260,7 @@ Payvify eliminates custodial intermediary risk, rolling reserves, withdrawal del
    - TRON: USDT (TRC-20, contract \`TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\`) is read from the Transfer event in the transaction receipt, never from call data, and TRX from the TransferContract. A payment counts only once its block is solidified (walletsolidity), about a minute after inclusion. Addresses are checksum-validated (Base58Check / bech32 / bech32m) before they are saved.
 
 5. **How the Fee Is Collected on Direct Rails:**
-   - An ordinary wallet cannot split a Bitcoin, Litecoin, Dogecoin or TRON payment between two recipients, and a \`direct_p2p\` invoice pays the merchant only, so on those rails the whole payment goes to the merchant and the ${activeFee.toFixed(2)}% fee is added to the merchant's fee balance. When the balance reaches $5, those rails pause until the merchant pays it in USDC or USDT; router and Solana payments keep working throughout.
+   - An ordinary wallet cannot split a Bitcoin, Litecoin, Dogecoin or TRON payment between two recipients, and a \`direct_p2p\` invoice pays the merchant only, so on those rails the whole payment goes to the merchant and the ${activeFee.toFixed(2)}% fee is added to the merchant's fee balance. Native ETH (Base, Arbitrum One), POL (Polygon) and BNB (BNB Smart Chain) are plain transfers the router does not handle, so they are settled the same way, as is EURC on Base while the router does not list it. When the balance reaches $5, those rails pause until the merchant pays it in USDC or USDT; router and Solana payments keep working throughout.
    - White-label checkout (the merchant's own name, logo and colour on the payment page) adds a 0.5% surcharge until a store has settled $20,000, then it is free.
 
 6. **Why No-KYC / No-KYB Applies:**
@@ -260,11 +279,11 @@ The \`PayvifyRouter.sol\` contract is deployed on each EVM mainnet listed below.
 
 | Network | Chain ID | PayvifyRouter Contract | Supported Assets & Canonical Token Contracts | Block Explorer |
 | :--- | :--- | :--- | :--- | :--- |
-| **Base Mainnet** | \`8453\` | ${routerText("base")} | USDC: \`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913\` (6 dec), USDT: \`0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2\` (6 dec) | https://basescan.org |
-| **Polygon Mainnet** | \`137\` | ${routerText("polygon")} | USDC: \`0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359\` (6 dec), USDT: \`0xc2132D05D31c914a87C6611C10748AEb04B58e8F\` (6 dec) | https://polygonscan.com |
-| **Arbitrum One** | \`42161\` | ${routerText("arbitrum")} | USDC: \`0xaf88d065e77c8cC2239327C5EDb3A432268e5831\` (6 dec), USDT: \`0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9\` (6 dec) | https://arbiscan.io |
-| **BNB Smart Chain** | \`56\` | ${routerText("bsc")} | USDC: \`0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d\` (18 dec), USDT: \`0x55d398326f99059fF775485246999027B3197955\` (18 dec) | https://bscscan.com |
-| **Solana Mainnet** | Mainnet-Beta | Native SPL / SOL Atomic Split | USDC Mint: \`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\` (6 dec), USDT Mint: \`Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB\` (6 dec), Native \`SOL\` (9 dec) | https://solscan.io |
+| **Base Mainnet** | \`8453\` | ${routerText("base")} | USDC: \`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913\` (6 dec), USDT: \`0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2\` (6 dec), EURC: \`${BASE_EURC_ADDRESS}\` (6 dec; through the router when it lists EURC, otherwise direct + fee balance), Native \`ETH\` (18 dec; direct + fee balance) | https://basescan.org |
+| **Polygon Mainnet** | \`137\` | ${routerText("polygon")} | USDC: \`0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359\` (6 dec), USDT: \`0xc2132D05D31c914a87C6611C10748AEb04B58e8F\` (6 dec), Native \`POL\` (18 dec; direct + fee balance) | https://polygonscan.com |
+| **Arbitrum One** | \`42161\` | ${routerText("arbitrum")} | USDC: \`0xaf88d065e77c8cC2239327C5EDb3A432268e5831\` (6 dec), USDT: \`0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9\` (6 dec), Native \`ETH\` (18 dec; direct + fee balance) | https://arbiscan.io |
+| **BNB Smart Chain** | \`56\` | ${routerText("bsc")} | USDC: \`0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d\` (18 dec), USDT: \`0x55d398326f99059fF775485246999027B3197955\` (18 dec), Native \`BNB\` (18 dec; direct + fee balance) | https://bscscan.com |
+| **Solana Mainnet** | Mainnet-Beta | Native SPL / SOL Atomic Split | USDC Mint: \`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\` (6 dec), USDT Mint: \`Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB\` (6 dec), EURC Mint: \`${SOLANA_EURC_MINT}\` (6 dec), Native \`SOL\` (9 dec) | https://solscan.io |
 | **Bitcoin Mainnet** | Bitcoin L1 | Native BIP-21 UTXO Settlement | Native \`BTC\` (8 dec / satoshis, SegWit \`bc1q\` & Taproot \`bc1p\`, 546-sat dust guard) | https://mempool.space |
 | **TRON Mainnet** | \`728126428\` | Direct to merchant + fee balance | USDT (TRC-20): \`TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\` (6 dec), Native \`TRX\` (6 dec / sun) | https://tronscan.org |
 | **Litecoin Mainnet** | Litecoin L1 | Direct UTXO + fee balance | Native \`LTC\` (8 dec / litoshi, \`ltc1\`, \`L\`, \`M\` addresses) | https://litecoinspace.org |
@@ -284,15 +303,17 @@ The \`PayvifyRouter.sol\` contract is deployed on each EVM mainnet listed below.
 3. **On-Chain Receipt Verification (\`POST ${SITE_BASE_URL}/api/verify-payment\`):**
    - Verifies EVM logs/receipts via \`viem\`, Solana SPL/lamport balance deltas via JSON-RPC, Bitcoin and Litecoin outputs via Esplora, Dogecoin outputs via dogechain.com, and TRON receipts via the walletsolidity API.
    - Enforces strict cross-invoice anti-replay (\`TX_REPLAY_REJECTED\`), network/chain-ID validation, token contract validation, exact amount verification, and payer AML screening (\`AML_ADDRESS_BLOCKED\`).
-4. **WooCommerce Plugin (\`GET ${SITE_BASE_URL}/api/docs/woocommerce-plugin\`):**
-   - Downloadable single-file WordPress WooCommerce plugin (\`payvify-woocommerce.php\` v1.1.0) with automatic HMAC-SHA256 order completion callbacks.
+4. **WooCommerce Plugin:**
+   - ${wooCommercePluginText()}
+   - Plugins for Easy Digital Downloads, PrestaShop, OpenCart, Magento 2 and WHMCS, and guides for every other platform, are listed in section 4 below and at ${SITE_BASE_URL}${INTEGRATIONS_HUB_PATH}.
 
 ### 3.2 HMAC-SHA256 Webhook Verification
 Every \`invoice.paid\` webhook POST includes:
 - \`X-Payvify-Event: invoice.paid\`
 - \`X-Payvify-Signature: sha256=<hex_digest>\`
+- \`X-Payvify-Delivery: whlog_...\` (new on every attempt, so it is not an idempotency key)
 
-Merchants compute \`HMAC_SHA256(raw_request_body, webhook_secret)\` using their store's \`whsec_...\` secret and compare digests using a constant-time equality check (\`crypto.timingSafeEqual\`) before fulfilling orders.
+Merchants compute \`HMAC_SHA256(raw_request_body, webhook_secret)\` using their store's full \`whsec_...\` secret as the key, compare digests using a constant-time equality check (\`crypto.timingSafeEqual\`, \`hash_equals\`, \`hmac.compare_digest\`), refuse a body whose \`timestamp\` is more than 15 minutes old, check that \`invoice_id\` matches the invoice stored on the order and that the amount matches, then fulfil the order once and answer 2xx within 8 seconds without a redirect. Each invoice gets up to 5 delivery attempts in total, so integrations also poll \`GET /api/v1/invoices/{invoice_id}\` as a fallback.
 
 ### 3.3 Defense-in-Depth Infrastructure Security
 - **Triple-Factor Credential & Vault Security:** Merchant accounts combine username, cost-12 bcrypt password hashing, and a high-entropy personal recovery key (\`pvf_user_...\`). All sensitive runtime API keys and webhook secrets are encrypted at rest in PostgreSQL using AES-256-GCM (96-bit random IV + 128-bit authentication tag).
@@ -300,12 +321,19 @@ Merchants compute \`HMAC_SHA256(raw_request_body, webhook_secret)\` using their 
 - **Real-Time OFAC & Exploit Screening:** Both merchant payout wallets and payer addresses are screened against sanctioned OFAC SDN and known exploit address databases across EVM, Solana, Bitcoin, Litecoin, Dogecoin and TRON formats.
 
 ================================================================================
-4. INDEX OF VERIFIED PUBLIC ROUTES
+4. INTEGRATIONS: STORE PLUGINS, PAYMENT LINKS AND API GUIDES
+================================================================================
+
+${buildIntegrationsLlmsSection(SITE_BASE_URL, { detailed: true })}
+
+================================================================================
+5. INDEX OF VERIFIED PUBLIC ROUTES
 ================================================================================
 
 - Homepage: ${SITE_BASE_URL}/
 - Documentation & REST API v1: ${SITE_BASE_URL}/docs
-- WooCommerce Integration Guide: ${SITE_BASE_URL}/docs/woocommerce
+- Integrations Hub: ${SITE_BASE_URL}${INTEGRATIONS_HUB_PATH}
+- WooCommerce Integration Guide: ${SITE_BASE_URL}${WOOCOMMERCE_DOCS_PATH}
 - Operational Guides Hub: ${SITE_BASE_URL}/guides
 - Engineering & Research Blog: ${SITE_BASE_URL}/blog
 - No-KYC / No-KYB & AML Compliance: ${SITE_BASE_URL}/no-kyc-compliance
@@ -316,20 +344,20 @@ Merchants compute \`HMAC_SHA256(raw_request_body, webhook_secret)\` using their 
 - About Payvify: ${SITE_BASE_URL}/about
 - Editorial Policy: ${SITE_BASE_URL}/editorial-policy
 - Contact Support & Security: ${SITE_BASE_URL}/contact
-- Accept Assets: ${SITE_BASE_URL}/accept/usdc | ${SITE_BASE_URL}/accept/usdt | ${SITE_BASE_URL}/accept/eurc | ${SITE_BASE_URL}/accept/sol | ${SITE_BASE_URL}/accept/btc | ${SITE_BASE_URL}/accept/trx | ${SITE_BASE_URL}/accept/ltc | ${SITE_BASE_URL}/accept/doge
+- Accept Assets: ${acceptPageUrls(SITE_BASE_URL).join(" | ")}
 - Blockchain Networks: ${SITE_BASE_URL}/networks/base | ${SITE_BASE_URL}/networks/polygon | ${SITE_BASE_URL}/networks/arbitrum | ${SITE_BASE_URL}/networks/bnb-chain | ${SITE_BASE_URL}/networks/solana | ${SITE_BASE_URL}/networks/bitcoin | ${SITE_BASE_URL}/networks/tron | ${SITE_BASE_URL}/networks/litecoin | ${SITE_BASE_URL}/networks/dogecoin
 - Industry Solutions: ${SITE_BASE_URL}/solutions/freelancers | ${SITE_BASE_URL}/solutions/saas | ${SITE_BASE_URL}/solutions/woocommerce | ${SITE_BASE_URL}/solutions/digital-products | ${SITE_BASE_URL}/solutions/agencies | ${SITE_BASE_URL}/solutions/creators
 - Comparisons: ${SITE_BASE_URL}/compare/non-custodial-vs-custodial | ${SITE_BASE_URL}/compare/crypto-vs-cards-and-wires | ${SITE_BASE_URL}/compare/payvify-vs-traditional-gateways
 - Legal Policies: ${SITE_BASE_URL}/terms | ${SITE_BASE_URL}/privacy | ${SITE_BASE_URL}/cookies
 
 ================================================================================
-5. PUBLISHED GUIDES KNOWLEDGE BASE (${guides.length} LIVE GUIDES)
+6. PUBLISHED GUIDES KNOWLEDGE BASE (${guides.length} LIVE GUIDES)
 ================================================================================
 
 ${fullGuides || "Visit https://payvify.io/guides for live operational playbooks."}
 
 ================================================================================
-6. PUBLISHED BLOG & RESEARCH KNOWLEDGE BASE (${posts.length} LIVE ARTICLES)
+7. PUBLISHED BLOG & RESEARCH KNOWLEDGE BASE (${posts.length} LIVE ARTICLES)
 ================================================================================
 
 ${fullArticles || "Visit https://payvify.io/blog for live engineering articles."}

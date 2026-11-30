@@ -1,6 +1,7 @@
 import type { MerchantRow } from "./db";
 import {
   ALL_SUPPORTED_NETWORKS,
+  getChainFamily,
   isNativeEvmAsset,
   isValidBitcoinAddress,
   isValidLitecoinAddress,
@@ -15,18 +16,37 @@ import {
 } from "./chains";
 import { CUSTOMER_RAIL_NETWORKS, tokenStandardFor } from "./invoice-rail";
 import { isConfiguredNonPlaceholderEvmTreasury } from "./invoices";
-import { getRuntimeConfig, type ResolvedRuntimeConfig } from "./runtime-config";
-import { isTokenWhitelistedOnRouter } from "./router-onchain";
+import {
+  getRuntimeConfig,
+  isRailEnabledInConfig,
+  railLimitsInConfig,
+  type ResolvedRuntimeConfig,
+} from "./runtime-config";
+import { getRouterOnChainFeePercent, isTokenWhitelistedOnRouter } from "./router-onchain";
+import { isFeeUncollectableRail, isSameWallet } from "./fee-ledger";
 
 /**
  * Every way a store can be paid, and whether it works right now: what the
  * merchant sees as "Payment methods" in the dashboard. It answers the usual
  * question "why can my customer not pay in SOL?" with the reason (no Solana
- * payout address, or the network paused by the platform) and says how the
- * platform fee is taken for each coin.
+ * payout address, the network or the coin paused by the platform, or the fee
+ * balance at its limit) and says how the platform fee is taken for each coin.
  */
 
-export type PaymentMethodStatus = "active" | "needs_address" | "paused";
+/**
+ * active: customers can pay with it.
+ * needs_address: the store has no valid payout address on the network.
+ * paused: the platform switched the whole network off.
+ * coin_paused: the platform switched this coin off on the network.
+ * fee_balance_due: the coin cannot take the fee on-chain and the account's fee
+ *   balance has reached the limit; it resumes once the balance is paid.
+ */
+export type PaymentMethodStatus =
+  | "active"
+  | "needs_address"
+  | "paused"
+  | "coin_paused"
+  | "fee_balance_due";
 
 /**
  * on_chain: split off inside the payment (router contract, Solana split).
@@ -44,6 +64,14 @@ export interface PaymentMethod {
   fee: PaymentMethodFee;
   /** The kind of payout address this network pays to. */
   address_kind: "evm" | "solana" | "bitcoin" | "litecoin" | "dogecoin" | "tron";
+  /** Smallest invoice on this coin, in USD: the platform minimum or the coin's own. */
+  min_usd: number;
+  /** Largest invoice on this coin, in USD: the platform maximum or the coin's own. Never Infinity. */
+  max_usd: number;
+  /** The platform fee on this coin, in percent (the router's own rate on EVM); 0 with no fee. */
+  fee_percent: number;
+  /** True when this coin's own limits are narrower than the platform-wide ones. */
+  custom_limits?: boolean;
 }
 
 type PaymentStore = Pick<
@@ -120,15 +148,18 @@ async function feeFor(params: {
     ) {
       return "none";
     }
-    return runtime.btcFeeMode === "atomic_multi_output" && isValidBitcoinAddress(treasury)
-      ? "on_chain"
-      : "fee_balance";
+    // Even in the split-output mode the fee output is not enforced: the
+    // checkout's QR code and exchange withdrawals pay the whole amount to the
+    // store, and the fee then goes on the balance. Bitcoin is therefore a
+    // fee-balance coin, paused at the limit like the others.
+    return "fee_balance";
   }
 
-  // Litecoin, Dogecoin and TRON pay the merchant directly: the fee is always
-  // recorded on the fee balance.
+  // Litecoin, Dogecoin and TRON pay the merchant directly: the fee is recorded
+  // on the fee balance, except for the platform's own address.
   if (network === "litecoin" || network === "dogecoin" || network === "tron") {
-    return "fee_balance";
+    const treasury = (runtime.treasuries[network] || "").trim();
+    return treasury && isSameWallet(network, treasury, address) ? "none" : "fee_balance";
   }
 
   const evm = network as EvmNetworkKey;
@@ -151,8 +182,93 @@ async function feeFor(params: {
     : "fee_balance";
 }
 
-export async function describeStorePaymentMethods(store: PaymentStore): Promise<PaymentMethod[]> {
+/**
+ * The router contracts' own fee rates, read once and in parallel (each read is
+ * cached for a minute). A network without a readable router is left out.
+ */
+async function readRouterFeePercents(
+  runtime: ResolvedRuntimeConfig
+): Promise<Partial<Record<EvmNetworkKey, number>>> {
+  if (runtime.effectiveFeePercent <= 0) return {};
+  const networks = CUSTOMER_RAIL_NETWORKS.filter(
+    (network): network is EvmNetworkKey =>
+      getChainFamily(network) === "evm" &&
+      isValidEvmAddress((runtime.routers[network as EvmNetworkKey] || "").trim())
+  );
+  const rates = await Promise.all(
+    networks.map((network) =>
+      getRouterOnChainFeePercent(network, runtime.routers[network].trim()).catch(() => null)
+    )
+  );
+  const out: Partial<Record<EvmNetworkKey, number>> = {};
+  networks.forEach((network, i) => {
+    const rate = rates[i];
+    if (rate !== null) out[network] = rate;
+  });
+  return out;
+}
+
+/**
+ * The fee rate behind a method's fee: the router contract's own rate for a
+ * router payment on EVM (when it can be read), otherwise the platform rate.
+ */
+function feePercentFor(
+  network: NetworkKey,
+  fee: PaymentMethodFee,
+  runtime: ResolvedRuntimeConfig,
+  routerFeePercents: Partial<Record<EvmNetworkKey, number>>
+): number {
+  if (fee === "none") return 0;
+  if (fee === "on_chain" && getChainFamily(network) === "evm") {
+    const onChain = routerFeePercents[network as EvmNetworkKey];
+    if (onChain !== undefined) return onChain;
+  }
+  return runtime.effectiveFeePercent;
+}
+
+/**
+ * Whether the fee-balance limit pauses a method: the rule of
+ * assertFeeBalanceAllowsRail (fee-ledger-store.ts), told from the method's fee.
+ * Pure.
+ */
+export function isMethodPausedByFeeBalance(network: NetworkKey, fee: PaymentMethodFee): boolean {
+  // "none": nothing would be owed (no fee, or the store is the platform).
+  if (fee === "none") return false;
+  return isFeeUncollectableRail({
+    network,
+    family: getChainFamily(network),
+    resolvedMode: fee === "on_chain" ? "router_split" : "direct_p2p",
+  });
+}
+
+/** A method's status, from the most to the least fundamental reason. Pure. */
+export function resolvePaymentMethodStatus(params: {
+  networkEnabled: boolean;
+  coinEnabled: boolean;
+  hasAddress: boolean;
+  feeBalanceBlocked: boolean;
+  pausedByFeeBalance: boolean;
+}): PaymentMethodStatus {
+  if (!params.networkEnabled) return "paused";
+  if (!params.coinEnabled) return "coin_paused";
+  if (!params.hasAddress) return "needs_address";
+  if (params.feeBalanceBlocked && params.pausedByFeeBalance) return "fee_balance_due";
+  return "active";
+}
+
+export async function describeStorePaymentMethods(
+  store: PaymentStore,
+  opts?: {
+    /**
+     * True when the account's fee balance has reached the limit
+     * (getFeeBalanceForUser(...).blocked): coins that cannot take the fee
+     * on-chain are then shown as paused until it is paid.
+     */
+    feeBalanceBlocked?: boolean;
+  }
+): Promise<PaymentMethod[]> {
   const runtime = await getRuntimeConfig();
+  const routerFeePercents = await readRouterFeePercents(runtime);
   const methods: PaymentMethod[] = [];
   for (const network of CUSTOMER_RAIL_NETWORKS) {
     const net = ALL_SUPPORTED_NETWORKS[network];
@@ -165,20 +281,29 @@ export async function describeStorePaymentMethods(store: PaymentStore): Promise<
         ? network
         : "evm";
     const address = payoutAddress(store, network);
-    const status: PaymentMethodStatus = !runtime.chainEnabled[network]
-      ? "paused"
-      : hasValidAddress(address, kind)
-        ? "active"
-        : "needs_address";
+    const hasAddress = hasValidAddress(address, kind);
     for (const currency of net.supportedCurrencies) {
+      const fee = await feeFor({ store, network, currency, address, runtime });
+      const limits = railLimitsInConfig(runtime, network, currency);
       methods.push({
         network,
         network_name: net.name,
         currency,
         token_standard: tokenStandardFor(network, currency),
-        status,
-        fee: await feeFor({ store, network, currency, address, runtime }),
+        status: resolvePaymentMethodStatus({
+          networkEnabled: Boolean(runtime.chainEnabled[network]),
+          coinEnabled: isRailEnabledInConfig(runtime, network, currency),
+          hasAddress,
+          feeBalanceBlocked: Boolean(opts?.feeBalanceBlocked),
+          pausedByFeeBalance: isMethodPausedByFeeBalance(network, fee),
+        }),
+        fee,
         address_kind: kind,
+        min_usd: limits.minUsd,
+        max_usd: limits.maxUsd,
+        fee_percent: feePercentFor(network, fee, runtime, routerFeePercents),
+        custom_limits:
+          limits.minUsd > runtime.minInvoiceUsd || limits.maxUsd < runtime.maxInvoiceUsd,
       });
     }
   }

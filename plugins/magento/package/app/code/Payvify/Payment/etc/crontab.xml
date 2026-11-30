@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Payvify crypto payments for Magento 2.
+ * Copyright (c) 2026 Payvify. MIT License, see LICENSE.txt.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Cron:etc/crontab.xsd">
+    <group id="default">
+        <!-- Status check of orders still waiting for a Payvify payment (placed in the last 48 hours, 20 per run). -->
+        <job name="payvify_poll_pending" instance="Payvify\Payment\Cron\PollPending" method="execute">
+            <schedule>*/5 * * * *</schedule>
+        </job>
+    </group>
+</config>

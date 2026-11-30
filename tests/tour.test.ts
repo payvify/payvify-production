@@ -28,7 +28,12 @@ test("every tour section points at something that exists in the app", () => {
         const dataTour = /^\[data-tour="([^"]+)"\]$/.exec(s.target);
         const byId = /^#([\w-]+)$/.exec(s.target);
         const adminTab = /^\[aria-labelledby="(admin-tab-[\w-]+)"\]$/.exec(s.target);
-        if (dataTour) assert.ok(SOURCE.includes(`data-tour="${dataTour[1]}"`), `missing data-tour="${dataTour[1]}"`);
+        if (dataTour) {
+          // Written literally, or passed down (tour="x", tourId={withTour ? "x" ...}, data-tour={a ? "x" : ...}).
+          const id = dataTour[1];
+          const passed = new RegExp(`tour(?:Id)?=\{?[^\n]{0,80}"${id}"`);
+          assert.ok(SOURCE.includes(`data-tour="${id}"`) || passed.test(SOURCE), `missing data-tour="${id}"`);
+        }
         else if (byId) assert.ok(SOURCE.includes(`id="${byId[1]}"`), `missing id="${byId[1]}"`);
         else if (adminTab) assert.ok(SOURCE.includes(`aria-labelledby="${adminTab[1]}"`), `missing ${adminTab[1]}`);
         else assert.equal(s.target, "main", `unexpected target ${s.target}`);
@@ -38,7 +43,7 @@ test("every tour section points at something that exists in the app", () => {
 });
 
 test("the admin tour visits every admin tab", () => {
-  const tabs = ["overview", "rpc", "integrations", "wallets", "security", "operations", "aml", "affiliates", "inbox", "ads", "blog", "audit"];
+  const tabs = ["overview", "networks", "system", "rpc", "integrations", "wallets", "security", "operations", "aml", "affiliates", "inbox", "ads", "blog", "audit"];
   const visited = new Set(TOUR_PAGES.admin.map((p) => p.tab).filter(Boolean));
   for (const t of tabs) assert.ok(visited.has(t), `admin tab ${t} is not in the tour`);
 });

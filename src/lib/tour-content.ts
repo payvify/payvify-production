@@ -38,9 +38,29 @@ export const TOUR_PAGES: Record<TourArea, TourPage[]> = {
       activate: { tab: "freelancer" },
       sections: [
         {
+          target: '[data-tour="dash-nav"]',
+          title: "Every part of your account",
+          body: "Home, Payments, Payment links, Reports, Integrations, Developers, Webhooks and Security. The tour visits each one; you can also start it again from any of these pages.",
+        },
+        {
           target: '[data-tour="dash-header"]',
           title: "Your account and work modes",
           body: "Freelancer mode is for payment links, invoices and your public payment page. Developer mode is for stores, API keys and webhooks. Switch at any time: both work on the same account and the same wallets.",
+        },
+        {
+          target: '[data-tour="dash-overview"]',
+          title: "Your money at a glance",
+          body: "Gross volume, what you actually received after every Payvify fee, the number of payments, the average payment, how many invoices get paid and what is still open. Each figure is compared with the period before.",
+        },
+        {
+          target: '[data-tour="dash-period"]',
+          title: "Choose the period",
+          body: "Switch between 7, 30 and 90 days. The figures, the chart and the comparison follow the period you pick.",
+        },
+        {
+          target: '[data-tour="dash-recent-activity"]',
+          title: "Recent activity",
+          body: "The latest invoices created, paid or expired. Open one to see its full timeline, the transaction and every webhook sent for it.",
         },
         {
           target: '[data-tour="fee-balance"]',
@@ -49,8 +69,8 @@ export const TOUR_PAGES: Record<TourArea, TourPage[]> = {
         },
         {
           target: '[data-tour="revenue"]',
-          title: "Payments in the last 30 days",
-          body: "What your customers paid each day over the last 30 days, in US dollars, and which coins and networks they used. Hover a bar to see the day's total and number of payments.",
+          title: "Payments over the period",
+          body: "What your customers paid each day over the period chosen above (30 days unless you pick 7 or 90), in US dollars, and which coins and networks they used. Hover a bar to see the day's total and number of payments.",
         },
         {
           target: '[data-tour="payment-methods"]',
@@ -74,7 +94,7 @@ export const TOUR_PAGES: Record<TourArea, TourPage[]> = {
         {
           target: '[data-tour="fl-quick-invoice"]',
           title: "Create an invoice in seconds",
-          body: "Enter an amount and choose a network and coin, or leave the choice to your customer with universal checkout. You get a payment link and a QR code to send; the invoice confirms itself once the payment is on-chain.",
+          body: "Enter an amount and choose a network and coin, or leave the choice to your customer with universal checkout. You get an invoice link and a QR code to send; the invoice confirms itself once the payment is on-chain. For a link that never expires, use Payment links.",
         },
         {
           target: "#payout-wallet-editor",
@@ -94,6 +114,160 @@ export const TOUR_PAGES: Record<TourArea, TourPage[]> = {
       ],
     },
     {
+      key: "payments",
+      name: "Payments",
+      path: "/dashboard/payments",
+      sections: [
+        {
+          target: '[data-tour="payments-filters"]',
+          title: "Find any payment",
+          body: "Search by order id, invoice id, transaction hash or payer wallet, and filter by status, store, network, coin and dates. Totals for what you filtered are shown above the list.",
+        },
+        {
+          target: '[data-tour="payments-table"]',
+          title: "Every invoice, with its status",
+          body: "Pending, confirming, paid or expired, with the amount in dollars and in the coin. Click a row to open the payment: amounts and fees, the timeline, the transaction and the webhooks sent for it.",
+        },
+        {
+          target: '[data-tour="payments-export"]',
+          title: "Export what you see",
+          body: "Download the filtered list as CSV for your accounting, with the fee and the net amount of every paid invoice.",
+        },
+      ],
+    },
+    {
+      key: "links",
+      name: "Payment links",
+      path: "/dashboard/links",
+      sections: [
+        {
+          target: '[data-tour="links-builder"]',
+          title: "Create a payment link",
+          body: "Set an amount in USD or EUR, say what it is for and choose the coins. Lock the amount, or let the customer change it. A payment link never expires.",
+        },
+        {
+          target: '[data-tour="links-profile"]',
+          title: "Your public payment page",
+          body: "payvify.io/@yourname takes any amount at any time. Share the link or its QR code in your bio, emails and invoices.",
+        },
+        {
+          target: '[data-tour="links-invoice"]',
+          title: "One-off invoice links",
+          body: "An invoice for one exact amount, for one customer. It expires after the platform's payment window, so send it when the customer is ready to pay.",
+        },
+      ],
+    },
+    {
+      key: "reports",
+      name: "Reports",
+      path: "/dashboard/reports",
+      sections: [
+        {
+          target: '[data-tour="reports-filters"]',
+          title: "Monthly statements",
+          body: "Pick a month and a store, or all stores, to see what was paid, the fees taken on-chain or added to the fee balance, and what you received.",
+        },
+        {
+          target: '[data-tour="reports-actions"]',
+          title: "CSV and PDF",
+          body: "Download the statement as CSV, or print it and save it as PDF for your accountant.",
+        },
+        {
+          target: '[data-tour="reports-summary"]',
+          title: "The last 12 months",
+          body: "One line per month: volume, fees, net and number of payments, so you can see the trend at a glance.",
+        },
+      ],
+    },
+    {
+      key: "integrations",
+      name: "Integrations",
+      path: "/dashboard/integrations",
+      sections: [
+        {
+          target: '[data-tour="integrations-plugins"]',
+          title: "Plugins for your shop",
+          body: "WooCommerce, Easy Digital Downloads, PrestaShop, OpenCart, Magento 2 and WHMCS, each with its version, size and checksum. Download, install, paste your API key and webhook secret, and your orders are marked paid on their own.",
+        },
+        {
+          target: '[data-tour="integrations-stores"]',
+          title: "What each store needs",
+          body: "Where to find the API key and webhook secret of each store, and the webhook address for your own code.",
+        },
+        {
+          target: '[data-tour="integrations-guides"]',
+          title: "Step-by-step guides",
+          body: "Guides for every way to accept Payvify: shop plugins, Shopify, Wix, Squarespace, Webflow, WordPress, plain HTML, and code for Node.js, Next.js, PHP, Laravel, Python, Ruby and Go.",
+        },
+      ],
+    },
+    {
+      key: "developers-page",
+      name: "Developers",
+      path: "/dashboard/developers",
+      sections: [
+        {
+          target: '[data-tour="dev-page-keys"]',
+          title: "API key and webhook secret",
+          body: "Reveal or rotate each store's credentials. With 2FA on, both need a one-time code, and every reveal is recorded in your security log.",
+        },
+        {
+          target: '[data-tour="dev-page-test-webhook"]',
+          title: "Send a test webhook",
+          body: "Sends a signed sample payment to your webhook address and shows the answer your server gave, without creating an invoice.",
+        },
+        {
+          target: '[data-tour="dev-page-quickstart"]',
+          title: "Quickstart",
+          body: "Copy-ready examples in curl, Node.js and PHP for creating an invoice and checking a webhook signature.",
+        },
+      ],
+    },
+    {
+      key: "webhooks-page",
+      name: "Webhook log",
+      path: "/dashboard/webhooks",
+      sections: [
+        {
+          target: '[data-tour="webhooks-success-rate"]',
+          title: "Delivery success",
+          body: "How many webhooks your server accepted over the last 7 and 30 days. Anything other than a 2xx answer counts as a failure and is retried.",
+        },
+        {
+          target: '[data-tour="webhooks-table"]',
+          title: "Every delivery and the next retry",
+          body: "Each attempt with its HTTP status and your server's answer, attempt n of 5, and when the next automatic retry happens. Resend one after fixing your endpoint.",
+        },
+      ],
+    },
+    {
+      key: "security-page",
+      name: "Security",
+      path: "/dashboard/security",
+      sections: [
+        {
+          target: '[data-tour="security-password"]',
+          title: "Password",
+          body: "Change your password. With 2FA on you also confirm it with a one-time code.",
+        },
+        {
+          target: '[data-tour="security-2fa"]',
+          title: "Two-factor authentication",
+          body: "Codes sent to your Telegram protect sign-in, payout wallet changes and API keys. Turning 2FA off also needs a code.",
+        },
+        {
+          target: '[data-tour="security-logins"]',
+          title: "Sign-in history",
+          body: "Every sign-in and failed attempt with time, IP address, browser and system. If you see anything you do not recognise, change your password at once.",
+        },
+        {
+          target: '[data-tour="security-activity"]',
+          title: "Account activity",
+          body: "Payout wallet changes, key reveals and rotations, 2FA and Telegram changes, and actions taken by Payvify support on your account.",
+        },
+      ],
+    },
+    {
       key: "developer",
       name: "Stores and API keys",
       path: "/dashboard",
@@ -103,7 +277,7 @@ export const TOUR_PAGES: Record<TourArea, TourPage[]> = {
         {
           target: '[data-tour="dev-tabs"]',
           title: "Developer sections",
-          body: "Stores and API keys, webhook deliveries, a test invoice creator with your full ledger, and security settings. The tour visits each of them.",
+          body: "Stores and API keys, webhook deliveries, a live invoice creator (real, payable invoices) with your full ledger, and security settings. The tour visits each of them.",
         },
         {
           target: '[data-tour="dev-stores"]',
@@ -138,7 +312,7 @@ export const TOUR_PAGES: Record<TourArea, TourPage[]> = {
     },
     {
       key: "dev-invoices",
-      name: "Test invoices and ledger",
+      name: "Live invoices and ledger",
       path: "/dashboard",
       tab: "developer",
       activate: { tab: "developer", devTab: "invoices" },
@@ -146,7 +320,7 @@ export const TOUR_PAGES: Record<TourArea, TourPage[]> = {
         {
           target: '[data-tour="dev-invoices"]',
           title: "Create invoices like your server would",
-          body: "Make an invoice with any network, coin, order id and callback, exactly as the API does, and follow it through the checkout. Below it is the ledger of every invoice of the store.",
+          body: "Make an invoice with any network, coin, order id and callback, exactly as the API does, and follow it through the checkout. These invoices are real and can be paid. Below it is the ledger of every invoice of the store.",
         },
       ],
     },
@@ -210,7 +384,57 @@ export const TOUR_PAGES: Record<TourArea, TourPage[]> = {
         {
           target: adminTab("overview"),
           title: "Platform overview",
-          body: "Volume, fees earned, stores and invoices at a glance, with every account and its stores below. Suspend or reinstate an account from its row.",
+          body: "Volume, fees earned, stores and invoices at a glance, with every account below. Click a username for the full merchant profile; verify or suspend an account from its row (it asks for your PIN or a 2FA code).",
+        },
+      ],
+    },
+    {
+      key: "merchants",
+      name: "Merchant directory",
+      path: "/admin/merchants",
+      sections: [
+        {
+          target: '[data-tour="admin-merchant-directory-filters"]',
+          title: "Find any merchant",
+          body: "Search by username, store, id or any payout address, and filter by status, 2FA, white-label or fee balance at the limit.",
+        },
+        {
+          target: '[data-tour="admin-merchant-directory"]',
+          title: "Open the full profile",
+          body: "Click a username for everything about the account: volume and fees, stores and payout wallets, invoices, fee ledger, webhooks, sign-ins, affiliates, notes and the admin history, with every action audited.",
+        },
+      ],
+    },
+    {
+      key: "networks",
+      name: "Networks and coins",
+      path: "/admin",
+      tab: "networks",
+      activate: { tab: "networks" },
+      sections: [
+        {
+          target: '[data-tour="networks-coverage"]',
+          title: "All 22 coins at a glance",
+          body: "Every network and coin pair: whether it is on, its USD limits, how the fee is taken and whether its fee wallet is set.",
+        },
+        {
+          target: '[data-tour="networks-cards"]',
+          title: "Control each network and each coin",
+          body: "Turn a network or a single coin on or off, set a minimum and maximum per coin, and change confirmations (with your PIN or a 2FA code). The fee wallet, router and endpoints of each network are shown here too.",
+        },
+      ],
+    },
+    {
+      key: "system",
+      name: "System check",
+      path: "/admin",
+      tab: "system",
+      activate: { tab: "system" },
+      sections: [
+        {
+          target: adminTab("system"),
+          title: "Live health of everything",
+          body: "Database, every network and endpoint, fee wallets and routers, prices, gas wallets, background jobs, webhooks, invoices, notifications and security, each with a fix when something needs attention. Read-only: running it changes nothing.",
         },
       ],
     },
@@ -224,7 +448,7 @@ export const TOUR_PAGES: Record<TourArea, TourPage[]> = {
         {
           target: adminTab("wallets"),
           title: "Treasury wallets, routers and fee balances",
-          body: "Where the platform fee is paid on each network, the router contracts that split payments, the gas wallets, and every merchant's fee balance with adjustments. Changes here need your master PIN or a 2FA code.",
+          body: "The fee wallet of every network (Base, Polygon, Arbitrum, BNB Chain, Solana, Bitcoin, Litecoin, Dogecoin and TRON), the router contracts that split payments, the gas wallets, and every merchant's fee balance with adjustments. Changes here need your master PIN or a 2FA code.",
         },
       ],
     },
@@ -237,8 +461,8 @@ export const TOUR_PAGES: Record<TourArea, TourPage[]> = {
       sections: [
         {
           target: adminTab("operations"),
-          title: "Checkout switches, fee and confirmations",
-          body: "Pause all checkouts, turn single networks on or off, set the platform fee, the white-label surcharge and the volume after which it is free, invoice limits and expiry, and how many confirmations each network needs before a payment counts.",
+          title: "Checkout switches and fees",
+          body: "Pause all checkouts, turn single networks on or off, set the platform fee, the white-label surcharge and the volume after which it is free, and invoice limits and expiry. Confirmations and single coins are set in Networks & Coins.",
         },
       ],
     },
@@ -266,7 +490,7 @@ export const TOUR_PAGES: Record<TourArea, TourPage[]> = {
         {
           target: adminTab("integrations"),
           title: "Encrypted API keys and the Telegram hub",
-          body: "Email, price-feed and screening keys, stored encrypted; the Telegram bot and webhook; and which operator alerts you receive.",
+          body: "Email, price-feed, TronGrid and screening keys, stored encrypted; the Telegram bot and webhook; and which operator alerts you receive.",
         },
       ],
     },

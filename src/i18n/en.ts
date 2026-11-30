@@ -23,6 +23,8 @@ export interface TranslationDictionary {
     guides: string;
     noKyc: string;
     contact: string;
+    /** The /integrations hub, in the header (desktop and mobile). */
+    integrations: string;
   };
   heroDiagram: {
     modeLayer2: string;
@@ -171,8 +173,11 @@ export interface TranslationDictionary {
     inspectPayloadBtn: string;
     resendWebhookBtn: string;
     apiDocsShortcut: string;
-    wooPluginShortcut: string;
   };
+  /**
+   * Steps 1 to 3 of the dashboard checklist. Step 4 ("First payment received")
+   * is written in OnboardingChecklist.tsx itself.
+   */
   onboardingChecklist: {
     heading: string;
     subheading: string;
@@ -187,15 +192,10 @@ export interface TranslationDictionary {
     step2Desc: string;
     step3Title: string;
     step3Desc: string;
-    step4Title: string;
-    step4Desc: string;
-    step4Cta: string;
   };
+  /** The public /@username page; its other labels are written in PublicProfileClient.tsx. */
   publicProfile: {
     verifiedBadge: string;
-    directSettlementBadge: string;
-    widgetTitle: string;
-    amountLabel: string;
     noteLabel: string;
     payNowBtn: string;
   };
@@ -413,6 +413,8 @@ export interface TranslationDictionary {
     cookiesLink: string;
     cookieSettingsBtn: string;
     apiReference: string;
+    /** The /integrations hub, in the footer's resources column. */
+    integrationsLink: string;
     nonCustodialDisclaimer: string;
     rightsReserved: string;
   };
@@ -443,6 +445,7 @@ export const en: TranslationDictionary = {
     guides: "Guides",
     noKyc: "No-KYC & AML",
     contact: "Contact",
+    integrations: "Integrations",
   },
   heroDiagram: {
     modeLayer2: "EVM Layer-2 Router",
@@ -499,7 +502,7 @@ export const en: TranslationDictionary = {
       "Encrypted primary and secondary RPC node pools with automatic circuit breakers across Base, Solana, Bitcoin, Polygon, Arbitrum, and BNB Chain.",
     apiTitle: "1-Click WooCommerce & REST API",
     apiDesc:
-      "Create programmatic invoices via POST /api/v1/invoices, verify HMAC-SHA256 webhooks, or drop in payvify-woocommerce.php.",
+      "Create invoices with POST /api/v1/invoices, verify HMAC-SHA256 webhooks, or install the WooCommerce plugin or another store plugin.",
     profileTitle: "Public /@username Payment Profiles",
     profileDesc:
       "Share clean payment links and print-ready PDF invoice QR codes with fixed or client-entered USD amounts.",
@@ -585,13 +588,13 @@ export const en: TranslationDictionary = {
     useFreelancerBtn: "Start in Freelancer Mode (No-Code)",
     useDeveloperBtn: "Start in Developer & Store Mode",
     dismissBanner: "Dismiss",
-    quickGeneratorTitle: "10-Second Payment Link & PDF QR Generator",
+    quickGeneratorTitle: "Invoice link and QR code",
     quickGeneratorSubtitle:
-      "Create shareable fixed-price or client-entered payment links with high-contrast QR codes ready for PDF invoices.",
+      "Create a one-off invoice with a fixed price or an amount the client enters, then share its link or put its QR code on a PDF invoice.",
     fixedAmountTab: "Fixed Price",
     openAmountTab: "Client Enters Amount",
     serviceMemoLabel: "Service Description / Invoice Memo",
-    createPaymentLinkBtn: "Create Payment Link & QR",
+    createPaymentLinkBtn: "Create invoice link",
     downloadQrPngBtn: "Download QR for PDF Invoice",
     publicProfileTitle: "Public Freelancer Payment Page",
     bioLabel: "Public Bio & Services Tagline",
@@ -607,7 +610,6 @@ export const en: TranslationDictionary = {
     inspectPayloadBtn: "Inspect JSON",
     resendWebhookBtn: "Resend Webhook",
     apiDocsShortcut: "REST API v1 Docs",
-    wooPluginShortcut: "Download WooCommerce Plugin",
   },
   onboardingChecklist: {
     heading: "Merchant Quick Start Checklist",
@@ -624,15 +626,9 @@ export const en: TranslationDictionary = {
     step2Desc: "Valid 0x destination wallet linked for instant settlement.",
     step3Title: "Payment Link, Public Bio, or Store Ready",
     step3Desc: "Customize your /@username bio, create a store, or generate an invoice.",
-    step4Title: "First Test or Live Invoice Verified Paid",
-    step4Desc: "Open a $10 example invoice to see the checkout your customers get. You do not have to pay it.",
-    step4Cta: "Open Example Checkout",
   },
   publicProfile: {
     verifiedBadge: "Verified Freelancer",
-    directSettlementBadge: "Direct Non-Custodial Settlement (0.5% Fee)",
-    widgetTitle: "Send Instant USDC / USDT Payment",
-    amountLabel: "Amount to Send (USD)",
     noteLabel: "Invoice Reference or Client Note (Optional)",
     payNowBtn: "Proceed to Instant Crypto Checkout",
   },
@@ -786,8 +782,8 @@ export const en: TranslationDictionary = {
     allCategories: "All",
     crossHubBadge: "Hands-On Operational Playbooks",
     crossHubText:
-      "Looking for hands-on technical tutorials? Browse our 20-Guide Operational Academy from Complete Beginner to Expert.",
-    crossHubCta: "Browse 20-Guide Academy",
+      "Looking for hands-on technical tutorials? Browse our step-by-step guides, from complete beginner to expert.",
+    crossHubCta: "Browse the guides",
     paginationAriaLabel: "Blog pages",
     prevPage: "Previous",
     nextPage: "Next",
@@ -881,6 +877,7 @@ export const en: TranslationDictionary = {
     cookiesLink: "Cookie Policy",
     cookieSettingsBtn: "Cookie Settings",
     apiReference: "REST API Reference v1",
+    integrationsLink: "Integrations and plugins",
     nonCustodialDisclaimer:
       "Payvify is a non-custodial software orchestration and blockchain indexing interface. Payvify never holds, controls, or transmits customer or merchant funds.",
     rightsReserved: "Payvify. All rights reserved.",

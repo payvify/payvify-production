@@ -5,6 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { isTestnetEnabled } from "@/lib/testnet";
 import { TelegramNotificationsCard } from "./TelegramNotificationsCard";
+import { useStoreSecrets } from "./dashboard/developers/useStoreSecrets";
+import { CopyValueButton } from "./dashboard/developers/CopyValueButton";
+import { TestWebhookButton } from "./dashboard/developers/TestWebhookButton";
+import { describeWebhookAttempt, formatUtcDateTime } from "./dashboard/developers/format";
+import { WebhookAttempt } from "./dashboard/webhooks/WebhookAttempt";
 import {
   Store,
   Plus,
@@ -14,17 +19,17 @@ import {
   ShieldCheck,
   KeyRound,
   RefreshCw,
-  Copy,
-  Check,
   ExternalLink,
   Eye,
+  EyeOff,
   Lock,
   Send,
   Code2,
-  Download,
+  Puzzle,
   FileJson,
   X,
   Loader2,
+  Info,
 } from "lucide-react";
 import {
   ALL_SUPPORTED_NETWORKS,
@@ -37,13 +42,146 @@ import {
   type NetworkKey,
   type SupportedCurrency,
 } from "@/lib/chain-constants";
-import type { MerchantRow, InvoiceRow, WebhookLogRow } from "@/lib/db";
+import type { MerchantRow, InvoiceRow } from "@/lib/db";
+import type { RecentWebhookDelivery } from "@/lib/merchant-analytics";
 import type { TranslationDictionary } from "@/i18n/en";
 
 type SafeStore = Omit<
   MerchantRow,
   "api_key_hash" | "api_key_encrypted" | "webhook_secret_encrypted"
 >;
+
+/** Pending amber, confirming sky, paid emerald, expired slate (as on every dashboard page). */
+const INVOICE_STATUS_PILL: Record<InvoiceRow["status"], string> = {
+  pending: "bg-amber-500/20 text-amber-200",
+  confirming: "bg-sky-500/20 text-sky-200",
+  paid: "bg-emerald-500/20 text-emerald-300",
+  expired: "bg-slate-500/20 text-slate-300",
+};
+
+/**
+ * The API key and webhook secret of one store. Rendered with key={store.id},
+ * so a value shown for one store is never left on screen for another.
+ * Showing or rotating needs a confirmation, and a one-time code on accounts
+ * with two-factor authentication (useStoreSecrets).
+ */
+function StoreKeysPanel({
+  store,
+  requiresCode,
+}: {
+  store: SafeStore;
+  requiresCode: boolean;
+}) {
+  const secrets = useStoreSecrets({ storeId: store.id, storeName: store.name, requiresCode });
+  const apiKey = secrets.revealed.api_key;
+  const webhookSecret = secrets.revealed.webhook_secret;
+  const rowButton =
+    "inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-carbon-800 border border-slate-700 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400";
+
+  return (
+    <div data-tour="dev-api-keys" className="p-6 rounded-2xl bg-carbon-900 border border-slate-800 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-base font-bold text-white flex items-center gap-2">
+          <KeyRound className="w-4 h-4 text-emerald-400" />
+          X-Payvify-Key & Webhook Secret ({store.name})
+        </h3>
+        {apiKey || webhookSecret ? (
+          <button
+            type="button"
+            onClick={() => secrets.hide()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-carbon-800 border border-slate-700 text-slate-200 hover:bg-carbon-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+          >
+            <EyeOff className="w-3.5 h-3.5" />
+            Hide
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => secrets.openReveal("both")}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-carbon-800 border border-slate-700 text-emerald-300 hover:bg-carbon-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            Reveal key and secret
+          </button>
+        )}
+      </div>
+
+      <div className="space-y-3">
+        <div className="p-3.5 rounded-xl bg-carbon-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="text-[11px] text-slate-400">X-Payvify-Key Header (pvf_live_...)</div>
+            <code className="text-xs font-mono text-emerald-300 break-all">
+              {apiKey || store.api_key_prefix}
+            </code>
+          </div>
+          <div className="flex items-center gap-2">
+            {apiKey && <CopyValueButton value={apiKey} />}
+            <button
+              type="button"
+              onClick={() => {
+                secrets.clearNotice();
+                secrets.openRotate("api_key");
+              }}
+              className={`${rowButton} hover:bg-rose-950/50 text-slate-300`}
+            >
+              <RefreshCw className="w-3 h-3" />
+              Rotate
+            </button>
+          </div>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-carbon-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="text-[11px] text-slate-400">HMAC-SHA256 Webhook Secret (whsec_...)</div>
+            <code className="text-xs font-mono text-sky-300 break-all">
+              {webhookSecret || "whsec_••••••••••••••••••••••••"}
+            </code>
+          </div>
+          <div className="flex items-center gap-2">
+            {webhookSecret && <CopyValueButton value={webhookSecret} />}
+            <button
+              type="button"
+              onClick={() => {
+                secrets.clearNotice();
+                secrets.openRotate("webhook_secret");
+              }}
+              className={`${rowButton} hover:bg-rose-950/50 text-slate-300`}
+            >
+              <RefreshCw className="w-3 h-3" />
+              Rotate
+            </button>
+          </div>
+        </div>
+        {(apiKey || webhookSecret) && (
+          <p className="text-[11px] text-amber-200/90">Shown for 2 minutes. Copy what you need into your server or plugin.</p>
+        )}
+        <p
+          role="status"
+          aria-live="polite"
+          className={
+            secrets.notice
+              ? "p-3 rounded-xl border text-xs bg-amber-950/40 border-amber-500/40 text-amber-100"
+              : "sr-only"
+          }
+        >
+          {secrets.notice ?? ""}
+        </p>
+        <p className="text-[11px] text-slate-500">
+          Showing and rotating keys is recorded in your{" "}
+          <Link href="/dashboard/security#activity" className="text-emerald-300 hover:underline">
+            account activity
+          </Link>
+          . All stores in one place:{" "}
+          <Link href="/dashboard/developers" className="text-emerald-300 hover:underline">
+            Developers
+          </Link>
+          .
+        </p>
+      </div>
+      {secrets.dialog}
+    </div>
+  );
+}
 
 interface DeveloperWorkspaceProps {
   dict: TranslationDictionary;
@@ -58,7 +196,10 @@ interface DeveloperWorkspaceProps {
   };
   stores: SafeStore[];
   invoices: InvoiceRow[];
-  webhookLogs: WebhookLogRow[];
+  /** The latest deliveries, each with its place among the deliveries of its event. */
+  webhookLogs: RecentWebhookDelivery[];
+  /** Delivery attempts Payvify makes per event, for "2 of 5". */
+  webhookMaxAttempts: number;
   hasTelegramBotToken: boolean;
 }
 
@@ -68,6 +209,7 @@ export function DeveloperWorkspace({
   stores,
   invoices,
   webhookLogs,
+  webhookMaxAttempts,
   hasTelegramBotToken,
 }: DeveloperWorkspaceProps) {
   const router = useRouter();
@@ -104,12 +246,8 @@ export function DeveloperWorkspace({
     type: "success" | "error";
     text: string;
   } | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-
-  // Store Secrets Reveal / Rotate
-  const [revealedSecrets, setRevealedSecrets] = useState<
-    Record<string, { api_key: string; webhook_secret: string }>
-  >({});
+  // Showing or rotating a key needs a code where changing a payout wallet does.
+  const secretsNeedCode = user.two_fa_enabled || user.role === "super_admin";
 
   // Store Settings Form
   const [editStoreName, setEditStoreName] = useState<string>(
@@ -155,10 +293,15 @@ export function DeveloperWorkspace({
   const [newStoreWallet, setNewStoreWallet] = useState(
     user.default_payout_wallet
   );
+  const [newStoreSolana, setNewStoreSolana] = useState("");
+  const [newStoreBitcoin, setNewStoreBitcoin] = useState("");
+  const [newStoreLitecoin, setNewStoreLitecoin] = useState("");
+  const [newStoreDogecoin, setNewStoreDogecoin] = useState("");
+  const [newStoreTron, setNewStoreTron] = useState("");
   const [creatingStore, setCreatingStore] = useState(false);
 
   // Webhook JSON Inspector & Resend State
-  const [inspectedLog, setInspectedLog] = useState<WebhookLogRow | null>(null);
+  const [inspectedLog, setInspectedLog] = useState<RecentWebhookDelivery | null>(null);
   const [resendingInvoiceId, setResendingInvoiceId] = useState<string | null>(
     null
   );
@@ -204,76 +347,6 @@ export function DeveloperWorkspace({
       setEditTronAddress(st.tron_payout_address || "");
       setSolTouched(false);
       setBtcTouched(false);
-    }
-  };
-
-  const copyText = async (val: string, key: string) => {
-    try {
-      await navigator.clipboard.writeText(val);
-      setCopiedId(key);
-      setTimeout(() => setCopiedId(null), 2000);
-    } catch {
-      // Ignore clipboard failure
-    }
-  };
-
-  const handleRevealStoreSecrets = async (storeId: string) => {
-    let res: Response;
-    try {
-      res = await fetch("/api/merchant/stores", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ store_id: storeId, action: "reveal_secrets" }),
-      });
-    } catch {
-      setBanner({ type: "error", text: "Network error: the keys could not be shown." });
-      return;
-    }
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setBanner({ type: "error", text: data.error || "The keys could not be shown." });
-      return;
-    }
-    if (res.ok) {
-      setRevealedSecrets((prev) => ({
-        ...prev,
-        [storeId]: {
-          api_key: data.api_key,
-          webhook_secret: data.webhook_secret,
-        },
-      }));
-    }
-  };
-
-  const handleRotateKey = async (
-    storeId: string,
-    action: "rotate_api_key" | "rotate_webhook_secret"
-  ) => {
-    setBanner(null);
-    let res: Response;
-    try {
-      res = await fetch("/api/merchant/stores", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ store_id: storeId, action }),
-      });
-    } catch {
-      setBanner({ type: "error", text: "Network error: nothing was rotated." });
-      return;
-    }
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) {
-      await handleRevealStoreSecrets(storeId);
-      setBanner({
-        type: "success",
-        text:
-          action === "rotate_api_key"
-            ? "Rotated Merchant Store API Key (X-Payvify-Key)."
-            : "Rotated Webhook HMAC-SHA256 Secret (whsec_...).",
-      });
-      router.refresh();
-    } else {
-      setBanner({ type: "error", text: data.error || "Key rotation failed." });
     }
   };
 
@@ -358,6 +431,12 @@ export function DeveloperWorkspace({
         body: JSON.stringify({
           name: newStoreName,
           payout_wallet: newStoreWallet,
+          // Optional: each one turns on that network's coins for the new store.
+          solana_payout_address: newStoreSolana.trim(),
+          bitcoin_payout_address: newStoreBitcoin.trim(),
+          litecoin_payout_address: newStoreLitecoin.trim(),
+          dogecoin_payout_address: newStoreDogecoin.trim(),
+          tron_payout_address: newStoreTron.trim(),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -369,11 +448,18 @@ export function DeveloperWorkspace({
         return;
       }
       setNewStoreName("");
+      setNewStoreSolana("");
+      setNewStoreBitcoin("");
+      setNewStoreLitecoin("");
+      setNewStoreDogecoin("");
+      setNewStoreTron("");
       setBanner({
         type: "success",
-        text: "Provisioned new Merchant Store with dedicated API & Webhook keys.",
+        text: "Store created with its own API key and webhook secret. Show them with Reveal key and secret when you need them.",
       });
       router.refresh();
+    } catch {
+      setBanner({ type: "error", text: "Network error: the store was not created." });
     } finally {
       setCreatingStore(false);
     }
@@ -396,12 +482,22 @@ export function DeveloperWorkspace({
           text: data.error || "Webhook replay failed.",
         });
       } else {
+        const answer = data.http_status ? `HTTP ${data.http_status}` : "no response";
+        // "attempt 3 of 5", or "a manual resend after 5 attempts": never "6 of 5".
+        const attempt =
+          typeof data.attempt === "number" && typeof data.max_attempts === "number"
+            ? ` (${describeWebhookAttempt(data.attempt, data.max_attempts).phrase})`
+            : "";
         setBanner({
           type: data.success ? "success" : "error",
-          text: `Dispatched signed webhook for ${invoiceId} — Target returned HTTP ${data.http_status}.`,
+          text: data.success
+            ? `Webhook for ${invoiceId} delivered: your endpoint answered ${answer}${attempt}.`
+            : `Webhook for ${invoiceId} sent, but your endpoint answered ${answer}${attempt}.`,
         });
         router.refresh();
       }
+    } catch {
+      setBanner({ type: "error", text: "Network error: the webhook was not sent." });
     } finally {
       setResendingInvoiceId(null);
     }
@@ -525,7 +621,7 @@ export function DeveloperWorkspace({
 
   return (
     <div className="space-y-8">
-      {/* Quick Developer Integration Bar: REST API Docs + Download WooCommerce Plugin */}
+      {/* Developer bar: API docs, the Developers and Webhooks pages, and the plugins */}
       <div className="p-5 rounded-2xl bg-carbon-900 border border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <div className="text-xs font-mono uppercase tracking-wider text-sky-400">
@@ -542,21 +638,36 @@ export function DeveloperWorkspace({
         <div className="flex flex-wrap items-center gap-3">
           <Link
             href="/docs"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-carbon-950 hover:bg-carbon-800 border border-slate-700 text-slate-200 transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-carbon-950 hover:bg-carbon-800 border border-slate-700 text-slate-200 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
           >
             <Code2 className="w-4 h-4 text-emerald-400" />
             {dict.dashboard.apiDocsShortcut}
             <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
           </Link>
 
-          <a
-            href="/api/docs/woocommerce-plugin"
-            download="payvify-woocommerce.php"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors"
+          <Link
+            href="/dashboard/developers"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-carbon-950 hover:bg-carbon-800 border border-slate-700 text-slate-200 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
           >
-            <Download className="w-4 h-4" />
-            {dict.dashboard.wooPluginShortcut}
-          </a>
+            <KeyRound className="w-4 h-4 text-emerald-400" />
+            Developers
+          </Link>
+
+          <Link
+            href="/dashboard/webhooks"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-carbon-950 hover:bg-carbon-800 border border-slate-700 text-slate-200 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+          >
+            <Webhook className="w-4 h-4 text-emerald-400" />
+            Webhooks
+          </Link>
+
+          <Link
+            href="/dashboard/integrations"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+          >
+            <Puzzle className="w-4 h-4" />
+            Plugins and integrations
+          </Link>
         </div>
       </div>
 
@@ -593,7 +704,7 @@ export function DeveloperWorkspace({
           },
           {
             id: "invoices",
-            label: `API Sandbox & Ledger (${invoices.length})`,
+            label: "Create invoice (live)",
             icon: Receipt,
           },
           {
@@ -660,6 +771,7 @@ export function DeveloperWorkspace({
               <input
                 type="text"
                 required
+                aria-label="Store name"
                 placeholder="Store / SaaS App Name"
                 value={newStoreName}
                 onChange={(e) => setNewStoreName(e.target.value)}
@@ -668,11 +780,88 @@ export function DeveloperWorkspace({
               <input
                 type="text"
                 required
+                spellCheck={false}
+                aria-label="EVM payout wallet (Base, Polygon, Arbitrum, BNB Smart Chain)"
                 placeholder="0x... Initial Payout Wallet"
                 value={newStoreWallet}
                 onChange={(e) => setNewStoreWallet(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl bg-carbon-950 border border-slate-800 text-xs font-mono text-white"
               />
+              <details className="rounded-xl border border-slate-800 bg-carbon-950 p-3">
+                <summary className="cursor-pointer text-xs font-semibold text-slate-300 hover:text-white">
+                  More payout addresses (optional)
+                </summary>
+                <div className="mt-3 space-y-2.5">
+                  <p className="text-[11px] text-slate-500 leading-relaxed">
+                    Each address turns on that network for the new store. You can add them later too.
+                  </p>
+                  {[
+                    {
+                      id: "new-store-sol",
+                      label: "Solana (USDC, USDT, EURC, SOL)",
+                      value: newStoreSolana,
+                      set: setNewStoreSolana,
+                      valid: isValidSolanaAddress,
+                      placeholder: "Base58 address",
+                    },
+                    {
+                      id: "new-store-btc",
+                      label: "Bitcoin (BTC)",
+                      value: newStoreBitcoin,
+                      set: setNewStoreBitcoin,
+                      valid: isValidBitcoinAddress,
+                      placeholder: "bc1q..., bc1p..., 1... or 3...",
+                    },
+                    {
+                      id: "new-store-ltc",
+                      label: "Litecoin (LTC)",
+                      value: newStoreLitecoin,
+                      set: setNewStoreLitecoin,
+                      valid: isValidLitecoinAddress,
+                      placeholder: "ltc1q..., L... or M...",
+                    },
+                    {
+                      id: "new-store-doge",
+                      label: "Dogecoin (DOGE)",
+                      value: newStoreDogecoin,
+                      set: setNewStoreDogecoin,
+                      valid: isValidDogecoinAddress,
+                      placeholder: "D...",
+                    },
+                    {
+                      id: "new-store-tron",
+                      label: "TRON (USDT TRC-20, TRX)",
+                      value: newStoreTron,
+                      set: setNewStoreTron,
+                      valid: isValidTronAddress,
+                      placeholder: "T...",
+                    },
+                  ].map((field) => {
+                    const invalid = Boolean(field.value.trim()) && !field.valid(field.value.trim());
+                    return (
+                      <div key={field.id}>
+                        <label htmlFor={field.id} className="block text-[11px] font-semibold text-slate-400 mb-1">
+                          {field.label}
+                        </label>
+                        <input
+                          id={field.id}
+                          type="text"
+                          spellCheck={false}
+                          autoComplete="off"
+                          value={field.value}
+                          onChange={(e) => field.set(e.target.value)}
+                          placeholder={field.placeholder}
+                          aria-invalid={invalid ? "true" : "false"}
+                          className={`w-full px-3 py-2 rounded-xl bg-carbon-900 border text-xs font-mono text-white ${
+                            invalid ? "border-rose-500/60" : "border-slate-800"
+                          }`}
+                        />
+                        {invalid && <p className="mt-1 text-[11px] text-rose-300">This address fails its checksum.</p>}
+                      </div>
+                    );
+                  })}
+                </div>
+              </details>
               <button
                 type="submit"
                 disabled={creatingStore}
@@ -684,111 +873,11 @@ export function DeveloperWorkspace({
           </div>
 
           <div className="lg:col-span-8 space-y-6">
-            <div data-tour="dev-api-keys" className="p-6 rounded-2xl bg-carbon-900 border border-slate-800 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <KeyRound className="w-4 h-4 text-emerald-400" />
-                  X-Payvify-Key & Webhook Secret ({selectedStore.name})
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => handleRevealStoreSecrets(selectedStore.id)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-carbon-800 border border-slate-700 text-emerald-300 hover:bg-carbon-700"
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  Decrypt & Reveal Secrets
-                </button>
-              </div>
-
-              <div className="space-y-3">
-                <div className="p-3.5 rounded-xl bg-carbon-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[11px] text-slate-400">
-                      X-Payvify-Key Header (pvf_live_...)
-                    </div>
-                    <code className="text-xs font-mono text-emerald-300 break-all">
-                      {revealedSecrets[selectedStore.id]?.api_key ||
-                        selectedStore.api_key_prefix}
-                    </code>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {revealedSecrets[selectedStore.id]?.api_key && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          copyText(
-                            revealedSecrets[selectedStore.id].api_key,
-                            "dev_api"
-                          )
-                        }
-                        className="px-2.5 py-1.5 rounded-lg bg-carbon-800 border border-slate-700 text-xs text-white"
-                      >
-                        {copiedId === "dev_api" ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-400" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleRotateKey(selectedStore.id, "rotate_api_key")
-                      }
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-carbon-800 hover:bg-rose-950/50 border border-slate-700 text-xs text-slate-300"
-                    >
-                      <RefreshCw className="w-3 h-3" />
-                      Rotate
-                    </button>
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-carbon-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[11px] text-slate-400">
-                      HMAC-SHA256 Webhook Secret (whsec_...)
-                    </div>
-                    <code className="text-xs font-mono text-sky-300 break-all">
-                      {revealedSecrets[selectedStore.id]?.webhook_secret ||
-                        "whsec_••••••••••••••••••••••••"}
-                    </code>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {revealedSecrets[selectedStore.id]?.webhook_secret && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          copyText(
-                            revealedSecrets[selectedStore.id].webhook_secret,
-                            "dev_wh"
-                          )
-                        }
-                        className="px-2.5 py-1.5 rounded-lg bg-carbon-800 border border-slate-700 text-xs text-white"
-                      >
-                        {copiedId === "dev_wh" ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-400" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleRotateKey(
-                          selectedStore.id,
-                          "rotate_webhook_secret"
-                        )
-                      }
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-carbon-800 hover:bg-rose-950/50 border border-slate-700 text-xs text-slate-300"
-                    >
-                      <RefreshCw className="w-3 h-3" />
-                      Rotate
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <StoreKeysPanel
+              key={selectedStore.id}
+              store={selectedStore}
+              requiresCode={secretsNeedCode}
+            />
 
             <form
               id="payout-wallets"
@@ -839,16 +928,25 @@ export function DeveloperWorkspace({
                     )}
                   </select>
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs text-slate-400 mb-1">
-                    Default Webhook Callback URL
-                  </label>
-                  <input
-                    type="url"
-                    value={editCallbackUrl}
-                    onChange={(e) => setEditCallbackUrl(e.target.value)}
-                    placeholder="https://yourstore.io/api/webhooks/payvify"
-                    className="w-full px-3 py-2 rounded-xl bg-carbon-950 border border-slate-800 text-xs font-mono text-white"
+                <div className="sm:col-span-2 space-y-3">
+                  <div>
+                    <label htmlFor="dev-callback-url" className="block text-xs text-slate-400 mb-1">
+                      Default Webhook Callback URL
+                    </label>
+                    <input
+                      id="dev-callback-url"
+                      type="url"
+                      value={editCallbackUrl}
+                      onChange={(e) => setEditCallbackUrl(e.target.value)}
+                      placeholder="https://yourstore.io/api/webhooks/payvify"
+                      className="w-full px-3 py-2 rounded-xl bg-carbon-950 border border-slate-800 text-xs font-mono text-white"
+                    />
+                  </div>
+                  {/* The test goes to the saved URL; save the form first after changing it. */}
+                  <TestWebhookButton
+                    key={`${selectedStore.id}:${selectedStore.callback_url || ""}`}
+                    storeId={selectedStore.id}
+                    savedCallbackUrl={selectedStore.callback_url}
                   />
                 </div>
               </div>
@@ -1124,6 +1222,14 @@ export function DeveloperWorkspace({
       {/* DEV TAB 2: HTTP WEBHOOK DELIVERY LOGS + JSON PAYLOAD INSPECTOR */}
       {devTab === "webhooks" && (
         <div data-tour="dev-webhooks" className="space-y-6">
+          <p className="text-xs text-slate-400 leading-relaxed">
+            The {webhookLogs.length} most recent deliveries. The attempt counts the deliveries of the same event of the
+            invoice. Filters, every page and the time of the next automatic retry are on the{" "}
+            <Link href="/dashboard/webhooks" className="text-emerald-300 font-semibold hover:underline">
+              Webhooks page
+            </Link>
+            .
+          </p>
           {inspectedLog && (
             <div className="p-6 rounded-2xl bg-carbon-900 border border-emerald-500/45 space-y-4">
               <div className="flex items-center justify-between">
@@ -1146,7 +1252,7 @@ export function DeveloperWorkspace({
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
                 <div className="space-y-2">
                   <div className="font-mono text-slate-400">
-                    Signed Request Payload (X-Payvify-Signature: {inspectedLog.signature.slice(0, 26)}...)
+                    Signed request body, sent {formatUtcDateTime(inspectedLog.created_at, { seconds: true })}
                   </div>
                   <pre className="p-3.5 rounded-xl bg-carbon-950 border border-slate-800 font-mono text-emerald-300 overflow-x-auto max-h-64">
                     <code>{formatPrettyJson(inspectedLog.payload_json)}</code>
@@ -1180,7 +1286,7 @@ export function DeveloperWorkspace({
                   <th>Target Endpoint</th>
                   <th>Attempt</th>
                   <th>HTTP Status</th>
-                  <th>Timestamp</th>
+                  <th>Sent (UTC)</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -1195,7 +1301,12 @@ export function DeveloperWorkspace({
                   webhookLogs.map((log) => (
                     <tr key={log.id}>
                       <th scope="row" className="font-mono text-xs">
-                        {log.invoice_id}
+                        <Link
+                          href={`/dashboard/payments/${encodeURIComponent(log.invoice_id)}`}
+                          className="text-emerald-300 hover:underline break-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 rounded"
+                        >
+                          {log.invoice_id}
+                        </Link>
                       </th>
                       <td
                         data-label="Target URL"
@@ -1203,8 +1314,9 @@ export function DeveloperWorkspace({
                       >
                         {log.target_url}
                       </td>
-                      <td data-label="Attempt" className="font-mono text-xs">
-                        #{log.attempt_number}
+                      <td data-label="Attempt" className="text-xs whitespace-nowrap">
+                        <WebhookAttempt attempt={log.event_attempt} max={webhookMaxAttempts} />
+                        <span className="block font-mono text-[11px] text-slate-500">{log.event || "unknown event"}</span>
                       </td>
                       <td data-label="HTTP Status">
                         <span
@@ -1218,10 +1330,12 @@ export function DeveloperWorkspace({
                         </span>
                       </td>
                       <td
-                        data-label="Timestamp"
-                        className="font-mono text-xs text-slate-400"
+                        data-label="Sent (UTC)"
+                        className="font-mono text-xs text-slate-400 whitespace-nowrap"
                       >
-                        {new Date(log.created_at).toLocaleTimeString()}
+                        <time dateTime={log.created_at}>
+                          {formatUtcDateTime(log.created_at, { seconds: true })}
+                        </time>
                       </td>
                       <td data-label="Actions">
                         <div className="flex items-center gap-2">
@@ -1253,9 +1367,20 @@ export function DeveloperWorkspace({
         </div>
       )}
 
-      {/* DEV TAB 3: API SANDBOX INVOICE CREATOR & FULL LEDGER */}
+      {/* DEV TAB 3: LIVE INVOICE CREATOR & FULL LEDGER */}
       {devTab === "invoices" && (
         <div data-tour="dev-invoices" className="space-y-6">
+          <p
+            role="note"
+            className="p-4 rounded-xl border text-xs bg-amber-950/40 border-amber-500/40 text-amber-100 flex gap-2"
+          >
+            <Info className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>
+              These invoices are real, exactly as your server would create them: anyone with the link can pay them, and the
+              payment goes to your wallet. payvify.io has no test network; to try the flow, pay a $1 invoice in USDC on Base
+              or Solana.
+            </span>
+          </p>
           <form
             onSubmit={handleCreateSandboxInvoice}
             className="p-6 rounded-2xl bg-carbon-900 border border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end"
@@ -1409,7 +1534,12 @@ export function DeveloperWorkspace({
                   invoices.map((inv) => (
                     <tr key={inv.id}>
                       <th scope="row" className="font-mono text-xs">
-                        {inv.id}
+                        <Link
+                          href={`/dashboard/payments/${encodeURIComponent(inv.id)}`}
+                          className="text-emerald-300 hover:underline break-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 rounded"
+                        >
+                          {inv.id}
+                        </Link>
                       </th>
                       <td data-label="Order ID" className="font-mono text-xs">
                         {inv.order_id}
@@ -1435,18 +1565,21 @@ export function DeveloperWorkspace({
                       <td data-label="Status">
                         <span
                           className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                            inv.status === "paid"
-                              ? "bg-emerald-500/20 text-emerald-300"
-                              : inv.status === "expired"
-                                ? "bg-rose-500/20 text-rose-300"
-                                : "bg-amber-500/20 text-amber-300"
+                            INVOICE_STATUS_PILL[inv.status] ?? "bg-slate-500/20 text-slate-300"
                           }`}
                         >
                           {inv.status}
                         </span>
                       </td>
                       <td data-label="Actions" className="text-xs">
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <Link
+                            href={`/dashboard/payments/${encodeURIComponent(inv.id)}`}
+                            aria-label={`Details of invoice ${inv.id}`}
+                            className="text-slate-200 hover:underline"
+                          >
+                            Details
+                          </Link>
                           <a
                             href={`/pay/${inv.id}`}
                             target="_blank"
@@ -1499,6 +1632,14 @@ export function DeveloperWorkspace({
             </h3>
             <p className="text-xs text-slate-400 mt-1 leading-relaxed">
               Protects store payout addresses against unauthorized changes using 6-digit OTP challenges delivered via Telegram Bot API and local terminal stdout (<code className="font-mono">[LOCAL 2FA OTP]</code>).
+            </p>
+            <p className="text-xs text-slate-400 mt-2 leading-relaxed">
+              To change your password, turn two-factor authentication off, or see your sign-in history and account
+              activity, open{" "}
+              <Link href="/dashboard/security" className="text-emerald-300 font-semibold hover:underline">
+                Security
+              </Link>
+              .
             </p>
           </div>
 

@@ -1,0 +1,8 @@
+{
+  "name": "Payvify Crypto Payments",
+  "description": "Accept USDC, USDT, Bitcoin, Ethereum, Solana and more. Customers pay straight into your own wallet; Payvify never holds the funds.",
+  "code": "payvify",
+  "version": "1.0.0",
+  "author": "Payvify",
+  "link": "https://payvify.io/integrations/opencart"
+}

@@ -127,6 +127,23 @@ test("receipts: an underpayment or the fee alone never matches", () => {
   );
 });
 
+test("receipts: in exact mode every amount must be met exactly", () => {
+  const direct = { totalUnits: 5_003_100n, merchantUnits: 5_003_100n, feeUnits: 0n, splitConfigured: false, exact: true };
+  assert.deepEqual(classifySolanaReceipts({ ...direct, merchantDelta: 5_003_100n, treasuryDelta: 0n }), {
+    matched: true,
+    feeCollected: false,
+  });
+  assert.equal(classifySolanaReceipts({ ...direct, merchantDelta: 5_003_101n, treasuryDelta: 0n }).matched, false, "more is not this invoice's amount");
+  assert.equal(classifySolanaReceipts({ ...direct, merchantDelta: 5_003_099n, treasuryDelta: 0n }).matched, false);
+  // A split: both legs exactly, or the whole amount to the merchant exactly.
+  assert.deepEqual(classifySolanaReceipts({ ...split, exact: true, merchantDelta: 9_950_000n, treasuryDelta: 50_000n }), {
+    matched: true,
+    feeCollected: true,
+  });
+  assert.equal(classifySolanaReceipts({ ...split, exact: true, merchantDelta: 9_950_001n, treasuryDelta: 50_000n }).matched, false);
+  assert.equal(classifySolanaReceipts({ ...split, exact: true, merchantDelta: 10_000_000n, treasuryDelta: 0n }).matched, true);
+});
+
 test("receipts: without a configured split the merchant must receive the total", () => {
   const direct = { totalUnits: 10_000_000n, merchantUnits: 10_000_000n, feeUnits: 0n, splitConfigured: false };
   assert.deepEqual(
@@ -219,4 +236,93 @@ test("verifier: an underpayment is rejected", async () => {
   );
   assert.equal(res.matched, false);
   assert.equal(res.reason, "INSUFFICIENT_OR_SPOOFED_SPL_MINT");
+});
+
+/**
+ * A fee balance payment: 5.0031 USDC into the platform's address (here
+ * MERCHANT), which every merchant's fee payment also reaches.
+ */
+const verifyFeePayment = (tx: SolanaRpcTransactionResult, requireExactUnlessBound: boolean) =>
+  verifySolanaPayment({
+    signature: SIGNATURE,
+    currency: "USDC",
+    expectedTotalUnits: 5_003_100n,
+    feePercent: 0,
+    merchantSolanaAddress: MERCHANT,
+    treasurySolanaAddress: "",
+    invoiceId: INVOICE_A,
+    createdAtIso: CREATED_ISO,
+    requireExactUnlessBound,
+    rpcCaller: async () => tx,
+  });
+
+async function withScreeningOff<T>(work: () => Promise<T>): Promise<T> {
+  const { buildResolvedConfig } = await import("../src/lib/runtime-config");
+  const saved = globalThis.__payvifyRuntimeConfigCache;
+  // A matched payment's signers are screened; with screening off nothing is looked up.
+  globalThis.__payvifyRuntimeConfigCache = {
+    expiresAt: Date.now() + 60_000,
+    data: buildResolvedConfig(
+      {
+        id: 1,
+        fee_percent: 0.5,
+        promo_zero_fee: 0,
+        treasury_base: "",
+        treasury_polygon: "",
+        treasury_arbitrum: "",
+        treasury_bsc: "",
+        treasury_base_sepolia: "",
+        router_base: "",
+        router_polygon: "",
+        router_arbitrum: "",
+        router_bsc: "",
+        router_base_sepolia: "",
+        updated_at: "2026-11-30T00:00:00.000Z",
+      },
+      { aml_enforcement_mode: "disabled" }
+    ),
+  };
+  try {
+    return await work();
+  } finally {
+    globalThis.__payvifyRuntimeConfigCache = saved;
+  }
+}
+
+test("verifier: a plain transfer into the shared address pays a fee payment only at its exact amount", async () => {
+  await withScreeningOff(async () => {
+    // Another merchant's 5.0047 USDC fee payment, sent without a reference.
+    const someoneElses = usdcTransferTx({ merchantReceives: 5_004_700n });
+    const claimed = await verifyFeePayment(someoneElses, true);
+    assert.equal(claimed.matched, false);
+    assert.equal(claimed.reason, "AMOUNT_MISMATCH");
+    // A store's own invoice keeps "at least the amount" for a plain transfer.
+    assert.equal((await verifyFeePayment(someoneElses, false)).matched, true);
+
+    // The exact amount, unique among the open invoices on the address, is this invoice's.
+    const exact = await verifyFeePayment(usdcTransferTx({ merchantReceives: 5_003_100n }), true);
+    assert.equal(exact.matched, true);
+    assert.equal(exact.status, "paid");
+  });
+});
+
+test("verifier: a transfer bound to the fee payment may pay more than its amount", async () => {
+  await withScreeningOff(async () => {
+    const byMemo = await verifyFeePayment(
+      usdcTransferTx({ merchantReceives: 5_004_700n, memo: buildSolanaPaymentMemo(INVOICE_A) }),
+      true
+    );
+    assert.equal(byMemo.matched, true);
+    const byReference = await verifyFeePayment(
+      usdcTransferTx({ merchantReceives: 5_004_700n, extraKeys: [deriveSolanaReference(INVOICE_A)] }),
+      true
+    );
+    assert.equal(byReference.matched, true);
+    // Bound to another invoice: refused whatever the amount.
+    const other = await verifyFeePayment(
+      usdcTransferTx({ merchantReceives: 5_003_100n, memo: buildSolanaPaymentMemo(INVOICE_B) }),
+      true
+    );
+    assert.equal(other.reason, "TX_BELONGS_TO_ANOTHER_INVOICE");
+  });
 });

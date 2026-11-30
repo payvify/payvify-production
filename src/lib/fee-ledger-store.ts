@@ -8,6 +8,7 @@ import {
   isSameWallet,
   owedFeePercentIfUncollected,
   type FeeBalanceState,
+  type FeeLedgerKind,
 } from "./fee-ledger";
 
 /** Database access for the fee ledger. The rules themselves are in fee-ledger.ts. */
@@ -24,7 +25,8 @@ export async function getFeeBalanceForUser(
 
 export interface FeeLedgerEntry {
   id: string;
-  kind: "accrual" | "payment" | "adjustment";
+  /** Rows of kind `surcharge` are written with each white-label payment. */
+  kind: FeeLedgerKind;
   amount_usd: number;
   invoice_id: string | null;
   network: string | null;

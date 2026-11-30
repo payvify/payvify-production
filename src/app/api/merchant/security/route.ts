@@ -9,6 +9,11 @@ import {
 import { extractClientIp } from "@/lib/security";
 import { getRuntimeConfig } from "@/lib/runtime-config";
 import { listRecentTelegramChats } from "@/lib/telegram-hub";
+import { evaluateSuperAdminAccess } from "@/lib/admin-access";
+import {
+  accountSecurityNoticeLines,
+  sendAccountSecurityNotice,
+} from "@/app/api/merchant/account/security-notice";
 
 export async function GET() {
   const auth = await getAuthenticatedUser();
@@ -17,9 +22,11 @@ export async function GET() {
   }
 
   // The bot's recent chats belong to everyone who messaged it. Only the platform
-  // operator may list them; a merchant enters their own chat id.
+  // operator may list them, with the console fully unlocked (2FA and master
+  // PIN), the same bar as every other admin tool; a merchant enters their own
+  // chat id.
   const recentChats =
-    auth.user.role === "super_admin" ? await listRecentTelegramChats() : [];
+    evaluateSuperAdminAccess(auth) === null ? await listRecentTelegramChats() : [];
   const runtime = await getRuntimeConfig();
 
   return NextResponse.json({
@@ -109,7 +116,12 @@ export async function POST(request: Request) {
   }
 
   if (parsed.data.action === "request_enable_otp") {
-    const chatId = parsed.data.telegram_chat_id?.trim() || null;
+    // No chat typed in: the code goes to the chat already connected for
+    // notifications (the one confirm_enable_2fa then binds).
+    const chatId =
+      parsed.data.telegram_chat_id?.trim() ||
+      (auth.user.telegram_chat_id || "").trim() ||
+      null;
 
     // Changing where codes are delivered is as sensitive as disabling 2FA: a
     // session alone must not be enough once 2FA is on. The current factor has
@@ -245,8 +257,10 @@ export async function POST(request: Request) {
       challenge_id: challenge.challengeId,
       delivered_telegram: challenge.deliveredTelegram,
       logged_console: challenge.loggedConsole,
+      // The same code confirms payout wallet changes, showing or rotating API
+      // keys, changing the password and turning 2FA off.
       message: challenge.deliveredTelegram
-        ? "Wallet-lock code sent to your Telegram chat."
+        ? "A 6-digit code was sent to your Telegram chat. It works once, within 5 minutes."
         : "Wallet-lock code printed to the development server console.",
     });
   }
@@ -258,6 +272,10 @@ export async function POST(request: Request) {
     );
   }
 
+  if (!twoFaAlreadyEnabled) {
+    return NextResponse.json({ enabled: false });
+  }
+
   const verifyDisable = await verifyOtpChallenge({
     userId: auth.user.id,
     purpose: "wallet_lock",
@@ -265,15 +283,24 @@ export async function POST(request: Request) {
   });
 
   if (!verifyDisable.valid) {
+    await logSecurityEvent({
+      userId: auth.user.id,
+      eventType: "USER_2FA_DISABLE_REJECTED",
+      ipAddress: ip,
+      userAgent: request.headers.get("user-agent"),
+      severity: "warning",
+      details: `Refused turning off 2FA: ${verifyDisable.error || "the one-time code was not valid"}`,
+    });
     return NextResponse.json(
       { error: verifyDisable.error || "Invalid OTP code." },
       { status: 400 }
     );
   }
 
+  const disabledAt = new Date().toISOString();
   await execute(
     "UPDATE users SET two_fa_enabled = 0, updated_at = $1 WHERE id = $2",
-    [new Date().toISOString(), auth.user.id]
+    [disabledAt, auth.user.id]
   );
 
   await logSecurityEvent({
@@ -284,6 +311,18 @@ export async function POST(request: Request) {
     severity: "warning",
     details: "Disabled 2FA protection on merchant account.",
   });
+
+  sendAccountSecurityNotice(
+    auth.user.id,
+    accountSecurityNoticeLines({
+      title: "two-factor authentication turned off",
+      username: auth.user.username,
+      detail: "Signing in and changing payout wallets no longer need a code.",
+      ip,
+      userAgent: request.headers.get("user-agent"),
+      nowIso: disabledAt,
+    })
+  );
 
   return NextResponse.json({ enabled: false });
 }

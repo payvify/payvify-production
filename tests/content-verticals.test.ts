@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import { VERTICAL_ARTICLES, VERTICAL_GUIDES } from "../src/lib/content-verticals";
 import { NETWORKS_COMMERCIAL_LIST } from "../src/lib/commercial/networks-data";
 import { ACCEPT_TOKEN_LIST } from "../src/lib/commercial/accept-data";
+import { INTEGRATION_ENTRIES, INTEGRATIONS_HUB_PATH, integrationHref } from "../src/lib/integrations";
 
 // Pages an article may link to. Guides and posts are the ones that exist in
 // production (checked when the list was written) plus the calendar itself.
 const STATIC_PATHS = new Set([
   "/", "/docs", "/docs/woocommerce", "/guides", "/blog", "/security", "/no-kyc-compliance", "/status", "/affiliates",
   "/register", "/glossary", "/contact", "/about",
+  INTEGRATIONS_HUB_PATH, ...INTEGRATION_ENTRIES.map((e) => integrationHref(e)),
   "/solutions/freelancers", "/solutions/saas", "/solutions/woocommerce", "/solutions/digital-products", "/solutions/agencies", "/solutions/creators",
   "/compare/non-custodial-vs-custodial", "/compare/crypto-vs-cards-and-wires", "/compare/payvify-vs-traditional-gateways",
   ...NETWORKS_COMMERCIAL_LIST.map((n) => `/networks/${n.slug}`),

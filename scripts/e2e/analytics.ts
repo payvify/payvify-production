@@ -6,13 +6,14 @@
 //
 // page_views, system_settings and rate_limits are temporary tables created in
 // the transaction. A temporary table is private to this session and shadows
-// the live one, so the live tables are never written or locked for writing;
-// page_views is built from the migration in db.ts, so its DDL is tested too.
+// the live one, so the live tables are never written or locked for writing
+// (and the transaction is read-only for them; see _tx.ts); page_views is
+// built from the migration in db.ts, so its DDL is tested too.
 import "./_no-telegram";
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
-import { Client } from "pg";
 import { readFileSync } from "fs";
+import { openTestTransaction } from "./_tx";
 
 let failed = 0;
 function check(ok: boolean, label: string) {
@@ -55,44 +56,26 @@ async function main() {
   // Views are recorded only for the public site; the requests below go to it.
   process.env.NEXT_PUBLIC_APP_URL = "https://payvify.io";
 
-  const client = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-  await client.connect();
-  await client.query("BEGIN");
-  await client.query("SET LOCAL statement_timeout = '60s'");
-  await client.query("SET LOCAL lock_timeout = '3s'");
-  let depth = 0;
-  // The report runs its queries in parallel, as it does on the pool; the one
-  // client of the transaction takes them in turn.
-  let queue: Promise<unknown> = Promise.resolve();
-  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = queue.then(work, work);
-    queue = next.catch(() => undefined);
-    return next;
-  };
-  const txClient = {
-    query: (sql: any, params?: any) =>
-      inTurn(() => {
-        const text = typeof sql === "string" ? sql.trim().toUpperCase() : "";
-        if (text === "BEGIN") return client.query(`SAVEPOINT nested_${++depth}`);
-        if (text === "COMMIT") return client.query(`RELEASE SAVEPOINT nested_${depth--}`);
-        if (text === "ROLLBACK") return client.query(`ROLLBACK TO SAVEPOINT nested_${depth--}`);
-        return params === undefined ? client.query(sql) : client.query(sql, params);
-      }),
-    release: () => undefined,
-  };
-  (globalThis as any).__payvifyPgPool = { query: txClient.query, connect: async () => txClient, on: () => undefined, end: async () => undefined };
+  // The report runs its queries in parallel, as it does on the pool; the
+  // transaction's pool (see _tx.ts) takes them in turn. system_settings and
+  // rate_limits are empty temporary copies; page_views is built from the
+  // migration in db.ts, replayed on a temporary table before the transaction
+  // becomes read-only.
+  const source = readFileSync("src/lib/db.ts", "utf8");
+  const ddl = source.match(/const PAGE_VIEWS_DDL = `([\s\S]*?)`;/)?.[1];
+  if (!ddl) throw new Error("PAGE_VIEWS_DDL not found in src/lib/db.ts");
+  const tx = await openTestTransaction({ shadow: ["system_settings", "rate_limits"], tempDdl: [ddl] });
+  const client = tx.client;
   (globalThis as any).__payvifyAnalyticsSalt = undefined;
 
   try {
     // ------------------------------------------------------------- the schema
     console.log("schema: page_views from the migration in db.ts");
-    const source = readFileSync("src/lib/db.ts", "utf8");
-    const ddl = source.match(/const PAGE_VIEWS_DDL = `([\s\S]*?)`;/)?.[1];
     check(
-      Boolean(ddl) && /\{ key: "schema_page_views_v1", sql: PAGE_VIEWS_DDL \}/.test(source),
+      /\{ key: "schema_page_views_v1", sql: PAGE_VIEWS_DDL \}/.test(source),
       "the page_views migration is registered in MARKED_SCHEMA_MIGRATIONS"
     );
-    await client.query(ddl!.replace(/CREATE TABLE IF NOT EXISTS/g, "CREATE TEMP TABLE IF NOT EXISTS"));
+    check(tx.created.includes("page_views"), "the migration created page_views as a temporary table");
     const table = await client.query(
       "SELECT relpersistence, relrowsecurity FROM pg_class WHERE oid = 'page_views'::regclass"
     );
@@ -106,8 +89,6 @@ async function main() {
       "the created_at and (day, path) indexes are built"
     );
 
-    await client.query("CREATE TEMP TABLE system_settings (LIKE public.system_settings INCLUDING ALL)");
-    await client.query("CREATE TEMP TABLE rate_limits (LIKE public.rate_limits INCLUDING ALL)");
     // Nothing is written until every name the code uses is known to resolve
     // to this session's copy rather than the live table.
     const resolved = (
@@ -485,7 +466,7 @@ async function main() {
       `no lock beyond a read lock was taken on any live table${locks.length ? `: ${JSON.stringify(locks)}` : ""}`
     );
   } finally {
-    await client.query("ROLLBACK");
+    await tx.rollback();
     const after = (
       await client.query(
         `SELECT (SELECT COUNT(*)::int FROM pg_class WHERE relnamespace = pg_my_temp_schema() AND relname IN ('page_views', 'system_settings', 'rate_limits')) AS temp_tables,

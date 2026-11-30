@@ -25,6 +25,7 @@ export const es: TranslationDictionary = {
     guides: "Guías",
     noKyc: "Sin KYC y AML",
     contact: "Contacto",
+    integrations: "Integraciones",
   },
   heroDiagram: {
     modeLayer2: "Router EVM Layer-2",
@@ -81,7 +82,7 @@ export const es: TranslationDictionary = {
       "Grupos de nodos RPC cifrados con disyuntores automáticos en Base, Polygon, Arbitrum y BNB Chain.",
     apiTitle: "WooCommerce en 1 Clic y API REST",
     apiDesc:
-      "Genere facturas vía POST /api/v1/invoices, verifique webhooks HMAC-SHA256 o instale payvify-woocommerce.php.",
+      "Cree facturas con POST /api/v1/invoices, verifique webhooks HMAC-SHA256 o instale el plugin de WooCommerce u otro plugin de tienda.",
     profileTitle: "Perfiles Públicos /@username",
     profileDesc:
       "Comparta enlaces de cobro directos y códigos QR listos para facturas PDF con monto fijo o abierto.",
@@ -167,13 +168,13 @@ export const es: TranslationDictionary = {
     useFreelancerBtn: "Usar Modo Freelancer (Sin Código)",
     useDeveloperBtn: "Usar Modo Desarrollador y Tiendas",
     dismissBanner: "Ocultar",
-    quickGeneratorTitle: "Generador de Enlaces de Pago y QR en 10 Segundos",
+    quickGeneratorTitle: "Enlace de factura y código QR",
     quickGeneratorSubtitle:
-      "Cree enlaces con precio fijo o monto abierto con códigos QR listos para facturas PDF.",
+      "Cree una factura única con precio fijo o con el monto que ingrese el cliente, y comparta su enlace o ponga su código QR en una factura PDF.",
     fixedAmountTab: "Precio Fijo",
     openAmountTab: "Cliente Ingresa Monto",
     serviceMemoLabel: "Descripción del Servicio / Concepto",
-    createPaymentLinkBtn: "Crear Enlace de Pago y QR",
+    createPaymentLinkBtn: "Crear enlace de factura",
     downloadQrPngBtn: "Descargar QR para Factura PDF",
     publicProfileTitle: "Página Pública de Cobro Freelancer",
     bioLabel: "Biografía Pública y Servicios",
@@ -189,7 +190,6 @@ export const es: TranslationDictionary = {
     inspectPayloadBtn: "Ver JSON",
     resendWebhookBtn: "Reenviar Webhook",
     apiDocsShortcut: "Documentación API REST v1",
-    wooPluginShortcut: "Descargar Plugin WooCommerce",
   },
   onboardingChecklist: {
     heading: "Lista de Inicio Rápido del Comerciante",
@@ -206,15 +206,9 @@ export const es: TranslationDictionary = {
     step2Desc: "Dirección 0x verificada vinculada para liquidación directa.",
     step3Title: "Enlace de Pago, Biografía Pública o Tienda Lista",
     step3Desc: "Personalice su perfil /@username, tienda o genere su primera factura.",
-    step4Title: "Primera Factura de Prueba o Real Verificada",
-    step4Desc: "Abra una factura de ejemplo de 10 $ para ver el pago que verán sus clientes. No necesita pagarla.",
-    step4Cta: "Abrir pago de ejemplo",
   },
   publicProfile: {
     verifiedBadge: "Profesional Verificado",
-    directSettlementBadge: "Liquidación Directa No Custodial (0.5% Comisión)",
-    widgetTitle: "Enviar Pago Instantáneo en USDC / USDT",
-    amountLabel: "Monto a Enviar (USD)",
     noteLabel: "Referencia de Factura o Nota (Opcional)",
     payNowBtn: "Continuar al Pago Cripto Instantáneo",
   },
@@ -355,7 +349,7 @@ export const es: TranslationDictionary = {
     continueToTrack2: "Continuar a Ruta 2: Comerciantes",
     continueToTrack3: "Continuar a Ruta 3: Desarrolladores",
     continueToTrack4: "Continuar a Ruta 4: Seguridad Empresarial",
-    curriculumCompleteLabel: "Ver las 20 Guías Completas",
+    curriculumCompleteLabel: "Ver todas las guías",
   },
   blogHub: {
     badge: "Biblioteca Revisada de Fintech y Seguridad",
@@ -367,8 +361,8 @@ export const es: TranslationDictionary = {
     allCategories: "Todos",
     crossHubBadge: "Academia Práctica Paso a Paso",
     crossHubText:
-      "¿Busca tutoriales técnicos prácticos? Explore nuestra Academia Operativa de 20 Guías desde Principiante Total hasta Experto.",
-    crossHubCta: "Explorar las 20 Guías",
+      "¿Busca tutoriales técnicos prácticos? Explore nuestras guías paso a paso, desde principiante total hasta experto.",
+    crossHubCta: "Explorar las guías",
     paginationAriaLabel: "Páginas del blog",
     prevPage: "Anterior",
     nextPage: "Siguiente",
@@ -462,6 +456,7 @@ export const es: TranslationDictionary = {
     cookiesLink: "Política de Cookies",
     cookieSettingsBtn: "Configuración de cookies",
     apiReference: "Referencia API REST v1",
+    integrationsLink: "Integraciones y plugins",
     nonCustodialDisclaimer:
       "Payvify es un software de orquestación e indexación blockchain no custodial. Payvify nunca retiene ni controla fondos de clientes o comerciantes.",
     rightsReserved: "Payvify. Todos los derechos reservados.",

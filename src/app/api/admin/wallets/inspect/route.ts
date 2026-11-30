@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
-import { formatEther } from "viem";
-import { logAdminAudit } from "@/lib/db";
+import { formatEther, formatUnits } from "viem";
+import { checkRateLimit, logAdminAudit } from "@/lib/db";
 import { verifySuperAdminRequest } from "@/lib/admin-guard";
+import {
+  TRON_USDT_CONTRACT,
+  isValidDogecoinAddress,
+  isValidLitecoinAddress,
+  isValidTronAddress,
+} from "@/lib/chain-constants";
 import {
   inspectDeployerGasBalances,
   type DeployerGasChainResult,
@@ -43,7 +49,10 @@ export interface ChainWalletInspectionResult {
     | "bsc"
     | "base_sepolia"
     | "solana"
-    | "bitcoin";
+    | "bitcoin"
+    | "litecoin"
+    | "dogecoin"
+    | "tron";
   chain_name: string;
   native_symbol: string;
   treasury_address: string;
@@ -69,6 +78,236 @@ export interface ChainWalletInspectionResult {
   router_onchain_version?: string | null;
   /** Differences between the contract and the admin settings, in plain words. */
   router_config_mismatches?: string[];
+  /** Token balances held by the fee wallet (USDT on TRON); balance null when it could not be read. */
+  token_balances?: Array<{ symbol: string; balance: string | null }>;
+  /** A plain-words remark about the wallet (an account not activated yet, for instance). */
+  note?: string | null;
+}
+
+/** Each external balance read gets this long in total, failover included. */
+const BALANCE_READ_TIMEOUT_MS = 10_000;
+
+/** Resolves to the value or rejects with "timed out" after `ms`. */
+async function withTimeLimit<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${what} timed out after ${Math.round(ms / 1000)} s`)), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function couldNotRead(err: unknown, fallback: string): string {
+  const reason = err instanceof Error ? err.message : fallback;
+  // Never echo a URL (a provider key can sit in it).
+  return `Could not read: ${reason.replace(/https?:\/\/\S+/gi, "[endpoint]").slice(0, 150)}`;
+}
+
+/** A decimal coin amount from an API ("12.34000000"), checked and kept as text. */
+function cleanDecimal(raw: unknown): string | null {
+  const text = typeof raw === "number" ? String(raw) : typeof raw === "string" ? raw.trim() : "";
+  return /^\d+(\.\d+)?$/.test(text) ? text : null;
+}
+
+function emptyNonEvmRow(
+  key: "litecoin" | "dogecoin" | "tron",
+  name: string,
+  symbol: string,
+  address: string,
+  emptyLabel: string
+): ChainWalletInspectionResult {
+  return {
+    chain_key: key,
+    chain_name: name,
+    native_symbol: symbol,
+    treasury_address: address || emptyLabel,
+    is_placeholder_or_empty: true,
+    native_balance: null,
+    low_rent_warning: false,
+    router_address: null,
+    router_status: "NATIVE_NON_EVM",
+    router_bytecode_bytes: 0,
+    rpc_ok: true,
+    error: address ? "Not a valid address for this network" : null,
+  };
+}
+
+/** Litecoin fee wallet balance through the Esplora API (admin endpoints first, then litecoinspace.org). */
+async function inspectLitecoinTreasury(address: string): Promise<ChainWalletInspectionResult> {
+  if (!address || !isValidLitecoinAddress(address)) {
+    return emptyNonEvmRow("litecoin", "Litecoin Mainnet", "LTC", address, "(not set: fees go on the fee balance)");
+  }
+  const base: ChainWalletInspectionResult = {
+    chain_key: "litecoin",
+    chain_name: "Litecoin Mainnet",
+    native_symbol: "LTC",
+    treasury_address: address,
+    is_placeholder_or_empty: false,
+    native_balance: null,
+    low_rent_warning: false,
+    router_address: null,
+    router_status: "NATIVE_NON_EVM",
+    router_bytecode_bytes: 0,
+    rpc_ok: false,
+    error: null,
+  };
+  try {
+    const litoshi = await withTimeLimit(
+      withEndpointUrlFailover("litecoin", async (baseApi, signal) => {
+        const r = await fetch(`${baseApi.replace(/\/$/, "")}/address/${encodeURIComponent(address)}`, {
+          headers: { Accept: "application/json" },
+          signal,
+        });
+        if (!r.ok) throw new Error(`Litecoin Esplora HTTP ${r.status}`);
+        const json = (await r.json()) as {
+          chain_stats?: { funded_txo_sum?: number; spent_txo_sum?: number };
+        };
+        if (!json.chain_stats) throw new Error("Unexpected Litecoin Esplora answer");
+        const funded = BigInt(Math.trunc(Number(json.chain_stats.funded_txo_sum ?? 0)));
+        const spent = BigInt(Math.trunc(Number(json.chain_stats.spent_txo_sum ?? 0)));
+        return funded > spent ? funded - spent : 0n;
+      }),
+      BALANCE_READ_TIMEOUT_MS,
+      "Litecoin balance"
+    );
+    return { ...base, native_balance: formatUnits(litoshi, 8), rpc_ok: true };
+  } catch (err) {
+    return { ...base, error: couldNotRead(err, "Litecoin API error") };
+  }
+}
+
+/** Dogecoin fee wallet balance through the API the verifier uses (dogechain.com v3 by default). */
+async function inspectDogecoinTreasury(address: string): Promise<ChainWalletInspectionResult> {
+  if (!address || !isValidDogecoinAddress(address)) {
+    return emptyNonEvmRow("dogecoin", "Dogecoin Mainnet", "DOGE", address, "(not set: fees go on the fee balance)");
+  }
+  const base: ChainWalletInspectionResult = {
+    chain_key: "dogecoin",
+    chain_name: "Dogecoin Mainnet",
+    native_symbol: "DOGE",
+    treasury_address: address,
+    is_placeholder_or_empty: false,
+    native_balance: null,
+    low_rent_warning: false,
+    router_address: null,
+    router_status: "NATIVE_NON_EVM",
+    router_bytecode_bytes: 0,
+    rpc_ok: false,
+    error: null,
+  };
+  try {
+    const summary = await withTimeLimit(
+      withEndpointUrlFailover("dogecoin", async (baseApi, signal) => {
+        const r = await fetch(`${baseApi.replace(/\/$/, "")}/address/${encodeURIComponent(address)}?page=1`, {
+          headers: { Accept: "application/json" },
+          signal,
+        });
+        // An address that never received anything is unknown to the API: its balance is 0.
+        if (r.status === 404) return { confirmed: "0", unconfirmed: "0" };
+        if (!r.ok) throw new Error(`Dogecoin API HTTP ${r.status}`);
+        const json = (await r.json()) as {
+          data?: { summary?: { confirmed_balance?: unknown; unconfirmed_balance?: unknown } };
+        };
+        const confirmed = cleanDecimal(json.data?.summary?.confirmed_balance);
+        if (confirmed === null) throw new Error("Unexpected Dogecoin API answer");
+        return { confirmed, unconfirmed: cleanDecimal(json.data?.summary?.unconfirmed_balance) ?? "0" };
+      }),
+      BALANCE_READ_TIMEOUT_MS,
+      "Dogecoin balance"
+    );
+    const pending = Number(summary.unconfirmed);
+    return {
+      ...base,
+      native_balance: summary.confirmed,
+      rpc_ok: true,
+      note: Number.isFinite(pending) && pending !== 0 ? `${summary.unconfirmed} DOGE not confirmed yet` : null,
+    };
+  } catch (err) {
+    return { ...base, error: couldNotRead(err, "Dogecoin API error") };
+  }
+}
+
+const TRONGRID_ACCOUNTS_URL = "https://api.trongrid.io/v1/accounts";
+
+/** TRON fee wallet TRX and USDT (TRC-20) balances from TronGrid. */
+async function inspectTronTreasury(address: string, trongridApiKey: string): Promise<ChainWalletInspectionResult> {
+  if (!address || !isValidTronAddress(address)) {
+    return {
+      ...emptyNonEvmRow(
+        "tron",
+        "TRON Mainnet",
+        "TRX",
+        address,
+        "(not set: fee-balance payments in USDT on TRON are not possible)"
+      ),
+      token_balances: [{ symbol: "USDT", balance: null }],
+    };
+  }
+  const base: ChainWalletInspectionResult = {
+    chain_key: "tron",
+    chain_name: "TRON Mainnet",
+    native_symbol: "TRX",
+    treasury_address: address,
+    is_placeholder_or_empty: false,
+    native_balance: null,
+    low_rent_warning: false,
+    router_address: null,
+    router_status: "NATIVE_NON_EVM",
+    router_bytecode_bytes: 0,
+    rpc_ok: false,
+    error: null,
+    token_balances: [{ symbol: "USDT", balance: null }],
+  };
+  try {
+    const headers: Record<string, string> = { Accept: "application/json" };
+    // The key raises TronGrid's rate limit; it is sent only to TronGrid and never returned.
+    if (trongridApiKey) headers["TRON-PRO-API-KEY"] = trongridApiKey;
+    const r = await fetch(`${TRONGRID_ACCOUNTS_URL}/${encodeURIComponent(address)}`, {
+      headers,
+      signal: AbortSignal.timeout(BALANCE_READ_TIMEOUT_MS),
+    });
+    if (!r.ok) throw new Error(`TronGrid HTTP ${r.status}`);
+    const json = (await r.json()) as {
+      success?: boolean;
+      data?: Array<{ balance?: number | string; trc20?: Array<Record<string, string>> }>;
+    };
+    if (json.success === false || !Array.isArray(json.data)) throw new Error("Unexpected TronGrid answer");
+    const account = json.data[0];
+    if (!account) {
+      return {
+        ...base,
+        native_balance: "0",
+        rpc_ok: true,
+        token_balances: [{ symbol: "USDT", balance: "0" }],
+        note: "Not activated on TRON yet: the account appears on-chain with its first incoming transfer.",
+      };
+    }
+    const sun = BigInt(String(account.balance ?? "0").replace(/\D/g, "") || "0");
+    let usdtUnits = 0n;
+    for (const entry of account.trc20 ?? []) {
+      const raw = entry?.[TRON_USDT_CONTRACT];
+      if (typeof raw === "string" && /^\d+$/.test(raw)) usdtUnits = BigInt(raw);
+    }
+    return {
+      ...base,
+      native_balance: formatUnits(sun, 6),
+      rpc_ok: true,
+      token_balances: [{ symbol: "USDT", balance: formatUnits(usdtUnits, 6) }],
+    };
+  } catch (err) {
+    const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+    return {
+      ...base,
+      error: timedOut
+        ? `Could not read: TronGrid did not answer within ${BALANCE_READ_TIMEOUT_MS / 1000} s`
+        : couldNotRead(err, "TronGrid error"),
+    };
+  }
 }
 
 const EVM_CHAINS_META: Array<{
@@ -83,9 +322,33 @@ const EVM_CHAINS_META: Array<{
   { key: "base_sepolia", name: "Base Sepolia Testnet (84532)", symbol: "ETH" },
 ];
 
+/**
+ * GET: only the gas / deployer wallet balances (the cards on the Wallets
+ * tab), loaded when the tab is opened instead of on every admin page load.
+ */
+export async function GET() {
+  const guard = await verifySuperAdminRequest();
+  if (!guard.authorized) return guard.response;
+  const limit = await checkRateLimit(`admin_wallets_gas:${guard.auth.user.id}`, 30, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json({ error: "Too many balance checks. Wait a minute and try again." }, { status: 429 });
+  }
+  const deployerGas = await inspectDeployerGasBalances();
+  return NextResponse.json({ deployer_gas: deployerGas });
+}
+
 export async function POST(request: Request) {
   const guard = await verifySuperAdminRequest();
   if (!guard.authorized) return guard.response;
+
+  // Every inspection asks RPC endpoints and public APIs on ten networks.
+  const limit = await checkRateLimit(`admin_wallets_inspect:${guard.auth.user.id}`, 12, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: "Too many live inspections. Wait a minute and try again." },
+      { status: 429 }
+    );
+  }
 
   let overrideDeployerRaw = "";
   let overrideSolanaGasRaw = "";
@@ -231,7 +494,7 @@ export async function POST(request: Request) {
           router_status: normRouter ? "NOT_DEPLOYED" : "DIRECT_P2P_FALLBACK",
           router_bytecode_bytes: 0,
           rpc_ok: false,
-          error: err instanceof Error ? err.message.slice(0, 160) : "RPC failed",
+          error: couldNotRead(err, "RPC failed"),
         };
       }
     })
@@ -257,7 +520,7 @@ export async function POST(request: Request) {
     }
 
     try {
-      const lamports = await withEndpointUrlFailover(
+      const lamports = await withTimeLimit(withEndpointUrlFailover(
         "solana",
         async (endpointUrl, signal) => {
           const r = await fetch(endpointUrl, {
@@ -281,7 +544,7 @@ export async function POST(request: Request) {
           }
           return json.result.value;
         }
-      );
+      ), BALANCE_READ_TIMEOUT_MS, "Solana balance");
 
       const solNum = lamports / 1e9;
       return {
@@ -313,7 +576,7 @@ export async function POST(request: Request) {
         router_status: "NATIVE_NON_EVM",
         router_bytecode_bytes: 0,
         rpc_ok: false,
-        error: err instanceof Error ? err.message.slice(0, 160) : "Solana RPC error",
+        error: couldNotRead(err, "Solana RPC error"),
       };
     }
   })();
@@ -338,7 +601,7 @@ export async function POST(request: Request) {
     }
 
     try {
-      const sats = await withEndpointUrlFailover(
+      const sats = await withTimeLimit(withEndpointUrlFailover(
         "bitcoin",
         async (baseApi, signal) => {
           const r = await fetch(
@@ -356,7 +619,7 @@ export async function POST(request: Request) {
           const spent = Number(json.chain_stats?.spent_txo_sum ?? 0);
           return Math.max(0, funded - spent);
         }
-      );
+      ), BALANCE_READ_TIMEOUT_MS, "Bitcoin balance");
 
       const btcNum = sats / 1e8;
       return {
@@ -386,20 +649,23 @@ export async function POST(request: Request) {
         router_status: "NATIVE_NON_EVM",
         router_bytecode_bytes: 0,
         rpc_ok: false,
-        error:
-          err instanceof Error ? err.message.slice(0, 160) : "Esplora error",
+        error: couldNotRead(err, "Esplora error"),
       };
     }
   })();
 
-  const [evmResults, solResult, btcResult, deployerGas] = await Promise.all([
-    evmInspectionsPromise,
-    solanaInspectionPromise,
-    bitcoinInspectionPromise,
-    deployerGasPromise,
-  ]);
+  const [evmResults, solResult, btcResult, ltcResult, dogeResult, tronResult, deployerGas] =
+    await Promise.all([
+      evmInspectionsPromise,
+      solanaInspectionPromise,
+      bitcoinInspectionPromise,
+      inspectLitecoinTreasury((runtime.treasuries.litecoin || "").trim()),
+      inspectDogecoinTreasury((runtime.treasuries.dogecoin || "").trim()),
+      inspectTronTreasury((runtime.treasuries.tron || "").trim(), runtime.trongridApiKey || ""),
+      deployerGasPromise,
+    ]);
 
-  const chains = [...evmResults, solResult, btcResult];
+  const chains = [...evmResults, solResult, btcResult, ltcResult, dogeResult, tronResult];
   const warnings = detectTreasuryWarnings({
     treasury_base: runtime.treasuries.base,
     treasury_polygon: runtime.treasuries.polygon,
@@ -407,6 +673,9 @@ export async function POST(request: Request) {
     treasury_bsc: runtime.treasuries.bsc,
     treasury_solana_address: runtime.treasuries.solana,
     treasury_bitcoin_address: runtime.treasuries.bitcoin,
+    treasury_litecoin_address: runtime.treasuries.litecoin,
+    treasury_dogecoin_address: runtime.treasuries.dogecoin,
+    treasury_tron_address: runtime.treasuries.tron,
   });
 
   await logAdminAudit({
@@ -418,6 +687,7 @@ export async function POST(request: Request) {
       inspected_chains: chains.length,
       deployed_routers: chains.filter((c) => c.router_status === "DEPLOYED")
         .length,
+      unreadable_chains: chains.filter((c) => !c.rpc_ok).map((c) => c.chain_key),
       deployer_address: deployerGas.deployer_address,
       deployer_ready_chains: deployerGas.chains.filter(
         (c) => c.ready_for_deploy

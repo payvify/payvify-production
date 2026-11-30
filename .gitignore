@@ -47,3 +47,7 @@ Thumbs.db
 
 # Local agent worktrees
 .claude/worktrees/
+
+# Output of npm run verify
+verify-report.md
+verify-report.json

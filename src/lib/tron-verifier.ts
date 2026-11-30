@@ -5,21 +5,26 @@ import {
 } from "./chain-constants";
 import { tronAddressFromHex, tronAddressToHex20 } from "./address-validation";
 import { checkAddressAmlRisk, type AmlRiskCategory } from "./aml-screening";
-import { withEndpointUrlFailover } from "./rpc-manager";
+import { getTronGridApiKey, tronApiHeaders, withEndpointUrlFailover } from "./rpc-manager";
 import { checkTransactionRecency } from "./payment-recency";
 
 /**
  * TRON payments: TRC-20 USDT and native TRX, paid straight to the merchant's
- * TRON address and verified through free public APIs (no key):
+ * TRON address and verified through public APIs:
  *
- * - The wallet and walletsolidity HTTP APIs (PublicNode, then TronGrid) give a
- *   transaction and its receipt. walletsolidity answers only once the block is
- *   solidified (final, about a minute after inclusion), so a payment is counted
- *   only then and is never reversed by a reorganisation.
- * - TRON's EVM-style JSON-RPC (PublicNode) answers eth_getLogs, which finds the
- *   USDT transfers to the merchant without the customer pasting a hash.
+ * - The wallet and walletsolidity HTTP APIs give a transaction and its
+ *   receipt: the admin's TRON endpoints first (rpc_endpoints, by priority),
+ *   then TRON_API_URL, then PublicNode and TronGrid. walletsolidity answers
+ *   only once the block is solidified (final, about a minute after
+ *   inclusion), so a payment is counted only then and is never reversed by a
+ *   reorganisation.
+ * - TRON's EVM-style JSON-RPC (PublicNode, or TRON_EVM_RPC_URL) answers
+ *   eth_getLogs, which finds the USDT transfers to the merchant without the
+ *   customer pasting a hash.
  * - TronGrid's account history finds TRX transfers the same way, as a best
  *   effort: without a key it allows about one request a second.
+ *
+ * The TronGrid API key, when configured, is sent to TronGrid hosts only.
  *
  * A USDT transfer is read from the receipt's Transfer log, never from the call
  * data: a transfer that ran out of energy still carries call data for the full
@@ -79,10 +84,15 @@ export interface TronProviderAdapter {
 }
 
 async function postWallet<T>(path: string, body: unknown): Promise<T | null> {
+  const apiKey = await getTronGridApiKey();
   return await withEndpointUrlFailover("tron", async (baseUrl, signal) => {
-    const res = await fetch(`${baseUrl}${path}`, {
+    const url = `${baseUrl}${path}`;
+    const res = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: tronApiHeaders(url, apiKey, {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      }),
       body: JSON.stringify(body),
       signal,
     });
@@ -106,7 +116,9 @@ async function evmRpc<T>(method: string, params: unknown[]): Promise<T> {
 async function evmRpcOnce<T>(method: string, params: unknown[]): Promise<T> {
   const res = await fetch(TRON_EVM_RPC_URL, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: tronApiHeaders(TRON_EVM_RPC_URL, await getTronGridApiKey(), {
+      "Content-Type": "application/json",
+    }),
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     signal: AbortSignal.timeout(8000),
   });
@@ -155,17 +167,15 @@ async function usdtTransfersFromLogs(
     .filter((l) => l.txid);
 }
 
-function tronGridHeaders(): Record<string, string> {
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (process.env.TRONGRID_API_KEY) headers["TRON-PRO-API-KEY"] = process.env.TRONGRID_API_KEY;
-  return headers;
+async function tronGridHeaders(url: string): Promise<Record<string, string>> {
+  return tronApiHeaders(url, await getTronGridApiKey(), { Accept: "application/json" });
 }
 
 async function usdtTransfersFromTronGrid(toHex20: string, sinceUnixSeconds: number) {
   const address = tronAddressFromHex(toHex20);
   if (!address) return [];
   const url = `${TRONGRID_URL}/v1/accounts/${address}/transactions/trc20?only_to=true&only_confirmed=true&limit=50&contract_address=${TRON_USDT_CONTRACT}&min_timestamp=${Math.max(0, sinceUnixSeconds * 1000)}`;
-  const res = await fetch(url, { headers: tronGridHeaders(), signal: AbortSignal.timeout(8000) });
+  const res = await fetch(url, { headers: await tronGridHeaders(url), signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error(`TronGrid HTTP ${res.status}`);
   const json = (await res.json()) as { data?: Array<{ transaction_id?: string; value?: string; to?: string }> };
   return (json.data || [])
@@ -179,7 +189,7 @@ async function trxTransfersFromTronGrid(
   sinceUnixMs: number
 ): Promise<Array<{ txid: string; amount: bigint }>> {
   const url = `${TRONGRID_URL}/v1/accounts/${encodeURIComponent(address)}/transactions?only_to=true&only_confirmed=true&limit=50&min_timestamp=${Math.max(0, Math.floor(sinceUnixMs))}`;
-  const res = await fetch(url, { headers: tronGridHeaders(), signal: AbortSignal.timeout(8000) });
+  const res = await fetch(url, { headers: await tronGridHeaders(url), signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error(`TronGrid HTTP ${res.status}`);
   const json = (await res.json()) as { data?: TronTransaction[] };
   const target = tronAddressToHex20(address);
@@ -233,9 +243,13 @@ export function trxReceivedInTransaction(
 /**
  * Verifies a TRON payment for an invoice. With a transaction id (submitted by
  * the customer) any amount at least the invoice's is accepted, as on the other
- * chains; without one, the merchant's incoming transfers are searched for the
- * exact amount (every invoice of a store pays the same address, so "at least"
- * would let one transfer settle the wrong invoice).
+ * chains, unless `exactAmount` is set; without one, the merchant's incoming
+ * transfers are searched for the exact amount (every invoice of a store pays
+ * the same address, so "at least" would let one transfer settle the wrong
+ * invoice).
+ *
+ * A transaction whose amount differs from an exact expectation is refused
+ * with `AMOUNT_MISMATCH`: it is final, so it can never pay the invoice.
  */
 export async function verifyTronPayment(params: {
   currency: "USDT" | "TRX";
@@ -245,6 +259,14 @@ export async function verifyTronPayment(params: {
   createdAtIso?: string | null;
   invoiceId?: string | null;
   isTxAvailable?: (txid: string) => Promise<boolean>;
+  /**
+   * Require the exact amount for a submitted transaction id too. Set for an
+   * invoice paid into an address that other merchants' payments also reach
+   * (a fee-balance payment into the platform's address, see
+   * requiresProvenOwnPayment in fee-ledger.ts): "at least the amount" would
+   * let one merchant claim another merchant's payment by its id.
+   */
+  exactAmount?: boolean;
   adapter?: TronProviderAdapter;
 }): Promise<TronVerificationOutcome> {
   const merchant = (params.merchantAddress || "").trim();
@@ -281,7 +303,16 @@ export async function verifyTronPayment(params: {
       received = tx ? trxReceivedInTransaction(tx, merchantHex20) : { amount: 0n, payerHex20: null };
     }
     if (exact ? received.amount !== expected : received.amount < expected) {
-      return { matched: false, status: "pending", reason: received.amount === 0n ? "NOT_A_PAYMENT_TO_MERCHANT" : "INSUFFICIENT_AMOUNT" };
+      return {
+        matched: false,
+        status: "pending",
+        reason:
+          received.amount === 0n
+            ? "NOT_A_PAYMENT_TO_MERCHANT"
+            : exact
+              ? "AMOUNT_MISMATCH"
+              : "INSUFFICIENT_AMOUNT",
+      };
     }
 
     const recency = checkTransactionRecency({
@@ -323,7 +354,7 @@ export async function verifyTronPayment(params: {
   if (params.txid && params.txid.trim()) {
     const txid = normalizeTronTxid(params.txid);
     if (!txid) return { matched: false, status: "pending", reason: "MALFORMED_TXID" };
-    return check(txid, false);
+    return check(txid, Boolean(params.exactAmount));
   }
 
   // No transaction id: search the merchant's incoming transfers for the amount.

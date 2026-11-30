@@ -281,7 +281,7 @@ test("the customer can go back to the choice until a payment is in", () => {
 });
 
 test("live-priced coins are quoted in whole base units", async () => {
-  const { quoteUnits } = await import("../src/lib/price-feed");
+  const { quoteUnits, isBelowCoinMinimum } = await import("../src/lib/price-feed");
   // BTC and SOL keep their full precision, exactly as before.
   assert.deepEqual(quoteUnits(25, 100_000, "BTC"), { payAmountUnits: 25000n, payAmountFormatted: "0.00025" });
   assert.equal(quoteUnits(25, 150, "SOL").payAmountUnits, 166666667n);
@@ -290,6 +290,184 @@ test("live-priced coins are quoted in whole base units", async () => {
   assert.equal(eth.payAmountFormatted, "0.00833333");
   assert.equal(eth.payAmountUnits, 8333330000000000n);
   assert.equal(quoteUnits(1_000_000, 0.2, "POL").payAmountFormatted, "5000000");
-  // Never below the smallest amount.
+  // The quote itself never goes below the smallest amount, but an invoice for
+  // less than that is refused rather than charged the minimum.
   assert.equal(quoteUnits(0.0000001, 100_000, "BTC").payAmountUnits, 1000n);
+  assert.equal(isBelowCoinMinimum(0.0000001, 100_000, "BTC"), true);
+  assert.equal(isBelowCoinMinimum(0.5, 0.25, "TRX"), false, "2 TRX is above the 1 TRX minimum");
+});
+
+// ---------------------------------------------------------------------------
+// Coins switched off, per-coin limits and the fee-balance gate
+// ---------------------------------------------------------------------------
+
+test("a coin switched off is refused with its own code and message", async () => {
+  const { CheckoutPausedError, coinPausedMessage, invoiceErrorResponse } = await import("../src/lib/invoices");
+  assert.equal(
+    coinPausedMessage("DOGE", "Dogecoin Mainnet"),
+    "DOGE on Dogecoin Mainnet is paused by the platform. Choose another coin."
+  );
+  const err = new CheckoutPausedError(coinPausedMessage("TRX", "TRON Mainnet"), "COIN_PAUSED");
+  assert.equal(err.statusCode, 503);
+  assert.deepEqual(invoiceErrorResponse(err, "x"), {
+    status: 503,
+    body: { error: "TRX on TRON Mainnet is paused by the platform. Choose another coin.", code: "COIN_PAUSED" },
+  });
+});
+
+test("per-coin limits: the messages name the limit, the coin and the network", async () => {
+  const { railLimitViolation, noRailFitsAmount, formatUsdLimit } = await import("../src/lib/invoices");
+  const below = railLimitViolation({ amountUsd: 5, minUsd: 10, maxUsd: 50_000, currency: "BTC", networkName: "Bitcoin Mainnet" });
+  assert.equal(below?.message, "This amount is below the $10.00 minimum for BTC on Bitcoin Mainnet.");
+  assert.equal(below?.code, "AMOUNT_BELOW_RAIL_MINIMUM");
+  assert.equal(below?.statusCode, 400);
+  const above = railLimitViolation({ amountUsd: 60_000, minUsd: 10, maxUsd: 50_000, currency: "BTC", networkName: "Bitcoin Mainnet" });
+  assert.equal(above?.message, "This amount is above the $50,000.00 maximum for BTC on Bitcoin Mainnet.");
+  assert.equal(above?.code, "AMOUNT_ABOVE_RAIL_MAXIMUM");
+  assert.equal(railLimitViolation({ amountUsd: 10, minUsd: 10, maxUsd: 10, currency: "BTC", networkName: "x" }), null, "limits are inclusive");
+  assert.equal(formatUsdLimit(1_000_000), "$1,000,000.00");
+
+  // Customer's choice: when no coin fits, one rail keeps its own message.
+  assert.equal(noRailFitsAmount([below!]).message, below!.message);
+  assert.equal(noRailFitsAmount([below!, below!]).code, "AMOUNT_BELOW_RAIL_MINIMUM");
+  assert.match(noRailFitsAmount([above!, above!]).message, /above the maximum of every network and coin/);
+  assert.equal(noRailFitsAmount([below!, above!]).code, "AMOUNT_OUTSIDE_RAIL_LIMITS");
+});
+
+test("errors reach the API with a status, a reason and a code, and never with server internals", async () => {
+  const { InvoiceLimitError, invoiceErrorResponse } = await import("../src/lib/invoices");
+  const { CoinAmountTooSmallError } = await import("../src/lib/price-feed");
+  const { FeeBalanceDueError } = await import("../src/lib/fee-ledger");
+
+  assert.deepEqual(invoiceErrorResponse(new InvoiceLimitError("Too small.", "AMOUNT_BELOW_RAIL_MINIMUM"), "x"), {
+    status: 400,
+    body: { error: "Too small.", code: "AMOUNT_BELOW_RAIL_MINIMUM" },
+  });
+  const tooSmall = invoiceErrorResponse(new CoinAmountTooSmallError("DOGE", 0.2083), "x");
+  assert.deepEqual(tooSmall, {
+    status: 400,
+    body: {
+      error: "This amount is too small to pay in DOGE (minimum 1 DOGE, about $0.21).",
+      code: "AMOUNT_BELOW_COIN_MINIMUM",
+    },
+  });
+  assert.equal(invoiceErrorResponse(new FeeBalanceDueError("Paused."), "x").body.code, "FEE_BALANCE_DUE");
+  assert.deepEqual(invoiceErrorResponse(new Error("Minimum invoice amount is $0.50."), "x"), {
+    status: 400,
+    body: { error: "Minimum invoice amount is $0.50." },
+  });
+
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    const pg = Object.assign(new Error('relation "invoices" does not exist'), { severity: "ERROR", code: "42P01" });
+    assert.deepEqual(invoiceErrorResponse(pg, "x"), {
+      status: 500,
+      body: { error: "The invoice could not be processed right now. Try again in a moment." },
+    });
+    const net = Object.assign(new Error("connect ECONNREFUSED 10.0.0.1:5432"), { code: "ECONNREFUSED", errno: -111, syscall: "connect" });
+    assert.equal(invoiceErrorResponse(net, "x").status, 500);
+    assert.doesNotMatch(JSON.stringify(invoiceErrorResponse(net, "x")), /10\.0\.0\.1/);
+  } finally {
+    console.error = originalError;
+  }
+});
+
+test("offers leave out exactly the rails the fee-balance gate would refuse", async () => {
+  const { isRailPausedByFeeBalance } = await import("../src/lib/invoices");
+  const { isFeeUncollectableRail } = await import("../src/lib/fee-ledger");
+  const merchant = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+  const base = {
+    blocked: true,
+    network: "tron",
+    family: "tron" as const,
+    resolvedMode: "direct_p2p" as const,
+    platformFeePercent: 0.5,
+    merchantWallet: merchant,
+    treasuryWallet: "",
+  };
+  assert.equal(isRailPausedByFeeBalance(base), true);
+  assert.equal(isRailPausedByFeeBalance({ ...base, blocked: false }), false, "under the limit nothing is paused");
+  assert.equal(isRailPausedByFeeBalance({ ...base, treasuryWallet: merchant }), false, "the platform's own store owes nothing");
+  assert.equal(isRailPausedByFeeBalance({ ...base, platformFeePercent: 0 }), false, "no fee, nothing owed");
+  const evmRouter = { ...base, network: "base", family: "evm" as const, resolvedMode: "router_split" as const, merchantWallet: "0x9a96684E88aa5acE97bf304F72D5ea89b269D2B7" };
+  assert.equal(isRailPausedByFeeBalance(evmRouter), isFeeUncollectableRail(evmRouter));
+  assert.equal(isRailPausedByFeeBalance(evmRouter), false, "the router takes the fee on-chain");
+  const bitcoinSplit = { ...base, network: "bitcoin", family: "bitcoin" as const, resolvedMode: "router_split" as const, merchantWallet: "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4" };
+  assert.equal(isRailPausedByFeeBalance(bitcoinSplit), true, "a QR or exchange payment carries no fee output");
+});
+
+test("the checkout explains a coin that cannot be chosen for this amount", () => {
+  const page = text(
+    renderToStaticMarkup(
+      createElement(RailSelector, {
+        invoice: choice,
+        options: [
+          option({}),
+          option({ network: "bitcoin", currency: "BTC", network_name: "Bitcoin Mainnet", token_standard: "Native BTC", gas_symbol: "BTC", available: false, reason: "Not available for this amount" }),
+          option({ network: "dogecoin", currency: "DOGE", network_name: "Dogecoin Mainnet", token_standard: "Native DOGE", gas_symbol: "DOGE", available: false, reason: "Amount too small for this coin" }),
+          option({ network: "tron", currency: "TRX", network_name: "TRON Mainnet", token_standard: "Native TRX", gas_symbol: "TRX", available: false, reason: "Paused at the moment" }),
+        ],
+      })
+    )
+  );
+  assert.match(page, /Bitcoin Mainnet .*Not available for this amount/);
+  assert.match(page, /Dogecoin Mainnet .*Amount too small for this coin/);
+  assert.match(page, /TRON Mainnet .*Paused at the moment/);
+  assert.doesNotMatch(page, /fee balance/i, "nothing about the store's account");
+});
+
+// ---------------------------------------------------------------------------
+// Paying the fee balance (contract C3)
+// ---------------------------------------------------------------------------
+
+test("fee payments: the coins per network", async () => {
+  const { FEE_SETTLEMENT_RAILS } = await import("../src/lib/invoices");
+  assert.deepEqual(
+    FEE_SETTLEMENT_RAILS.map((r) => `${r.network}:${r.currencies.join("/")}`),
+    ["base:USDC/USDT", "polygon:USDC/USDT", "arbitrum:USDC/USDT", "bsc:USDC/USDT", "solana:USDC/USDT", "tron:USDT"]
+  );
+});
+
+test("fee payments: only open networks with a real platform address, and open coins", async () => {
+  const { listFeeSettlementOptions } = await import("../src/lib/invoices");
+  const { buildResolvedConfig } = await import("../src/lib/runtime-config");
+  const evm = "0x9a96684E88aa5acE97bf304F72D5ea89b269D2B7";
+  const cfg = buildResolvedConfig(
+    {
+      id: 1,
+      fee_percent: 0.5,
+      promo_zero_fee: 0,
+      treasury_base: evm,
+      treasury_polygon: "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
+      treasury_arbitrum: evm,
+      treasury_bsc: evm,
+      treasury_base_sepolia: "",
+      router_base: "",
+      router_polygon: "",
+      router_arbitrum: "",
+      router_bsc: "",
+      router_base_sepolia: "",
+      updated_at: "2026-11-30T00:00:00.000Z",
+    },
+    {
+      enabled_chains_json: '["base","polygon","arbitrum","bsc","solana","bitcoin"]',
+      chain_enabled_bsc: "false",
+      treasury_solana_address: "",
+      treasury_tron_address: "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+      disabled_rails_json: '["arbitrum:USDT"]',
+    }
+  );
+  const saved = globalThis.__payvifyRuntimeConfigCache;
+  globalThis.__payvifyRuntimeConfigCache = { expiresAt: Date.now() + 60_000, data: cfg };
+  try {
+    const options = await listFeeSettlementOptions();
+    assert.deepEqual(options, [
+      { network: "base", network_name: "Base Mainnet", currencies: ["USDC", "USDT"] },
+      { network: "arbitrum", network_name: "Arbitrum One", currencies: ["USDC"] },
+      { network: "tron", network_name: "TRON Mainnet", currencies: ["USDT"] },
+    ]);
+  } finally {
+    globalThis.__payvifyRuntimeConfigCache = saved;
+  }
 });

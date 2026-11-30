@@ -268,8 +268,10 @@ export function MoneyFlowSchematic({ feePercent }: { feePercent: number }) {
             <Link href="/networks/bitcoin" className="hover:underline">Bitcoin</Link>,{" "}
             <Link href="/networks/litecoin" className="hover:underline">Litecoin</Link>,{" "}
             <Link href="/networks/dogecoin" className="hover:underline">Dogecoin</Link> and{" "}
-            <Link href="/networks/tron" className="hover:underline">TRON</Link>, plus ETH, POL and BNB sent as
-            native coins.
+            <Link href="/networks/tron" className="hover:underline">TRON</Link>, plus{" "}
+            <Link href="/accept/eth" className="hover:underline">ETH</Link>,{" "}
+            <Link href="/accept/pol" className="hover:underline">POL</Link> and{" "}
+            <Link href="/accept/bnb" className="hover:underline">BNB</Link> sent as native coins.
           </p>
           <p className="text-sm text-slate-300 leading-relaxed">
             An ordinary wallet can&apos;t split one Bitcoin, Litecoin, Dogecoin or TRON payment between

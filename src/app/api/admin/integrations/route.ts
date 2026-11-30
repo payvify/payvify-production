@@ -35,6 +35,7 @@ const VAULT_SECRET_KEYS = [
   "coingecko_api_key",
   "etherscan_api_key",
   "external_aml_api_key",
+  "trongrid_api_key",
 ] as const;
 
 const PutIntegrationsSchema = z.object({

@@ -45,6 +45,10 @@ export function ogKickerForPath(path: string): string {
   if (p.startsWith("/networks/")) return "Supported network";
   if (p.startsWith("/solutions/")) return "Solutions";
   if (p.startsWith("/compare/")) return "Comparison";
+  if (p === "/integrations" || p === "/integrations/") return "Integrations";
+  if (p.startsWith("/integrations/")) return "Integration";
+  // The WooCommerce plugin page kept its address under /docs.
+  if (p === "/docs/woocommerce" || p === "/docs/woocommerce/") return "Integration";
   if (p.startsWith("/guides")) return "Guide";
   if (p.startsWith("/blog")) return "Research";
   if (p.startsWith("/docs")) return "Developer docs";

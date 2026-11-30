@@ -51,12 +51,12 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
       avgBlockTime: "2.0 seconds",
       avgGasFee: "< $0.005 USD",
       confirmationsRequired: 2,
-      supportedTokens: ["Native Circle USDC", "USDT", "Circle EURC"],
+      supportedTokens: ["Native Circle USDC", "USDT", "Circle EURC", "ETH (native)"],
       explorerUrl: "https://basescan.org",
       architectureType: "Optimistic Rollup (OP Stack / EIP-4844)",
     },
     rpcReliabilityNote:
-      "Payvify indexes Base Mainnet (8453) and Base Sepolia (84532) via an encrypted Multi-RPC pool with a 4,500ms per-call SLA and automatic 5m/15m/60m HTTP 429 cooldown failover.",
+      "Payvify reads Base Mainnet (8453) through an encrypted Multi-RPC pool with a 4,500 ms limit per call and automatic 5m/15m/60m HTTP 429 cooldown failover.",
     idealUseCases: [
       {
         title: "SaaS Micro-Billing & API Credits ($5 – $500)",
@@ -69,9 +69,9 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
           "Clients using Coinbase Wallet, Rabby, or MetaMask complete Base USDC checkout in one click with 2-second confirmation.",
       },
       {
-        title: "Zero-Faucet Local Sandbox Testing (Base Sepolia)",
+        title: "Testing With a Real $1 Payment",
         description:
-          "Developers can validate full webhook signatures and invoice state transitions on Base Sepolia (Chain ID 84532) before switching live stores to Base Mainnet.",
+          "payvify.io has no testnet. Pay a $1 USDC invoice on Base yourself: the network fee is under a cent, and the webhook and status checks behave exactly as they will for your customers.",
       },
     ],
     faqs: [
@@ -115,7 +115,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
       avgBlockTime: "2.2 seconds",
       avgGasFee: "< $0.01 USD",
       confirmationsRequired: 3,
-      supportedTokens: ["Native Circle USDC", "Polygon USDT0"],
+      supportedTokens: ["Native Circle USDC", "Polygon USDT0", "POL (native)"],
       explorerUrl: "https://polygonscan.com",
       architectureType: "EVM Proof-of-Stake Commit Chain",
     },
@@ -179,7 +179,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
       avgBlockTime: "0.25s L2 / ~1.5s receipt",
       avgGasFee: "< $0.01 USD",
       confirmationsRequired: 2,
-      supportedTokens: ["Native Circle USDC", "Arbitrum USDT0"],
+      supportedTokens: ["Native Circle USDC", "Arbitrum USDT0", "ETH (native)"],
       explorerUrl: "https://arbiscan.io",
       architectureType: "Arbitrum Nitro Optimistic Rollup",
     },
@@ -211,7 +211,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
       {
         question: "Is there any maximum invoice cap on Arbitrum settlements?",
         answer:
-          "Payvify imposes no artificial custodial tier limits because funds never pass through a Payvify bank account—settlements execute peer-to-peer or via PayvifyRouter.sol on-chain.",
+          "Each invoice can be as large as the platform maximum, $1,000,000 by default, and the platform can set its own limits for a coin on a network. There are no account tiers or rolling reserves, because funds never pass through a Payvify account: settlements execute peer-to-peer or via PayvifyRouter.sol on-chain.",
       },
       {
         question: "Can Payvify increase its routing fee above 0.5% unexpectedly?",
@@ -243,7 +243,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
       avgBlockTime: "3.0 seconds",
       avgGasFee: "~$0.02 – $0.04 USD",
       confirmationsRequired: 3,
-      supportedTokens: ["BEP-20 USDT (18 dec)", "BEP-20 USDC (18 dec)"],
+      supportedTokens: ["BEP-20 USDT (18 dec)", "BEP-20 USDC (18 dec)", "BNB (native, 18 dec)"],
       explorerUrl: "https://bscscan.com",
       architectureType: "EVM Proof-of-Staked-Authority (PoSA)",
     },
@@ -285,7 +285,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
       {
         question: "Does the WooCommerce plugin support BNB Smart Chain?",
         answer:
-          "Yes. Installing payvify-woocommerce.php enables BNB Smart Chain alongside Base, Polygon, Arbitrum, Solana, and Bitcoin automatically.",
+          "Yes. The WooCommerce plugin offers all 22 network and coin pairs Payvify accepts, including USDC, USDT and BNB on BNB Smart Chain. By default the customer chooses the coin on the payment page; you can also offer a single pair, such as USDT on BNB Smart Chain.",
       },
     ],
   },

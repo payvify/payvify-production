@@ -1,0 +1,30 @@
+{
+  "slug": "opencart",
+  "platform": "OpenCart",
+  "name": "Payvify for OpenCart",
+  "version": "1.0.0",
+  "fileName": "payvify.ocmod.zip",
+  "releasedAt": "2026-11-30",
+  "requires": [
+    "OpenCart 4.0.2.0 or later (4.0.2.x and 4.1.x)",
+    "PHP 8.0 or later with the cURL extension",
+    "An HTTPS store address that Payvify can reach",
+    "A Payvify account with a store and payout addresses"
+  ],
+  "testedUpTo": [
+    "OpenCart 4.0.2.3",
+    "OpenCart 4.1.0.4"
+  ],
+  "changelog": [
+    "First release: Payvify as a payment method in the OpenCart 4 checkout.",
+    "Customer chooses the coin on the Payvify payment page by default, or one of 22 network and coin pairs.",
+    "USD and EUR orders are sent as they are; other currencies are converted to USD with OpenCart's exchange rates and the rate is saved on the order.",
+    "Signed webhook with timestamp, invoice and amount checks; an order is marked paid exactly once.",
+    "Return-page check, an hourly check through OpenCart's cron and a check URL for orders whose notification was blocked.",
+    "Test connection button, Payvify log, and a Payvify tab on the order page with the invoice, transaction and a manual check."
+  ],
+  "minPhp": "8.0",
+  "phpGuard": "defined\\('DIR_OPENCART'\\)",
+  "phpGuardExempt": [],
+  "packageRoot": "package"
+}

@@ -59,10 +59,15 @@ const nextConfig = {
   htmlLimitedBots: /.*/,
   reactStrictMode: true,
   async redirects() {
-    // ETH is not accepted and its page was removed; old links land on the
-    // stablecoin page instead of a 404.
+    // /accept/eth used to send visitors to /accept/usdc; it is a page of its
+    // own now (ETH on Base and Arbitrum One). The WooCommerce guide keeps its
+    // original address, so the integrations pattern URL points there.
     return [
-      { source: "/accept/eth", destination: "/accept/usdc", permanent: false },
+      {
+        source: "/integrations/woocommerce",
+        destination: "/docs/woocommerce",
+        permanent: true,
+      },
     ];
   },
   async rewrites() {

@@ -1,15 +1,17 @@
 // Native coins (ETH, POL, BNB) end to end, through the application's real code
 // and routes, inside one database transaction that is rolled back. Base runs on
 // a local copy of mainnet ("npm run e2e:fork" with FORK_URL), so real ETH
-// transfers are sent and verified; the other networks are only priced.
+// transfers are sent and verified; the other networks are only priced, through
+// public endpoints that never update rpc_endpoints. Accounts, stores, invoices
+// and the fee ledger are temporary copies (see _tx.ts).
 // Telegram and email calls are answered locally (see _no-telegram.ts).
 import "./_no-telegram";
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
 import { readFileSync } from "node:fs";
-import { Client } from "pg";
 import { ethers } from "ethers";
 import { withTimeout } from "./_timeout";
+import { ACCOUNT_TABLES, insertRow, openTestTransaction, testStoreFrom, testUserFrom } from "./_tx";
 
 const LOCAL = "http://127.0.0.1:8545";
 let failed = 0;
@@ -28,28 +30,9 @@ setTimeout(() => {
 }, 420_000).unref();
 
 async function main() {
-  const client = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-  await client.connect();
-  await client.query("BEGIN");
-  await client.query("SET LOCAL statement_timeout = '60s'");
-  await client.query("SET LOCAL lock_timeout = '3s'");
-  let depth = 0;
-  const txClient = {
-    query: (sql: any, params?: any) => {
-      const text = typeof sql === "string" ? sql.trim().toUpperCase() : "";
-      if (text === "BEGIN") return client.query(`SAVEPOINT nested_${++depth}`);
-      if (text === "COMMIT") return client.query(`RELEASE SAVEPOINT nested_${depth--}`);
-      if (text === "ROLLBACK") return client.query(`ROLLBACK TO SAVEPOINT nested_${depth--}`);
-      return params === undefined ? client.query(sql) : client.query(sql, params);
-    },
-    release: () => undefined,
-  };
-  (globalThis as any).__payvifyPgPool = { query: txClient.query, connect: async () => txClient, on: () => undefined, end: async () => undefined };
-
   // Base reads go to the local copy.
-  const cand = (url: string) => ({ id: null, label: "test", url, priority: 1, failureCount: 0, inCooldown: false });
-  const rpcPool = ((globalThis as any).__payvifyRpcPoolCache ||= new Map());
-  rpcPool.set("base", { expiresAt: Date.now() + 3600_000, candidates: [cand(LOCAL)] });
+  const tx = await openTestTransaction({ shadow: ACCOUNT_TABLES, rpc: { base: [LOCAL] } });
+  const client = tx.client;
 
   try {
     const db = await import("../../src/lib/db");
@@ -75,19 +58,19 @@ async function main() {
 
     // ---------- a store that is not the platform ----------
     const tag = Date.now().toString(36);
-    const tmplUser = await db.queryOne<any>("SELECT * FROM users ORDER BY created_at ASC LIMIT 1");
-    const tmplStore = await db.queryOne<any>("SELECT * FROM merchants ORDER BY created_at ASC LIMIT 1");
+    // Column templates from the live tables; every personal or secret field is replaced.
+    const tmplUser = await db.queryOne<any>("SELECT * FROM public.users ORDER BY created_at ASC LIMIT 1");
+    const tmplStore = await db.queryOne<any>("SELECT * FROM public.merchants ORDER BY created_at ASC LIMIT 1");
     const merchantEvm = ethers.Wallet.createRandom().address.toLowerCase();
-    const user = { ...tmplUser, id: `usr_e2e_${tag}`, username: `e2e_native_${tag}`, role: "merchant", status: "active", referral_code: null, referred_by_user_id: null, telegram_chat_id: null };
-    const store = {
-      ...tmplStore, id: `mrc_e2e_${tag}`, user_id: user.id, name: "E2E Native Store", api_key_hash: `e2e_${tag}`, callback_url: null,
-      default_settlement_mode: "auto", allow_direct_settlement: 1,
+    const user = testUserFrom(tmplUser, { id: `usr_e2e_${tag}`, username: `e2e_native_${tag}` });
+    const store = testStoreFrom(tmplStore, {
+      id: `mrc_e2e_${tag}`, user_id: user.id, name: "E2E Native Store", api_key_hash: `e2e_${tag}`,
+      allow_direct_settlement: 1,
       wallet_base: merchantEvm, wallet_polygon: merchantEvm, wallet_arbitrum: merchantEvm, wallet_bsc: merchantEvm, wallet_base_sepolia: merchantEvm,
-      solana_payout_address: "", bitcoin_payout_address: "",
-    };
+    });
     for (const [table, row] of [["users", user], ["merchants", store]] as const) {
-      const cols = Object.keys(row);
-      await db.execute(`INSERT INTO ${table} (${cols.join(", ")}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")})`, cols.map((k) => (row as any)[k]));
+      const ins = insertRow(table, row);
+      await db.execute(ins.text, ins.values);
     }
     const merchant = (await db.queryOne<any>("SELECT * FROM merchants WHERE id = $1", [store.id]))!;
     let n = 0;
@@ -131,9 +114,14 @@ async function main() {
     await mine();
     r = await submit(inv.id, paid);
     inv = await load(inv.id);
-    check(r.status === 200 && inv.status === "paid" && inv.tx_hash.toLowerCase() === paid.toLowerCase(), "the exact amount to the store: paid", { status: inv.status, api: r.data.status });
+    check(r.status === 200 && inv.status === "paid" && (inv.tx_hash || "").toLowerCase() === paid.toLowerCase(), "the exact amount to the store: paid", { status: inv.status, api: r.data.status });
     const owed = await db.query<any>("SELECT amount_usd::text AS a FROM fee_ledger WHERE invoice_id = $1 AND kind = 'accrual'", [inv.id]);
-    check(owed.length === 1 && Math.abs(Number(owed[0].a) - 0.125) < 1e-6, "0.50% of $25 is recorded on the fee balance", owed);
+    const expectedOwed = (25 * runtime.effectiveFeePercent) / 100;
+    check(
+      expectedOwed > 0 ? owed.length === 1 && Math.abs(Number(owed[0].a) - expectedOwed) < 1e-6 : owed.length === 0,
+      `${runtime.effectiveFeePercent}% of $25 is recorded on the fee balance ($${expectedOwed})`,
+      owed
+    );
 
     const second = await create({ currency: "ETH", network: "base" });
     r = await submit(second.id, paid);
@@ -163,7 +151,11 @@ async function main() {
     const options = await invoices.listCustomerRailOptions(universal);
     const native = options.filter((o) => ["ETH", "POL", "BNB"].includes(o.currency));
     console.log("        " + native.map((o) => `${o.network}/${o.currency}=${o.available ? o.pay_amount : "x:" + o.reason}`).join("  "));
-    check(native.length === 4 && native.every((o) => o.available && o.pay_amount_exact === false && o.token_standard.startsWith("Native ")), "ETH on Base and Arbitrum, POL and BNB: four native options");
+    // ETH on Base and Arbitrum, POL and BNB, unless the operator paused one of them.
+    const { isRailEnabledInConfig } = await import("../../src/lib/runtime-config");
+    const { candidateRails } = await import("../../src/lib/invoice-rail");
+    const nativeExpected = candidateRails({}).filter((o) => ["ETH", "POL", "BNB"].includes(o.currency) && isRailEnabledInConfig(runtime, o.network, o.currency)).length;
+    check(native.length === nativeExpected && native.every((o) => o.available && o.pay_amount_exact === false && o.token_standard.startsWith("Native ")), `${nativeExpected} native options (ETH on Base and Arbitrum, POL, BNB)`, native.length);
 
     console.log("[the background sweep skips native invoices without a hash]");
     const pendingEth = await create({ currency: "ETH", network: "base" });
@@ -174,7 +166,7 @@ async function main() {
     check(swept.length === 0, "not picked up");
   } finally {
     await drain();
-    await client.query("ROLLBACK");
+    await tx.rollback();
     const left = await client.query("SELECT (SELECT COUNT(*)::int FROM users WHERE username LIKE 'e2e\\_native\\_%') AS users, (SELECT COUNT(*)::int FROM invoices WHERE order_id LIKE 'E2E-N-%') AS invoices");
     console.log(`rolled back — test users left: ${left.rows[0].users} | test invoices left: ${left.rows[0].invoices}`);
     await client.end();

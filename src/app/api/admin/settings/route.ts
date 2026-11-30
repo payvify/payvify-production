@@ -16,32 +16,49 @@ import {
   isValidSolanaAddress,
   normalizeAddress,
 } from "@/lib/chains";
+import {
+  isValidDogecoinAddress,
+  isValidLitecoinAddress,
+  isValidTronAddress,
+} from "@/lib/chain-constants";
 import { invalidateRpcPoolCache } from "@/lib/rpc-manager";
 import { getMultiChainAdminSettingsView } from "@/lib/admin-multichain-settings";
 import {
   detectTreasuryWarnings,
   getRuntimeConfig,
   invalidateRuntimeConfigCache,
+  type ResolvedRuntimeConfig,
 } from "@/lib/runtime-config";
 import { encryptAesGcm, extractClientIp } from "@/lib/security";
 import { verifyAdminStepUp } from "@/lib/totp";
 
+/**
+ * Warnings about the fee wallets the platform really uses (runtime config,
+ * with environment fallbacks), the same ones the admin page shows.
+ */
+function warningsFromRuntime(runtime: ResolvedRuntimeConfig) {
+  return detectTreasuryWarnings({
+    treasury_base: runtime.treasuries.base,
+    treasury_polygon: runtime.treasuries.polygon,
+    treasury_arbitrum: runtime.treasuries.arbitrum,
+    treasury_bsc: runtime.treasuries.bsc,
+    treasury_solana_address: runtime.treasuries.solana,
+    treasury_bitcoin_address: runtime.treasuries.bitcoin,
+    treasury_litecoin_address: runtime.treasuries.litecoin,
+    treasury_dogecoin_address: runtime.treasuries.dogecoin,
+    treasury_tron_address: runtime.treasuries.tron,
+  });
+}
+
 export async function GET() {
   const guard = await verifySuperAdminRequest();
   if (!guard.authorized) return guard.response;
-  const [settings, multichain, runtime] = await Promise.all([
+  const [settings, runtime] = await Promise.all([
     getPlatformSettings(),
-    getMultiChainAdminSettingsView(),
     getRuntimeConfig({ bypassCache: true }),
   ]);
-  const warnings = detectTreasuryWarnings({
-    treasury_base: settings.treasury_base,
-    treasury_polygon: settings.treasury_polygon,
-    treasury_arbitrum: settings.treasury_arbitrum,
-    treasury_bsc: settings.treasury_bsc,
-    treasury_solana_address: multichain.treasury_solana_address,
-    treasury_bitcoin_address: multichain.treasury_bitcoin_address,
-  });
+  const multichain = await getMultiChainAdminSettingsView({ platform: settings, runtime });
+  const warnings = warningsFromRuntime(runtime);
 
   return NextResponse.json({
     ...settings,
@@ -200,6 +217,30 @@ const UpdateSettingsSchema = z.object({
         v === undefined || v.trim() === "" || isValidBitcoinAddress(v.trim()),
       "Bitcoin Treasury Address must be empty or a valid Mainnet BTC address (bc1q / bc1p / 1 / 3)"
     ),
+  treasury_litecoin_address: z
+    .string()
+    .max(120)
+    .optional()
+    .refine(
+      (v) => v === undefined || v.trim() === "" || isValidLitecoinAddress(v.trim()),
+      "The Litecoin fee wallet must be empty or a valid Litecoin address (ltc1, L or M)"
+    ),
+  treasury_dogecoin_address: z
+    .string()
+    .max(120)
+    .optional()
+    .refine(
+      (v) => v === undefined || v.trim() === "" || isValidDogecoinAddress(v.trim()),
+      "The Dogecoin fee wallet must be empty or a valid Dogecoin address (D, A or 9)"
+    ),
+  treasury_tron_address: z
+    .string()
+    .max(120)
+    .optional()
+    .refine(
+      (v) => v === undefined || v.trim() === "" || isValidTronAddress(v.trim()),
+      "The TRON fee wallet must be empty or a valid TRON address (T followed by 33 characters)"
+    ),
   btc_fee_mode: z
     .enum(["direct_merchant_verified", "atomic_multi_output"])
     .optional(),
@@ -244,12 +285,30 @@ export async function PUT(request: Request) {
     );
   }
 
-  const [current, currentSys] = await Promise.all([
+  const [current, currentSys, runtimeBefore] = await Promise.all([
     getPlatformSettings(),
     getSystemSettingsMap(),
+    getRuntimeConfig({ bypassCache: true }),
   ]);
   const ip = extractClientIp(request.headers);
   const userAgent = request.headers.get("user-agent");
+
+  // A minimum sent alone must still fit under the maximum in force (and the
+  // other way round); the runtime config would otherwise quietly raise the
+  // maximum to the minimum.
+  const nextMinUsd = parsed.data.min_invoice_usd ?? runtimeBefore.minInvoiceUsd;
+  const nextMaxUsd = parsed.data.max_invoice_usd ?? runtimeBefore.maxInvoiceUsd;
+  if (
+    (parsed.data.min_invoice_usd !== undefined || parsed.data.max_invoice_usd !== undefined) &&
+    nextMinUsd > nextMaxUsd
+  ) {
+    return NextResponse.json(
+      {
+        error: `The minimum invoice amount ($${nextMinUsd}) cannot be above the maximum ($${nextMaxUsd}).`,
+      },
+      { status: 400 }
+    );
+  }
 
   let resolvedBps =
     parsed.data.platform_fee_bps !== undefined
@@ -302,6 +361,18 @@ export async function PUT(request: Request) {
       parsed.data.treasury_bitcoin_address !== undefined
         ? parsed.data.treasury_bitcoin_address.trim()
         : currentSys.treasury_bitcoin_address || "",
+    treasury_litecoin:
+      parsed.data.treasury_litecoin_address !== undefined
+        ? parsed.data.treasury_litecoin_address.trim()
+        : currentSys.treasury_litecoin_address || "",
+    treasury_dogecoin:
+      parsed.data.treasury_dogecoin_address !== undefined
+        ? parsed.data.treasury_dogecoin_address.trim()
+        : currentSys.treasury_dogecoin_address || "",
+    treasury_tron:
+      parsed.data.treasury_tron_address !== undefined
+        ? parsed.data.treasury_tron_address.trim()
+        : currentSys.treasury_tron_address || "",
   };
 
   const nextRouters = {
@@ -325,21 +396,41 @@ export async function PUT(request: Request) {
     Math.abs(roundedFee - Number(current.fee_percent)) > 0.0001 ||
     (nextPromoZero ? 1 : 0) !== Number(current.promo_zero_fee);
 
-  const treasuryChanged =
-    nextTreasuries.treasury_base.toLowerCase() !==
-      current.treasury_base.toLowerCase() ||
-    nextTreasuries.treasury_polygon.toLowerCase() !==
-      current.treasury_polygon.toLowerCase() ||
-    nextTreasuries.treasury_arbitrum.toLowerCase() !==
-      current.treasury_arbitrum.toLowerCase() ||
-    nextTreasuries.treasury_bsc.toLowerCase() !==
-      current.treasury_bsc.toLowerCase() ||
-    nextTreasuries.treasury_base_sepolia.toLowerCase() !==
-      current.treasury_base_sepolia.toLowerCase() ||
-    nextTreasuries.treasury_solana !==
-      (currentSys.treasury_solana_address || "") ||
-    nextTreasuries.treasury_bitcoin !==
-      (currentSys.treasury_bitcoin_address || "");
+  // Old and new address per network, for the audit trail. Addresses are
+  // public; recording them is what makes a wallet change traceable.
+  const treasuryChanges: Record<string, { from: string; to: string }> = {};
+  const noteEvmChange = (
+    target: Record<string, { from: string; to: string }>,
+    network: string,
+    from: string,
+    to: string
+  ) => {
+    if ((from || "").toLowerCase() !== (to || "").toLowerCase()) {
+      target[network] = { from: from || "", to: to || "" };
+    }
+  };
+  noteEvmChange(treasuryChanges, "base", current.treasury_base, nextTreasuries.treasury_base);
+  noteEvmChange(treasuryChanges, "polygon", current.treasury_polygon, nextTreasuries.treasury_polygon);
+  noteEvmChange(treasuryChanges, "arbitrum", current.treasury_arbitrum, nextTreasuries.treasury_arbitrum);
+  noteEvmChange(treasuryChanges, "bsc", current.treasury_bsc, nextTreasuries.treasury_bsc);
+  noteEvmChange(
+    treasuryChanges,
+    "base_sepolia",
+    current.treasury_base_sepolia,
+    nextTreasuries.treasury_base_sepolia
+  );
+  for (const [network, settingKey, next] of [
+    ["solana", "treasury_solana_address", nextTreasuries.treasury_solana],
+    ["bitcoin", "treasury_bitcoin_address", nextTreasuries.treasury_bitcoin],
+    ["litecoin", "treasury_litecoin_address", nextTreasuries.treasury_litecoin],
+    ["dogecoin", "treasury_dogecoin_address", nextTreasuries.treasury_dogecoin],
+    ["tron", "treasury_tron_address", nextTreasuries.treasury_tron],
+  ] as const) {
+    const before = (currentSys[settingKey] || "").trim();
+    const after = next.trim();
+    if (before !== after) treasuryChanges[network] = { from: before, to: after };
+  }
+  const treasuryChanged = Object.keys(treasuryChanges).length > 0;
 
   const nextDeployerWallet =
     parsed.data.deployer_wallet_address !== undefined
@@ -370,16 +461,18 @@ export async function PUT(request: Request) {
     );
   }
 
-  const routerChanged =
-    nextRouters.router_base.toLowerCase() !==
-      current.router_base.toLowerCase() ||
-    nextRouters.router_polygon.toLowerCase() !==
-      current.router_polygon.toLowerCase() ||
-    nextRouters.router_arbitrum.toLowerCase() !==
-      current.router_arbitrum.toLowerCase() ||
-    nextRouters.router_bsc.toLowerCase() !== current.router_bsc.toLowerCase() ||
-    nextRouters.router_base_sepolia.toLowerCase() !==
-      current.router_base_sepolia.toLowerCase();
+  const routerChanges: Record<string, { from: string; to: string }> = {};
+  noteEvmChange(routerChanges, "base", current.router_base, nextRouters.router_base);
+  noteEvmChange(routerChanges, "polygon", current.router_polygon, nextRouters.router_polygon);
+  noteEvmChange(routerChanges, "arbitrum", current.router_arbitrum, nextRouters.router_arbitrum);
+  noteEvmChange(routerChanges, "bsc", current.router_bsc, nextRouters.router_bsc);
+  noteEvmChange(
+    routerChanges,
+    "base_sepolia",
+    current.router_base_sepolia,
+    nextRouters.router_base_sepolia
+  );
+  const routerChanged = Object.keys(routerChanges).length > 0;
 
   // These decide how payments are verified: fewer confirmations, another
   // Bitcoin fee mode or other RPC endpoints need the same step-up.
@@ -397,15 +490,23 @@ export async function PUT(request: Request) {
     "confirmations_litecoin",
     "confirmations_dogecoin",
   ] as const;
-  const confirmationsChanged =
-    confirmationKeys.some(
-      (key) =>
-        parsed.data[key] !== undefined &&
-        String(parsed.data[key]) !== String(currentSys[key] ?? "")
-    ) ||
-    (parsed.data.btc_min_confirmations !== undefined &&
-      String(parsed.data.btc_min_confirmations) !==
-        String(currentSys.btc_min_confirmations ?? ""));
+  const confirmationChanges: Record<string, { from: string | null; to: number }> = {};
+  for (const key of confirmationKeys) {
+    const value = parsed.data[key];
+    if (value !== undefined && String(value) !== String(currentSys[key] ?? "")) {
+      confirmationChanges[key] = { from: currentSys[key] ?? null, to: value };
+    }
+  }
+  if (
+    parsed.data.btc_min_confirmations !== undefined &&
+    String(parsed.data.btc_min_confirmations) !== String(currentSys.btc_min_confirmations ?? "")
+  ) {
+    confirmationChanges.btc_min_confirmations = {
+      from: currentSys.btc_min_confirmations ?? null,
+      to: parsed.data.btc_min_confirmations,
+    };
+  }
+  const confirmationsChanged = Object.keys(confirmationChanges).length > 0;
   // The white-label surcharge is a fee: changing it needs the same step-up.
   const whitelabelChanged =
     (parsed.data.whitelabel_surcharge_bps !== undefined &&
@@ -523,6 +624,15 @@ export async function PUT(request: Request) {
       nextTreasuries.treasury_bitcoin
     );
   }
+  if (parsed.data.treasury_litecoin_address !== undefined) {
+    await setSystemSetting("treasury_litecoin_address", nextTreasuries.treasury_litecoin);
+  }
+  if (parsed.data.treasury_dogecoin_address !== undefined) {
+    await setSystemSetting("treasury_dogecoin_address", nextTreasuries.treasury_dogecoin);
+  }
+  if (parsed.data.treasury_tron_address !== undefined) {
+    await setSystemSetting("treasury_tron_address", nextTreasuries.treasury_tron);
+  }
   if (parsed.data.btc_fee_mode !== undefined) {
     await setSystemSetting("btc_fee_mode", parsed.data.btc_fee_mode);
   }
@@ -591,6 +701,35 @@ export async function PUT(request: Request) {
         ? "UPDATE_FEE_POLICY"
         : "UPDATE_INVOICE_POLICY";
 
+  // Every changed policy value with its old and new value.
+  const policyChanges: Record<string, { from: unknown; to: unknown }> = {};
+  if (feeChanged) {
+    policyChanges.platform_fee_bps = {
+      from: Math.round(storedBaseBps),
+      to: Math.round(resolvedBps),
+    };
+    policyChanges.promo_zero_fee = {
+      from: Number(current.promo_zero_fee) === 1,
+      to: nextPromoZero,
+    };
+  }
+  for (const [key, from] of [
+    ["invoice_expiry_minutes", runtimeBefore.invoiceExpiryMinutes],
+    ["min_invoice_usd", runtimeBefore.minInvoiceUsd],
+    ["max_invoice_usd", runtimeBefore.maxInvoiceUsd],
+    ["whitelabel_surcharge_bps", runtimeBefore.whitelabelSurchargeBps],
+    ["whitelabel_free_threshold_usd", runtimeBefore.whitelabelFreeThresholdUsd],
+  ] as const) {
+    const to = parsed.data[key];
+    if (to !== undefined && Number(to) !== Number(from)) policyChanges[key] = { from, to };
+  }
+  if (btcFeeModeChanged) {
+    policyChanges.btc_fee_mode = {
+      from: currentSys.btc_fee_mode || "direct_merchant_verified",
+      to: parsed.data.btc_fee_mode,
+    };
+  }
+
   await logAdminAudit({
     adminUserId: guard.auth.user.id,
     adminUsername: guard.auth.user.username,
@@ -602,10 +741,20 @@ export async function PUT(request: Request) {
       promo_zero_fee: nextPromoZero,
       treasury_changed: treasuryChanged,
       router_changed: routerChanged,
+      treasury_changes: treasuryChanged ? treasuryChanges : undefined,
+      router_changes: routerChanged ? routerChanges : undefined,
+      confirmation_changes: confirmationsChanged ? confirmationChanges : undefined,
+      policy_changes: Object.keys(policyChanges).length > 0 ? policyChanges : undefined,
       deployer_wallet_changed: deployerWalletChanged,
       deployer_wallet_address: nextDeployerWallet || null,
+      deployer_wallet_previous: deployerWalletChanged
+        ? currentSys.deployer_wallet_address || null
+        : undefined,
       solana_gas_wallet_changed: solanaGasWalletChanged,
       solana_gas_wallet_address: nextSolanaGasWallet || null,
+      solana_gas_wallet_previous: solanaGasWalletChanged
+        ? currentSys.solana_gas_wallet_address || null
+        : undefined,
       invoice_expiry_minutes: parsed.data.invoice_expiry_minutes,
       min_invoice_usd: parsed.data.min_invoice_usd,
       max_invoice_usd: parsed.data.max_invoice_usd,
@@ -623,27 +772,22 @@ export async function PUT(request: Request) {
     ipAddress: ip,
     userAgent,
     severity: "critical",
-    details: `Updated platform settings (${auditAction}: fee=${roundedFee.toFixed(2)}%, promo=${nextPromoZero}).`,
+    details: `Updated platform settings (${auditAction}: fee=${roundedFee.toFixed(2)}%, promo=${nextPromoZero}${
+      treasuryChanged ? `, fee wallets changed on ${Object.keys(treasuryChanges).join(", ")}` : ""
+    }${routerChanged ? `, routers changed on ${Object.keys(routerChanges).join(", ")}` : ""}).`,
   });
 
-  const [settings, multichain, runtime] = await Promise.all([
+  const [settings, runtime] = await Promise.all([
     getPlatformSettings(),
-    getMultiChainAdminSettingsView(),
     getRuntimeConfig({ bypassCache: true }),
   ]);
+  const multichain = await getMultiChainAdminSettingsView({ platform: settings, runtime });
 
   return NextResponse.json({
     updated: true,
     settings,
     multichain,
-    warnings: detectTreasuryWarnings({
-      treasury_base: settings.treasury_base,
-      treasury_polygon: settings.treasury_polygon,
-      treasury_arbitrum: settings.treasury_arbitrum,
-      treasury_bsc: settings.treasury_bsc,
-      treasury_solana_address: multichain.treasury_solana_address,
-      treasury_bitcoin_address: multichain.treasury_bitcoin_address,
-    }),
+    warnings: warningsFromRuntime(runtime),
     policy: {
       platform_fee_bps: runtime.baseFeeBps,
       invoice_expiry_minutes: runtime.invoiceExpiryMinutes,

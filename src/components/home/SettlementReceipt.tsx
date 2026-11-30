@@ -30,9 +30,9 @@ export function SettlementReceipt({ feePercent }: { feePercent: number }) {
               <div className="pv-receipt-brand">Payvify</div>
               <div className="pv-ink-muted">Payment receipt</div>
             </div>
-            <div className="text-right">
+            <div className="text-right min-w-0 [overflow-wrap:anywhere]">
               <div className="pv-ink-muted">Invoice</div>
-              <div>inv_3f9c2a71</div>
+              <div>inv_3f9c2a71d04e8b6a5c17</div>
             </div>
           </div>
 

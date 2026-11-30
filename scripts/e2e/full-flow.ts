@@ -3,13 +3,17 @@
 //   create invoice -> pay -> verify -> settle -> fee owed -> limit -> pay the fee.
 // EVM payments happen on a local copy of Base. Bitcoin and hand-sent Solana
 // payments use real, already-confirmed transactions from the public chains.
+//
+// Accounts, stores, invoices and the fee ledger are temporary copies (see
+// _tx.ts), so no live row is written or locked. Fees are read from the router
+// contract and the runtime configuration, not assumed to be 0.5%.
 import "./_no-telegram";
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
-import { Client } from "pg";
 import { ethers } from "ethers";
 import { withTimeout } from "./_timeout";
 import { encodeFunctionData, parseAbi } from "viem";
+import { ACCOUNT_TABLES, insertRow, openTestTransaction, testStoreFrom, testUserFrom } from "./_tx";
 
 const LOCAL = "http://127.0.0.1:8545";
 let failed = 0;
@@ -103,40 +107,14 @@ async function main() {
   console.log(`real Bitcoin payment: ${short(btc.txid)} -> ${short(btc.address)} ${btc.sats} sats`);
 
   // ---------- one connection, one transaction, used for every query the app makes ----------
-  const client = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-  await client.connect();
-  await client.query("BEGIN");
-  await client.query("SET LOCAL statement_timeout = '60s'");
-  let depth = 0;
-  const txClient = {
-    query: (sql: any, params?: any) => {
-      const text = typeof sql === "string" ? sql.trim().toUpperCase() : "";
-      if (text === "BEGIN") return client.query(`SAVEPOINT nested_${++depth}`);
-      if (text === "COMMIT") return client.query(`RELEASE SAVEPOINT nested_${depth--}`);
-      if (text === "ROLLBACK") return client.query(`ROLLBACK TO SAVEPOINT nested_${depth--}`);
-      return params === undefined ? client.query(sql) : client.query(sql, params);
-    },
-    release: () => undefined,
-  };
-  (globalThis as any).__payvifyPgPool = { query: txClient.query, connect: async () => txClient, on: () => undefined, end: async () => undefined };
-
-  // Outbound alerts must not leave the building from a test.
-  const realFetch = globalThis.fetch;
-  let suppressed = 0;
-  globalThis.fetch = (async (input: any, init?: any) => {
-    const url = typeof input === "string" ? input : input?.url || String(input);
-    if (url.includes("api.telegram.org")) { suppressed++; return new Response("{\"ok\":true}", { status: 200 }); }
-    return realFetch(input, init);
-  }) as typeof fetch;
-
-  // RPC pools for this process: Base is the local copy; the others are public endpoints
-  // (no database rows to update, so nothing in production is locked).
-  const cand = (url: string) => ({ id: null, label: "test", url, priority: 1, failureCount: 0, inCooldown: false });
-  const rpcPool = ((globalThis as any).__payvifyRpcPoolCache ||= new Map());
-  const far = Date.now() + 3600_000;
-  rpcPool.set("base", { expiresAt: far, candidates: [cand(LOCAL)] });
-  rpcPool.set("bitcoin", { expiresAt: far, candidates: [cand("https://mempool.space/api"), cand("https://blockstream.info/api")] });
-  rpcPool.set("solana", { expiresAt: far, candidates: SOL_RPCS.map(cand) });
+  // Telegram and email are answered locally by _no-telegram.ts. RPC pools for
+  // this process: Base is the local copy; the others are public endpoints (no
+  // database rows to update, so nothing in production is locked).
+  const tx = await openTestTransaction({
+    shadow: ACCOUNT_TABLES,
+    rpc: { base: [LOCAL], bitcoin: ["https://mempool.space/api", "https://blockstream.info/api"], solana: SOL_RPCS },
+  });
+  const client = tx.client;
 
   try {
     const db = await import("../../src/lib/db");
@@ -144,28 +122,37 @@ async function main() {
     const invoices = await import("../../src/lib/invoices");
     const { verifyAndSettleInvoice } = await import("../../src/lib/invoice-verification");
     const ledger = await import("../../src/lib/fee-ledger-store");
-    const { FeeBalanceDueError } = await import("../../src/lib/fee-ledger");
+    const { FeeBalanceDueError, FEE_BALANCE_LIMIT_USD } = await import("../../src/lib/fee-ledger");
     const { getRuntimeConfig } = await import("../../src/lib/runtime-config");
 
     const runtime = await getRuntimeConfig();
     const baseCfg = await invoices.getPlatformChainConfig("base");
     const solCfg = await invoices.getPlatformChainConfig("solana");
+    // The platform fee owed on a payment that could not carry it, and the
+    // router's own fee (held by the contract on the chain copy).
+    const fee = runtime.effectiveFeePercent;
+    const routerFeeBps = BigInt(Math.round(baseCfg.feePercent * 100));
+    if (fee <= 0) throw new Error("the platform fee is 0 (zero-fee promotion?): the fee balance steps of this flow cannot run");
+    // A Bitcoin payment large enough that its fee alone passes the balance limit.
+    const btcUsd = Math.ceil((FEE_BALANCE_LIMIT_USD + 1) / (fee / 100));
+    const btcOwed = Math.round(btcUsd * fee * 10_000) / 1_000_000;
     const usdcSol = (constants.ALL_SUPPORTED_NETWORKS as any).solana.assets.USDC.address as string;
     const sol = await findRealSolanaUsdcPayment(usdcSol, solCfg.treasuryWallet);
     console.log(`real Solana payment: ${short(sol.signature)} -> ${short(sol.owner)} ${sol.units} USDC units`);
 
     // ---------- a merchant that is not the platform ----------
     const tag = Date.now().toString(36);
-    const tmplUser = await db.queryOne<any>("SELECT * FROM users ORDER BY created_at ASC LIMIT 1");
-    const tmplStore = await db.queryOne<any>("SELECT * FROM merchants ORDER BY created_at ASC LIMIT 1");
+    // Column templates from the live tables; every personal or secret field is replaced.
+    const tmplUser = await db.queryOne<any>("SELECT * FROM public.users ORDER BY created_at ASC LIMIT 1");
+    const tmplStore = await db.queryOne<any>("SELECT * FROM public.merchants ORDER BY created_at ASC LIMIT 1");
     const merchantEvm = ethers.Wallet.createRandom().address.toLowerCase();
-    const user = { ...tmplUser, id: `usr_e2e_${tag}`, username: `e2e_${tag}`, role: "merchant", referral_code: null, referred_by_user_id: null, telegram_chat_id: null };
-    const store = { ...tmplStore, id: `mrc_e2e_${tag}`, user_id: user.id, name: "E2E Test Store", api_key_hash: `e2e_${tag}`, callback_url: null, default_settlement_mode: "auto", allow_direct_settlement: 0,
+    const user = testUserFrom(tmplUser, { id: `usr_e2e_${tag}`, username: `e2e_${tag}` });
+    const store = testStoreFrom(tmplStore, { id: `mrc_e2e_${tag}`, user_id: user.id, name: "E2E Test Store", api_key_hash: `e2e_${tag}`,
       wallet_base: merchantEvm, wallet_polygon: merchantEvm, wallet_arbitrum: merchantEvm, wallet_bsc: merchantEvm, wallet_base_sepolia: merchantEvm,
-      solana_payout_address: sol.owner, bitcoin_payout_address: btc.address };
+      solana_payout_address: sol.owner, bitcoin_payout_address: btc.address });
     for (const [table, row] of [["users", user], ["merchants", store]] as const) {
-      const cols = Object.keys(row);
-      await db.execute(`INSERT INTO ${table} (${cols.join(", ")}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")})`, cols.map((k) => (row as any)[k]));
+      const ins = insertRow(table, row);
+      await db.execute(ins.text, ins.values);
     }
     const merchant = (await db.queryOne<any>("SELECT * FROM merchants WHERE id = $1", [store.id]))!;
     const reload = (id: string) => db.queryOne<any>("SELECT * FROM invoices WHERE id = $1", [id]);
@@ -211,17 +198,18 @@ async function main() {
     // ================= 1. USDC through the router =================
     console.log("[1] USDC on Base, through the router");
     const c1 = await invoices.createInvoiceForMerchant(merchant, { amount: 25, currency: "USDC", network: "base", order_id: "E2E-ROUTER" } as any);
-    let inv1 = c1.invoice;
-    check(inv1.settlement_mode === "router_split" && (inv1.router_address || "").toLowerCase() === baseCfg.routerAddress.toLowerCase() && Number(inv1.fee_percent) === 0.5, "invoice is created for the v2 router with a 0.5% fee");
+    let inv1: any = c1.invoice;
+    check(inv1.settlement_mode === "router_split" && (inv1.router_address || "").toLowerCase() === baseCfg.routerAddress.toLowerCase() && Number(inv1.fee_percent) === baseCfg.feePercent, `invoice is created for the v2 router with its ${baseCfg.feePercent}% fee`);
     const pub1 = await invoices.serializeInvoicePublic(inv1, merchant.name);
     const units1 = BigInt(pub1.pay_amount_units);
+    const feeUnits1 = (units1 * routerFeeBps) / 10_000n;
     const merchantBefore: bigint = await reader.balanceOf(merchantEvm);
     const treasuryBefore: bigint = await reader.balanceOf(baseCfg.treasuryWallet);
     await sendAs(holder, pub1.token_address, encodeFunctionData({ abi: erc20, functionName: "approve", args: [pub1.router_address as `0x${string}`, units1] }));
     const hash1 = await sendAs(holder, pub1.router_address as string, encodeFunctionData({ abi: constants.PAYVIFY_ROUTER_ABI as any, functionName: "processPayment", args: [pub1.invoice_bytes32, pub1.merchant_wallet, pub1.token_address, units1] }));
     await mine();
-    check((await reader.balanceOf(merchantEvm)) - merchantBefore === 24_875_000n, "merchant received 24.875 USDC");
-    check((await reader.balanceOf(baseCfg.treasuryWallet)) - treasuryBefore === 125_000n, "treasury received 0.125 USDC");
+    check((await reader.balanceOf(merchantEvm)) - merchantBefore === units1 - feeUnits1, `merchant received ${ethers.formatUnits(units1 - feeUnits1, 6)} USDC`);
+    check((await reader.balanceOf(baseCfg.treasuryWallet)) - treasuryBefore === feeUnits1, `treasury received ${ethers.formatUnits(feeUnits1, 6)} USDC`);
     inv1 = await verifyAndSettleInvoice(inv1);
     check(inv1.status === "paid" && (inv1.tx_hash || "").toLowerCase() === hash1.toLowerCase() && Boolean(inv1.tx_verified_at), "the invoice is marked paid with that transaction");
     check((await ledgerRows(inv1.id)).length === 0, "no fee is owed: it was taken on-chain");
@@ -234,16 +222,16 @@ async function main() {
 
     // ================= 3. Bitcoin: paid in full to the merchant, fee owed =================
     console.log("[3] Bitcoin");
-    const c3 = await invoices.createInvoiceForMerchant(merchant, { amount: 1200, currency: "BTC", network: "bitcoin", order_id: "E2E-BTC" } as any);
-    check(c3.invoice.settlement_mode === "direct_p2p" && c3.invoice.merchant_wallet === btc.address && BigInt(c3.invoice.pay_amount_units) > 0n, `invoice is priced in BTC (${c3.invoice.pay_amount} BTC for $1200) to the merchant's address`);
+    const c3 = await invoices.createInvoiceForMerchant(merchant, { amount: btcUsd, currency: "BTC", network: "bitcoin", order_id: "E2E-BTC" } as any);
+    check(c3.invoice.settlement_mode === "direct_p2p" && c3.invoice.merchant_wallet === btc.address && BigInt(c3.invoice.pay_amount_units) > 0n, `invoice is priced in BTC (${c3.invoice.pay_amount} BTC for $${btcUsd}) to the merchant's address`);
     // Make the invoice describe the real payment: its amount, a creation time just before it, and the payer's reported txid.
     await db.execute("UPDATE invoices SET pay_amount_units = $1, created_at = $2, tx_hash = $3 WHERE id = $4", [btc.sats.toString(), new Date((btc.time - 600) * 1000).toISOString(), btc.txid, c3.invoice.id]);
     const inv3 = await verifyAndSettleInvoice((await reload(c3.invoice.id))!);
     check(inv3.status === "paid" && inv3.tx_hash === btc.txid, "the real Bitcoin transaction is verified and the invoice marked paid");
     const l3 = await ledgerRows(inv3.id);
-    check(l3.length === 1 && l3[0].kind === "accrual" && Number(l3[0].amount) === 6, "0.5% of $1200 is recorded as owed ($6.00)");
+    check(l3.length === 1 && l3[0].kind === "accrual" && Math.abs(Number(l3[0].amount) - btcOwed) < 0.000001, `${fee}% of $${btcUsd} is recorded as owed ($${btcOwed})`);
     let state = await ledger.getFeeBalanceForUser(user.id);
-    check(state.balanceUsd === 6 && state.blocked, "the account's fee balance is $6.00 and over the $5.00 limit");
+    check(state.balanceUsd === Math.round(btcOwed * 100) / 100 && state.blocked, `the account's fee balance is $${state.balanceUsd.toFixed(2)} and over the $${FEE_BALANCE_LIMIT_USD.toFixed(2)} limit`);
 
     // ================= 4. the limit =================
     console.log("[4] the $5 limit");
@@ -259,13 +247,13 @@ async function main() {
     console.log("[5] Solana USDC sent by hand");
     const solUsd = Math.max(1, Math.round(Number(sol.units) / 1e4) / 100);
     const c5 = await invoices.createInvoiceForMerchant(merchant, { amount: solUsd, currency: "USDC", network: "solana", order_id: "E2E-SOL" } as any);
-    check(c5.invoice.settlement_mode === "router_split" && c5.invoice.treasury_wallet === solCfg.treasuryWallet && Number(c5.invoice.fee_percent) === 0.5, "invoice expects the split between merchant and treasury");
+    check(c5.invoice.settlement_mode === "router_split" && c5.invoice.treasury_wallet === solCfg.treasuryWallet && Number(c5.invoice.fee_percent) === fee, `invoice expects the split between merchant and treasury (${fee}%)`);
     await db.execute("UPDATE invoices SET pay_amount_units = $1, created_at = $2, tx_hash = $3 WHERE id = $4", [sol.units.toString(), new Date((sol.time - 120) * 1000).toISOString(), sol.signature, c5.invoice.id]);
     const inv5 = await verifyAndSettleInvoice((await reload(c5.invoice.id))!);
     check(inv5.status === "paid" && inv5.tx_hash === sol.signature, "the real Solana transfer is verified and the invoice marked paid");
     check(inv5.settlement_mode === "direct_p2p" && Number(inv5.fee_percent) === 0, "it is recorded as paid without the fee");
     const l5 = await ledgerRows(inv5.id);
-    const expected5 = Math.round(Number(inv5.base_amount) * 0.5 * 10000) / 1000000;
+    const expected5 = Math.round(Number(inv5.base_amount) * fee * 10000) / 1000000;
     check(l5.length === 1 && Math.abs(Number(l5[0].amount) - expected5) < 0.000002, `its fee is recorded as owed ($${expected5.toFixed(4)})`);
 
     // ================= 6. paying the balance =================
@@ -288,10 +276,10 @@ async function main() {
     check(c7.invoice.status === "pending", "Bitcoin invoices can be created again");
 
     const admin = await ledger.listAccountFeeBalances();
-    check(admin.some((a) => a.user_id === user.id && a.accrued_usd > 6 && a.paid_usd === payUsd), "the operator's list shows this account's fees and payment");
-    console.log(`        alerts suppressed during the test: ${suppressed}`);
+    check(admin.some((a) => a.user_id === user.id && a.accrued_usd > btcOwed && a.paid_usd === payUsd), "the operator's list shows this account's fees and payment");
   } finally {
-    await client.query("ROLLBACK");
+    // Waits for the alerts and webhooks settlement started, then rolls back.
+    await tx.rollback();
     const left = await client.query("SELECT (SELECT COUNT(*)::int FROM users WHERE username LIKE 'e2e\\_%') AS users, (SELECT COUNT(*)::int FROM invoices WHERE order_id LIKE 'E2E-%' OR order_id = 'FEE-E2E') AS invoices, (SELECT COUNT(*)::int FROM fee_ledger) AS ledger");
     console.log(`rolled back — test users left: ${left.rows[0].users} | test invoices left: ${left.rows[0].invoices} | ledger rows: ${left.rows[0].ledger}`);
     await client.end();

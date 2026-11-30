@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useAdminStepUp } from "./AdminStepUpDialog";
 import { useRouter } from "next/navigation";
 import {
@@ -28,50 +28,93 @@ const NETWORK_GROUPS: Array<{
   title: string;
   chainLabel: string;
   badge: string;
+  /** What kind of URL the pool expects, shown under the URL field. */
+  urlHint: string;
+  urlPlaceholder: string;
 }> = [
   {
     key: "base",
     title: "Base Mainnet",
     chainLabel: "Chain ID 8453",
-    badge: "Mainnet L2",
+    badge: "EVM JSON-RPC",
+    urlHint: "An EVM JSON-RPC endpoint for Base (chain ID 8453).",
+    urlPlaceholder: "https://base-mainnet.example.com/your-key",
   },
   {
     key: "polygon",
     title: "Polygon Mainnet",
     chainLabel: "Chain ID 137",
-    badge: "Mainnet PoS",
+    badge: "EVM JSON-RPC",
+    urlHint: "An EVM JSON-RPC endpoint for Polygon PoS (chain ID 137).",
+    urlPlaceholder: "https://polygon-mainnet.example.com/your-key",
   },
   {
     key: "arbitrum",
     title: "Arbitrum One",
     chainLabel: "Chain ID 42161",
-    badge: "Mainnet L2",
+    badge: "EVM JSON-RPC",
+    urlHint: "An EVM JSON-RPC endpoint for Arbitrum One (chain ID 42161).",
+    urlPlaceholder: "https://arbitrum-mainnet.example.com/your-key",
   },
   {
     key: "bsc",
     title: "BNB Smart Chain",
     chainLabel: "Chain ID 56",
-    badge: "Mainnet EVM",
+    badge: "EVM JSON-RPC",
+    urlHint: "An EVM JSON-RPC endpoint for BNB Smart Chain (chain ID 56).",
+    urlPlaceholder: "https://bsc-mainnet.example.com/your-key",
   },
   {
     key: "solana",
     title: "Solana Mainnet",
     chainLabel: "Mainnet-Beta",
-    badge: "SVM Slot",
+    badge: "Solana JSON-RPC",
+    urlHint: "A Solana mainnet JSON-RPC endpoint. The first three enabled ones are also used by the legacy Solana settings.",
+    urlPlaceholder: "https://solana-mainnet.example.com/your-key",
   },
   {
     key: "bitcoin",
     title: "Bitcoin Mainnet",
     chainLabel: "UTXO Mainnet",
     badge: "Esplora REST",
+    urlHint: "The base URL of an Esplora REST API, for example https://mempool.space/api.",
+    urlPlaceholder: "https://mempool.space/api",
+  },
+  {
+    key: "litecoin",
+    title: "Litecoin Mainnet",
+    chainLabel: "UTXO Mainnet",
+    badge: "Esplora REST",
+    urlHint: "The base URL of a Litecoin Esplora REST API, for example https://litecoinspace.org/api.",
+    urlPlaceholder: "https://litecoinspace.org/api",
+  },
+  {
+    key: "dogecoin",
+    title: "Dogecoin Mainnet",
+    chainLabel: "UTXO Mainnet",
+    badge: "dogechain v3 API",
+    urlHint: "The base URL of an API with the dogechain.com v3 interface, for example https://dogechain.com/api/v3.",
+    urlPlaceholder: "https://dogechain.com/api/v3",
+  },
+  {
+    key: "tron",
+    title: "TRON Mainnet",
+    chainLabel: "TRC-20",
+    badge: "TRON HTTP API",
+    urlHint: "The base URL of a TRON HTTP API (wallet and walletsolidity paths), for example https://tron-rpc.publicnode.com.",
+    urlPlaceholder: "https://tron-rpc.publicnode.com",
   },
   {
     key: "base_sepolia",
     title: "Base Sepolia",
     chainLabel: "Chain ID 84532",
     badge: "Testnet",
+    urlHint: "Test network only. payvify.io refuses testnet invoices whatever is set here.",
+    urlPlaceholder: "https://base-sepolia.example.com/your-key",
   },
 ];
+
+const NETWORK_TITLES = new Map<string, string>(NETWORK_GROUPS.map((g) => [g.key, g.title]));
 
 interface NewEndpointDraft {
   label: string;
@@ -79,6 +122,8 @@ interface NewEndpointDraft {
   priority: number;
   is_enabled: boolean;
 }
+
+const emptyDraft = (priority = 3): NewEndpointDraft => ({ label: "", url: "", priority, is_enabled: true });
 
 export function AdminRpcClient({
   initialEndpoints,
@@ -94,18 +139,31 @@ export function AdminRpcClient({
   const [enabledChains, setEnabledChains] =
     useState<string[]>(initialEnabledChains);
 
+  // Other tabs change networks and endpoints too: follow the server's values
+  // after every router.refresh() so this tab never shows a stale switch.
+  const endpointsKey = JSON.stringify(initialEndpoints);
+  const chainsKey = initialEnabledChains.join(",");
+  useEffect(() => {
+    setEndpoints(initialEndpoints);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [endpointsKey]);
+  useEffect(() => {
+    setEnabledChains(initialEnabledChains);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chainsKey]);
+
   const [newForms, setNewForms] = useState<Record<NetworkKey, NewEndpointDraft>>(
     {
-      base: { label: "", url: "", priority: 3, is_enabled: true },
-      solana: { label: "", url: "", priority: 4, is_enabled: true },
-      bitcoin: { label: "", url: "", priority: 3, is_enabled: true },
-      litecoin: { label: "", url: "", priority: 3, is_enabled: true },
-      dogecoin: { label: "", url: "", priority: 3, is_enabled: true },
-      tron: { label: "", url: "", priority: 3, is_enabled: true },
-      polygon: { label: "", url: "", priority: 3, is_enabled: true },
-      arbitrum: { label: "", url: "", priority: 3, is_enabled: true },
-      bsc: { label: "", url: "", priority: 3, is_enabled: true },
-      base_sepolia: { label: "", url: "", priority: 3, is_enabled: true },
+      base: emptyDraft(),
+      solana: emptyDraft(4),
+      bitcoin: emptyDraft(),
+      litecoin: emptyDraft(),
+      dogecoin: emptyDraft(),
+      tron: emptyDraft(),
+      polygon: emptyDraft(),
+      arbitrum: emptyDraft(),
+      bsc: emptyDraft(),
+      base_sepolia: emptyDraft(),
     }
   );
 
@@ -121,6 +179,7 @@ export function AdminRpcClient({
   const [testingAll, setTestingAll] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [addingChain, setAddingChain] = useState<NetworkKey | null>(null);
+  const [togglingChain, setTogglingChain] = useState<NetworkKey | null>(null);
   const [banner, setBanner] = useState<{
     type: "success" | "error";
     text: string;
@@ -128,12 +187,15 @@ export function AdminRpcClient({
 
   const toggleChainEnabled = async (chainKey: NetworkKey, checked: boolean) => {
     setBanner(null);
+    const previous = enabledChains;
     const nextChains = checked
       ? Array.from(new Set([...enabledChains, chainKey]))
       : enabledChains.filter((k) => k !== chainKey);
 
     setEnabledChains(nextChains);
+    setTogglingChain(chainKey);
     try {
+      // Only the switch that was clicked is sent.
       const res = await fetch("/api/admin/system", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -143,7 +205,7 @@ export function AdminRpcClient({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setEnabledChains(enabledChains);
+        setEnabledChains(previous);
         setBanner({
           type: "error",
           text: data.error || "Failed to update chain routing status.",
@@ -153,12 +215,14 @@ export function AdminRpcClient({
       setEnabledChains(data.enabled_chains || nextChains);
       setBanner({
         type: "success",
-        text: `${checked ? "Enabled" : "Paused"} ${chainKey} for new invoice creation.`,
+        text: `${NETWORK_TITLES.get(chainKey) ?? chainKey} ${checked ? "is on again for new invoices" : "is paused for new invoices; open invoices are still verified"}.`,
       });
       router.refresh();
     } catch {
-      setEnabledChains(enabledChains);
+      setEnabledChains(previous);
       setBanner({ type: "error", text: "Network error toggling chain state." });
+    } finally {
+      setTogglingChain(null);
     }
   };
 
@@ -195,17 +259,17 @@ export function AdminRpcClient({
 
       setNewForms((prev) => ({
         ...prev,
-        [chainKey]: {
-          label: "",
-          url: "",
-          priority: Math.min(5, (data.endpoints?.filter((x: SafeAdminRpcEndpointView) => x.chain_key === chainKey).length || 2) + 1),
-          is_enabled: true,
-        },
+        [chainKey]: emptyDraft(
+          Math.min(
+            5,
+            (data.endpoints?.filter((x: SafeAdminRpcEndpointView) => x.chain_key === chainKey).length || 2) + 1
+          )
+        ),
       }));
       setEndpoints(data.endpoints);
       setBanner({
         type: "success",
-        text: `Encrypted and added "${draft.label.trim()}" to ${chainKey} failover pool.`,
+        text: `Encrypted and added "${draft.label.trim()}" to the ${NETWORK_TITLES.get(chainKey) ?? chainKey} failover pool.`,
       });
       router.refresh();
     } catch {
@@ -258,6 +322,8 @@ export function AdminRpcClient({
         text: "Updated RPC endpoint (URL encrypted with AES-256-GCM and cache invalidated).",
       });
       router.refresh();
+    } catch {
+      setBanner({ type: "error", text: "Network error: the endpoint was not updated." });
     } finally {
       setBusyId(null);
     }
@@ -286,28 +352,51 @@ export function AdminRpcClient({
           text: data.error || "Failed to update RPC endpoint.",
         });
       }
+    } catch {
+      setBanner({ type: "error", text: "Network error: the endpoint was not updated." });
     } finally {
       setBusyId(null);
     }
   };
 
-  const deleteEndpoint = async (id: string, label: string) => {
-    setBusyId(id);
+  const deleteEndpoint = async (ep: SafeAdminRpcEndpointView) => {
+    const networkTitle = NETWORK_TITLES.get(ep.chain_key) ?? ep.chain_key;
+    const sameChain = endpoints.filter((e) => e.chain_key === ep.chain_key && e.id !== ep.id && e.is_enabled);
+    const consequence =
+      sameChain.length === 0
+        ? "No other endpoint of yours is left on this network: the built-in public endpoints will be used."
+        : `${sameChain.length} other enabled endpoint${sameChain.length === 1 ? "" : "s"} stay${sameChain.length === 1 ? "s" : ""} in the pool.`;
+    if (
+      !window.confirm(
+        `Delete "${ep.label}" from the ${networkTitle} pool? Its encrypted URL is removed and cannot be recovered. ${consequence}`
+      )
+    ) {
+      return;
+    }
+    setBusyId(ep.id);
     setBanner(null);
     try {
       const res = await stepUpFetch(
-        `/api/admin/rpc?id=${encodeURIComponent(id)}`,
+        `/api/admin/rpc?id=${encodeURIComponent(ep.id)}`,
         { method: "DELETE" }
       );
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.endpoints) {
         setEndpoints(data.endpoints);
+        if (editingId === ep.id) setEditingId(null);
         setBanner({
           type: "success",
-          text: `Removed "${label}" and re-indexed priority pool.`,
+          text: `Removed "${ep.label}" and re-indexed the ${networkTitle} priority pool.`,
         });
         router.refresh();
+      } else {
+        setBanner({
+          type: "error",
+          text: data.error || `Could not delete "${ep.label}".`,
+        });
       }
+    } catch {
+      setBanner({ type: "error", text: `Network error: "${ep.label}" was not deleted.` });
     } finally {
       setBusyId(null);
     }
@@ -327,14 +416,19 @@ export function AdminRpcClient({
         setEndpoints(data.endpoints);
         const item = data.results?.[0];
         if (item) {
+          const height = item.chain_key === "solana" ? "slot" : "block";
           setBanner({
             type: item.ok ? "success" : "error",
             text: item.ok
-              ? `PASS — ${item.label} (${item.chain_key}): ${item.latency_ms} ms, Height/Slot #${item.block_number}`
-              : `FAIL — ${item.label} (${item.chain_key}) placed in cooldown: ${item.error}`,
+              ? `Passed: ${item.label} (${NETWORK_TITLES.get(item.chain_key) ?? item.chain_key}) answered in ${item.latency_ms} ms at ${height} ${Number(item.block_number).toLocaleString("en-US")}.`
+              : `Failed: ${item.label} (${NETWORK_TITLES.get(item.chain_key) ?? item.chain_key}) is in cooldown: ${item.error}`,
           });
         }
+      } else {
+        setBanner({ type: "error", text: data.error || "The endpoint test could not run." });
       }
+    } catch {
+      setBanner({ type: "error", text: "Network error: the endpoint test could not run." });
     } finally {
       setTestingId(null);
     }
@@ -352,15 +446,22 @@ export function AdminRpcClient({
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.endpoints) {
         setEndpoints(data.endpoints);
-        const total = data.results?.length || 0;
-        const healthy = (data.results || []).filter(
-          (r: { ok: boolean }) => r.ok
-        ).length;
+        const results: Array<{ ok: boolean; chain_key: string }> = data.results || [];
+        const total = results.length;
+        const healthy = results.filter((r) => r.ok).length;
+        const networks = new Set(results.map((r) => r.chain_key)).size;
         setBanner({
           type: healthy === total ? "success" : "error",
-          text: `Live RPC Sweep Complete: ${healthy}/${total} endpoints PASS across 7 networks.`,
+          text:
+            total === 0
+              ? "No endpoints are added yet: every network uses its built-in public endpoints."
+              : `Test complete: ${healthy} of ${total} endpoints passed, across ${networks} network${networks === 1 ? "" : "s"}.`,
         });
+      } else {
+        setBanner({ type: "error", text: data.error || "The endpoint sweep could not run." });
       }
+    } catch {
+      setBanner({ type: "error", text: "Network error: the endpoint sweep could not run." });
     } finally {
       setTestingAll(false);
     }
@@ -412,7 +513,7 @@ export function AdminRpcClient({
             </h2>
           </div>
           <p className="text-xs text-slate-400 leading-relaxed max-w-3xl">
-            Add, edit, rotate, prioritize, disable, clear cooldowns, or live-probe RPC endpoints across EVM, Solana, and Bitcoin without touching <code className="font-mono">.env</code>. All endpoint URLs are encrypted at rest with <strong className="text-slate-200">AES-256-GCM</strong> and masked in DOM/API responses.
+            Add, edit, rotate, prioritize, disable, clear cooldowns, or live-probe the endpoints payments are verified through on Base, Polygon, Arbitrum, BNB Smart Chain, Solana, Bitcoin, Litecoin, Dogecoin and TRON, without touching <code className="font-mono">.env</code>. Your endpoints are tried first, in priority order; the built-in public endpoints follow. All endpoint URLs are encrypted at rest with <strong className="text-slate-200">AES-256-GCM</strong> and masked in DOM/API responses.
           </p>
         </div>
 
@@ -439,6 +540,7 @@ export function AdminRpcClient({
       {banner && (
         <div
           role="status"
+          aria-live="polite"
           className={`p-4 rounded-xl border text-xs ${
             banner.type === "success"
               ? "bg-emerald-950/40 border-emerald-500/40 text-emerald-200"
@@ -455,17 +557,24 @@ export function AdminRpcClient({
           const chainEps = endpoints.filter((e) => e.chain_key === group.key);
           const isChainOn = enabledChains.includes(group.key);
           const draft = newForms[group.key];
+          const labelId = `rpc-new-label-${group.key}`;
+          const urlId = `rpc-new-url-${group.key}`;
+          const priorityId = `rpc-new-priority-${group.key}`;
+          const hintId = `rpc-new-hint-${group.key}`;
 
           return (
             <section
               key={group.key}
-              className="p-6 rounded-2xl bg-carbon-900 border border-slate-800 space-y-5"
+              id={`rpc-network-${group.key}`}
+              tabIndex={-1}
+              aria-labelledby={`rpc-network-title-${group.key}`}
+              className="p-6 rounded-2xl bg-carbon-900 border border-slate-800 space-y-5 focus:outline-none"
             >
               <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
                 <div className="flex items-center gap-3">
                   <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-base font-bold text-white">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 id={`rpc-network-title-${group.key}`} className="text-base font-bold text-white">
                         {group.title}
                       </h2>
                       <span className="px-2 py-0.5 rounded bg-carbon-950 border border-slate-800 text-[11px] font-mono text-slate-400">
@@ -476,7 +585,9 @@ export function AdminRpcClient({
                       </span>
                     </div>
                     <div className="text-xs text-slate-400 mt-0.5">
-                      {chainEps.length} / 5 encrypted endpoints configured &middot; Automatic failover active
+                      {chainEps.length === 0
+                        ? "No endpoints of yours yet: the built-in public endpoints are used."
+                        : `${chainEps.length} of 5 encrypted endpoints configured, tried before the built-in public ones.`}
                     </div>
                   </div>
                 </div>
@@ -485,9 +596,11 @@ export function AdminRpcClient({
                   <input
                     type="checkbox"
                     checked={isChainOn}
+                    disabled={togglingChain === group.key}
                     onChange={(e) =>
                       toggleChainEnabled(group.key, e.target.checked)
                     }
+                    aria-label={`${group.title} on for new invoices`}
                     className="w-4 h-4 accent-emerald-500"
                   />
                   <span>{isChainOn ? "Chain Enabled" : "Chain Paused"}</span>
@@ -527,7 +640,7 @@ export function AdminRpcClient({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-slate-400">
-                          <span className="inline-flex items-center gap-1 text-slate-300">
+                          <span className="inline-flex items-center gap-1 text-slate-300 break-all">
                             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                             {ep.masked_url}
                           </span>
@@ -585,6 +698,7 @@ export function AdminRpcClient({
                           type="button"
                           disabled={testingId === ep.id}
                           onClick={() => handleTestSingle(ep.id)}
+                          aria-label={`Test ${ep.label}`}
                           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-xs font-semibold text-sky-300"
                         >
                           {testingId === ep.id ? (
@@ -602,6 +716,7 @@ export function AdminRpcClient({
                               ? setEditingId(null)
                               : startEditEndpoint(ep)
                           }
+                          aria-expanded={editingId === ep.id}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-carbon-900 hover:bg-carbon-800 border border-slate-800 text-xs font-semibold text-slate-200"
                         >
                           <Edit3 className="w-3 h-3" />
@@ -643,11 +758,16 @@ export function AdminRpcClient({
                         <button
                           type="button"
                           disabled={busyId === ep.id}
-                          onClick={() => deleteEndpoint(ep.id, ep.label)}
+                          onClick={() => void deleteEndpoint(ep)}
                           aria-label={`Delete ${ep.label}`}
-                          className="p-2 rounded-lg bg-carbon-900 hover:bg-rose-950/60 border border-slate-800 text-rose-300"
+                          title="Delete endpoint"
+                          className="p-2 rounded-lg bg-carbon-900 hover:bg-rose-950/60 border border-slate-800 text-rose-300 disabled:opacity-50"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          {busyId === ep.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="w-3.5 h-3.5" />
+                          )}
                         </button>
                       </div>
                     </div>
@@ -659,12 +779,14 @@ export function AdminRpcClient({
                         className="pt-3 border-t border-slate-800 grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end"
                       >
                         <div className="md:col-span-3">
-                          <label className="block text-[11px] text-slate-400 mb-1">
+                          <label htmlFor={`rpc-edit-label-${ep.id}`} className="block text-[11px] text-slate-400 mb-1">
                             Provider Label
                           </label>
                           <input
+                            id={`rpc-edit-label-${ep.id}`}
                             type="text"
                             required
+                            minLength={2}
                             maxLength={80}
                             value={editDraft.label}
                             onChange={(e) =>
@@ -678,10 +800,11 @@ export function AdminRpcClient({
                         </div>
 
                         <div className="md:col-span-5">
-                          <label className="block text-[11px] text-slate-400 mb-1">
+                          <label htmlFor={`rpc-edit-url-${ep.id}`} className="block text-[11px] text-slate-400 mb-1">
                             Replace HTTPS URL (Leave blank to keep existing encrypted URL)
                           </label>
                           <input
+                            id={`rpc-edit-url-${ep.id}`}
                             type="url"
                             spellCheck={false}
                             value={editDraft.url}
@@ -697,10 +820,11 @@ export function AdminRpcClient({
                         </div>
 
                         <div className="md:col-span-2">
-                          <label className="block text-[11px] text-slate-400 mb-1">
+                          <label htmlFor={`rpc-edit-priority-${ep.id}`} className="block text-[11px] text-slate-400 mb-1">
                             Priority
                           </label>
                           <select
+                            id={`rpc-edit-priority-${ep.id}`}
                             value={editDraft.priority}
                             onChange={(e) =>
                               setEditDraft((d) => ({
@@ -722,7 +846,7 @@ export function AdminRpcClient({
                           <button
                             type="submit"
                             disabled={busyId === ep.id}
-                            className="flex-1 inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-bold hover:bg-emerald-400"
+                            className="flex-1 inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-bold hover:bg-emerald-400 disabled:opacity-60"
                           >
                             <Save className="w-3 h-3" />
                             <span>Save</span>
@@ -730,6 +854,7 @@ export function AdminRpcClient({
                           <button
                             type="button"
                             onClick={() => setEditingId(null)}
+                            aria-label="Cancel editing"
                             className="p-1.5 rounded-lg bg-carbon-900 border border-slate-700 text-slate-400"
                           >
                             <X className="w-3.5 h-3.5" />
@@ -748,12 +873,14 @@ export function AdminRpcClient({
                   className="pt-2 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
                 >
                   <div className="sm:col-span-3">
-                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                    <label htmlFor={labelId} className="block text-[11px] font-semibold text-slate-400 mb-1">
                       Provider Label
                     </label>
                     <input
+                      id={labelId}
                       type="text"
                       required
+                      minLength={2}
                       maxLength={80}
                       placeholder="QuickNode Failover"
                       value={draft.label}
@@ -771,14 +898,16 @@ export function AdminRpcClient({
                   </div>
 
                   <div className="sm:col-span-5">
-                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                      HTTPS RPC / Esplora URL (AES-256-GCM Encrypted)
+                    <label htmlFor={urlId} className="block text-[11px] font-semibold text-slate-400 mb-1">
+                      Endpoint URL (encrypted with AES-256-GCM)
                     </label>
                     <input
+                      id={urlId}
                       type="url"
                       required
                       spellCheck={false}
-                      placeholder="https://..."
+                      placeholder={group.urlPlaceholder}
+                      aria-describedby={hintId}
                       value={draft.url}
                       onChange={(e) =>
                         setNewForms((prev) => ({
@@ -794,11 +923,12 @@ export function AdminRpcClient({
                   </div>
 
                   <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                    <label htmlFor={priorityId} className="block text-[11px] font-semibold text-slate-400 mb-1">
                       Priority &amp; State
                     </label>
                     <div className="flex items-center gap-2">
                       <select
+                        id={priorityId}
                         value={draft.priority}
                         onChange={(e) =>
                           setNewForms((prev) => ({
@@ -820,6 +950,7 @@ export function AdminRpcClient({
                       <input
                         type="checkbox"
                         title="Enable immediately"
+                        aria-label={`Enable the new ${group.title} endpoint immediately`}
                         checked={draft.is_enabled}
                         onChange={(e) =>
                           setNewForms((prev) => ({
@@ -849,6 +980,9 @@ export function AdminRpcClient({
                       <span>Add RPC</span>
                     </button>
                   </div>
+                  <p id={hintId} className="sm:col-span-12 text-[11px] text-slate-500 leading-relaxed">
+                    {group.urlHint}
+                  </p>
                 </form>
               ) : (
                 <div className="text-xs text-amber-300 font-medium pt-1">

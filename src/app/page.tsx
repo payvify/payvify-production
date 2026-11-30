@@ -155,9 +155,9 @@ export default async function HomePage() {
         breadcrumbs={[{ name: "Home", path: "/" }]}
         faqs={homeFaqs}
         howTo={{
-          name: "How to Accept Non-Custodial USDC & USDT Payments with Payvify",
+          name: "How to Accept Non-Custodial Crypto Payments with Payvify",
           description:
-            "Start accepting multi-chain stablecoin payments in under 5 minutes via REST API, payment links, or WooCommerce.",
+            "Start accepting crypto payments in USD or EUR in under 5 minutes via the REST API, payment links, or a store plugin such as WooCommerce.",
           totalTimeIso: "PT5M",
           steps: [
             {
@@ -169,8 +169,8 @@ export default async function HomePage() {
               text: "Copy your Merchant Store API Key (pvf_live_...) and HMAC-SHA256 Webhook Secret (whsec_...) from /dashboard.",
             },
             {
-              name: "Create Invoices via API, Dashboard, or WooCommerce",
-              text: "Call POST /api/v1/invoices or install payvify-woocommerce.php to generate hosted checkout links.",
+              name: "Create Invoices via API, Dashboard, or a Store Plugin",
+              text: "Call POST /api/v1/invoices, create a payment link in the dashboard, or install the WooCommerce plugin or another store plugin to generate hosted checkout links.",
             },
             {
               name: "Receive Instant Direct Wallet Settlement",

@@ -220,7 +220,7 @@ When a traditional enterprise vendor faces a payment discrepancy with an oversea
 
 In traditional server engineering, automating financial workflows often forces an uncomfortable security trade-off: storing live API bearer tokens capable of initiating refunds or account transfers on internet-exposed application servers. Self-custodied blockchain settlement introduces a profound cryptographic asymmetry that CFOs and CISOs should exploit to the fullest: **receiving funds requires only a public \`0x\` address, whereas spending funds requires an offline private-key signature.**
 
-Because \`PayvifyRouter.sol\` pushes \`99.5%\` of every settled [USDC](/accept/usdc), [USDT](/accept/usdt), or [EURC](/accept/eurc) invoice directly into your designated destination address inside the buyer's transaction, **your production checkout destination wallet never needs to be unlocked, connected to a browser, or stored on any server to receive 10,000 payments a day**.
+Because \`PayvifyRouter.sol\` pushes \`99.5%\` of every settled [USDC](/accept/usdc) or [USDT](/accept/usdt) invoice, and of [EURC](/accept/eurc) once the router lists it, directly into your designated destination address inside the buyer's transaction, **your production checkout destination wallet never needs to be unlocked, connected to a browser, or stored on any server to receive 10,000 payments a day**.
 
 Yet many startups inadvertently throw away that security advantage by pointing all store revenue to a single founder's everyday browser-extension hot wallet—the same wallet used on a laptop to test beta apps, sign token approvals, and pay ad-hoc contractor invoices.
 

@@ -1,12 +1,13 @@
 // The Solana QR path end to end: a real invoice (inside a rolled-back
-// transaction), the real route handlers a phone wallet calls, and the returned
-// transaction simulated on Solana mainnet.
+// transaction, on temporary copies of the account tables; see _tx.ts), the
+// real route handlers a phone wallet calls, and the returned transaction
+// simulated on Solana mainnet.
 import "./_no-telegram";
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
-import { Client } from "pg";
 import { randomBytes } from "node:crypto";
 import { PublicKey, Transaction } from "@solana/web3.js";
+import { ACCOUNT_TABLES, insertRow, openTestTransaction, testStoreFrom, testUserFrom } from "./_tx";
 
 let failed = 0;
 function check(ok: boolean, label: string) {
@@ -33,13 +34,8 @@ const ata = async (owner: string, mint: string) =>
 const u64 = (data: Uint8Array) => { let v = 0n; for (let i = 8; i >= 1; i--) v = (v << 8n) | BigInt(data[i]); return v; };
 
 async function main() {
-  const client = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-  await client.connect();
-  await client.query("BEGIN");
-  const q = (sql: any, params?: any) => (params === undefined ? client.query(sql) : client.query(sql, params));
-  (globalThis as any).__payvifyPgPool = { query: q, connect: async () => ({ query: q, release: () => undefined }), on: () => undefined };
-  const cand = (url: string) => ({ id: null, label: "test", url, priority: 1, failureCount: 0, inCooldown: false });
-  ((globalThis as any).__payvifyRpcPoolCache ||= new Map()).set("solana", { expiresAt: Date.now() + 3600_000, candidates: SOL_RPCS.map(cand) });
+  const tx = await openTestTransaction({ shadow: ACCOUNT_TABLES, rpc: { solana: SOL_RPCS } });
+  const client = tx.client;
 
   try {
     const db = await import("../../src/lib/db");
@@ -48,14 +44,15 @@ async function main() {
     const solCfg = await invoices.getPlatformChainConfig("solana");
 
     const tag = Date.now().toString(36);
-    const tmplUser = await db.queryOne<any>("SELECT * FROM users ORDER BY created_at ASC LIMIT 1");
-    const tmplStore = await db.queryOne<any>("SELECT * FROM merchants ORDER BY created_at ASC LIMIT 1");
+    // Column templates from the live tables; every personal or secret field is replaced.
+    const tmplUser = await db.queryOne<any>("SELECT * FROM public.users ORDER BY created_at ASC LIMIT 1");
+    const tmplStore = await db.queryOne<any>("SELECT * FROM public.merchants ORDER BY created_at ASC LIMIT 1");
     const merchantSol = new PublicKey(randomBytes(32)).toBase58();
-    const user = { ...tmplUser, id: `usr_e2e_${tag}`, username: `e2e_${tag}`, role: "merchant", referral_code: null, referred_by_user_id: null };
-    const store = { ...tmplStore, id: `mrc_e2e_${tag}`, user_id: user.id, name: "E2E Solana Store", api_key_hash: `e2e_${tag}`, callback_url: null, solana_payout_address: merchantSol };
+    const user = testUserFrom(tmplUser, { id: `usr_e2e_${tag}`, username: `e2e_${tag}` });
+    const store = testStoreFrom(tmplStore, { id: `mrc_e2e_${tag}`, user_id: user.id, name: "E2E Solana Store", api_key_hash: `e2e_${tag}`, solana_payout_address: merchantSol });
     for (const [table, row] of [["users", user], ["merchants", store]] as const) {
-      const cols = Object.keys(row);
-      await db.execute(`INSERT INTO ${table} (${cols.join(", ")}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")})`, cols.map((k) => (row as any)[k]));
+      const ins = insertRow(table, row);
+      await db.execute(ins.text, ins.values);
     }
     const merchant = (await db.queryOne<any>("SELECT * FROM merchants WHERE id = $1", [store.id]))!;
     // Stand-in payers: wallets that really hold the asset, so the simulation is meaningful.
@@ -73,10 +70,17 @@ async function main() {
     ] as const) {
       console.log(`[${c.currency}] $${c.amount} invoice`);
       payer = PAYERS[c.currency];
-      const { invoice } = await invoices.createInvoiceForMerchant(merchant, { amount: c.amount, currency: c.currency, network: "solana", order_id: `E2E-SOLQR-${c.currency}` } as any);
+      const { invoice } = (await invoices.createInvoiceForMerchant(merchant, { amount: c.amount, currency: c.currency, network: "solana", order_id: `E2E-SOLQR-${c.currency}` } as any)) as { invoice: any };
       const pub = await invoices.serializeInvoicePublic(invoice, merchant.name);
       const split = invoice.settlement_mode === "router_split" && Number(invoice.fee_percent) > 0;
-      check(split, `invoice has the fee split (${pub.merchant_pay_amount} to merchant, ${pub.fee_pay_amount} to treasury)`);
+      // A SOL fee smaller than the rent-exempt minimum can only go to a treasury
+      // account that already holds it; otherwise the invoice is paid whole to the
+      // merchant and the fee is recorded as owed (invoices.ts). Tokens always split.
+      if (c.currency === "SOL" && !split) {
+        console.log("        the Solana treasury holds less than the rent-exempt minimum: this SOL invoice is paid directly");
+      } else {
+        check(split, `invoice has the fee split (${pub.merchant_pay_amount} to merchant, ${pub.fee_pay_amount} to treasury)`);
+      }
       const ctx = { params: Promise.resolve({ invoice_id: invoice.id }) };
       const url = `https://payvify.io/api/solana-pay/${invoice.id}`;
 
@@ -97,8 +101,12 @@ async function main() {
         const transfers = tx.instructions.filter((ix) => ix.programId.toBase58() === "11111111111111111111111111111111");
         const lamports = transfers.map((ix) => { let v = 0n; for (let i = 11; i >= 4; i--) v = (v << 8n) | BigInt(ix.data[i]); return v; });
         const dests = transfers.map((ix) => ix.keys[1].pubkey.toBase58());
-        check(transfers.length === 2 && dests[0] === merchantSol && dests[1] === solCfg.treasuryWallet, "two transfers: merchant, then treasury");
-        check(lamports[0] === BigInt(pub.merchant_amount_units) && lamports[1] === BigInt(pub.fee_amount_units) && lamports[0] + lamports[1] === BigInt(invoice.pay_amount_units), `amounts are ${lamports[0]} + ${lamports[1]} lamports = the invoice total`);
+        if (split) {
+          check(transfers.length === 2 && dests[0] === merchantSol && dests[1] === solCfg.treasuryWallet, "two transfers: merchant, then treasury");
+          check(lamports[0] === BigInt(pub.merchant_amount_units) && lamports[1] === BigInt(pub.fee_amount_units) && lamports[0] + lamports[1] === BigInt(invoice.pay_amount_units), `amounts are ${lamports[0]} + ${lamports[1]} lamports = the invoice total`);
+        } else {
+          check(transfers.length === 1 && dests[0] === merchantSol && lamports[0] === BigInt(invoice.pay_amount_units), `one transfer of the whole ${lamports[0]} lamports to the merchant`);
+        }
       } else {
         const transfers = tx.instructions.filter((ix) => ix.programId.equals(TOKEN_PROGRAM) && ix.data[0] === 12);
         const dests = transfers.map((ix) => ix.keys[2].pubkey.toBase58());
@@ -118,7 +126,8 @@ async function main() {
     const gone = await route.POST(new Request("https://payvify.io/x", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ account: payer }) }), { params: Promise.resolve({ invoice_id: old.id }) });
     check(gone.status === 410, "an expired invoice gives no transaction");
   } finally {
-    await client.query("ROLLBACK");
+    // Waits for the work the routes started after answering, then rolls back.
+    await tx.rollback();
     const left = await client.query("SELECT COUNT(*)::int AS n FROM invoices WHERE order_id LIKE 'E2E-%'");
     console.log(`rolled back — test invoices left: ${left.rows[0].n}`);
     await client.end();

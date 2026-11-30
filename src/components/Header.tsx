@@ -118,7 +118,22 @@ export function Header({ locale, dict, user }: HeaderProps) {
     router.refresh();
   };
 
-  const navLinks = [
+  // The WooCommerce plugin page lives at /docs/woocommerce but belongs to
+  // the integrations, so it lights up Integrations rather than Docs.
+  const isIntegrationsSection =
+    pathname === "/integrations" ||
+    pathname.startsWith("/integrations/") ||
+    pathname === "/docs/woocommerce";
+
+  // `desktop: false` keeps a link out of the desktop bar (it stays in the
+  // menu and the footer): the bar has room for eight entries in every language.
+  const navLinks: Array<{ href: string; label: string; active?: boolean; tourId?: string; desktop?: boolean }> = [
+    {
+      href: "/integrations",
+      label: dict.nav.integrations || "Integrations",
+      active: isIntegrationsSection,
+      tourId: "nav-integrations",
+    },
     {
       href: "/guides",
       label:
@@ -129,11 +144,20 @@ export function Header({ locale, dict, user }: HeaderProps) {
       href: "/no-kyc-compliance",
       label: navExtra.noKyc || "No-KYC & AML",
     },
-    { href: "/docs", label: dict.nav.docs },
+    {
+      href: "/docs",
+      label: dict.nav.docs,
+      active: (pathname === "/docs" || pathname.startsWith("/docs/")) && !isIntegrationsSection,
+    },
     { href: "/blog", label: dict.nav.blog },
     { href: "/security", label: dict.nav.security },
-    { href: "/contact", label: navExtra.contact || "Contact" },
+    { href: "/contact", label: navExtra.contact || "Contact", desktop: false },
   ];
+
+  const isLinkActive = (item: (typeof navLinks)[number]) =>
+    item.active ??
+    (pathname === item.href ||
+      (item.href !== "/" && pathname.startsWith(`${item.href}/`)));
 
   const isSolutionsSection =
     pathname.startsWith("/solutions/") ||
@@ -152,9 +176,10 @@ export function Header({ locale, dict, user }: HeaderProps) {
             <PayvifyLogo variant="full" size="md" />
           </Link>
 
+          {/* The full bar needs about 1200px; narrower screens use the menu. */}
           <nav
             aria-label="Primary Navigation"
-            className="hidden lg:flex items-center gap-5"
+            className="hidden xl:flex items-center gap-4"
           >
             {/* Solutions Accessible Disclosure Menu */}
             <div
@@ -223,16 +248,15 @@ export function Header({ locale, dict, user }: HeaderProps) {
               )}
             </div>
 
-            {navLinks.map((item) => {
-              const isActive =
-                pathname === item.href ||
-                (item.href !== "/" && pathname.startsWith(`${item.href}/`));
+            {navLinks.filter((item) => item.desktop !== false).map((item) => {
+              const isActive = isLinkActive(item);
               return (
                 <Link
                   key={item.href}
                   href={item.href}
+                  data-tour={item.tourId}
                   aria-current={isActive ? "page" : undefined}
-                  className={`py-1 text-sm font-medium transition-colors border-b-2 ${
+                  className={`py-1 text-sm font-medium whitespace-nowrap transition-colors border-b-2 ${
                     isActive
                       ? "text-emerald-400 border-emerald-400"
                       : "text-slate-300 hover:text-white border-transparent"
@@ -298,8 +322,9 @@ export function Header({ locale, dict, user }: HeaderProps) {
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-expanded={mobileOpen}
+            aria-controls="header-mobile-menu"
             aria-label="Toggle Menu"
-            className="lg:hidden p-2 rounded-xl border border-white/[0.1] bg-carbon-900 text-slate-300 hover:text-white"
+            className="xl:hidden p-2 rounded-xl border border-white/[0.1] bg-carbon-900 text-slate-300 hover:text-white"
           >
             {mobileOpen ? (
               <X className="w-5 h-5" aria-hidden="true" />
@@ -311,18 +336,27 @@ export function Header({ locale, dict, user }: HeaderProps) {
       </div>
 
       {mobileOpen && (
-        <div className="lg:hidden border-t border-white/[0.08] bg-carbon-900/95 backdrop-blur-xl px-4 py-4 space-y-3">
+        <div
+          id="header-mobile-menu"
+          className="xl:hidden border-t border-white/[0.08] bg-carbon-900/95 backdrop-blur-xl px-4 py-4 space-y-3"
+        >
           <div className="flex flex-col space-y-1">
-            {navLinks.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileOpen(false)}
-                className="px-3 py-2 rounded-lg text-sm font-medium text-slate-200 hover:bg-carbon-800"
-              >
-                {item.label}
-              </Link>
-            ))}
+            {navLinks.map((item) => {
+              const isActive = isLinkActive(item);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={isActive ? "page" : undefined}
+                  onClick={() => setMobileOpen(false)}
+                  className={`px-3 py-2 rounded-lg text-sm font-medium hover:bg-carbon-800 ${
+                    isActive ? "text-emerald-300 bg-carbon-800/60" : "text-slate-200"
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
             <div className="pt-2 mt-1 border-t border-slate-800/80 grid grid-cols-2 gap-1">
               {SOLUTIONS_MENU_LINKS.slice(0, 6).map((sub) => (
                 <Link

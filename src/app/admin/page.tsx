@@ -23,7 +23,11 @@ import {
   listRecentAmlEvents,
 } from "@/lib/aml-screening";
 import { listSafeAdminRpcEndpoints } from "@/lib/rpc-manager";
-import { getMultiChainAdminSettingsView } from "@/lib/admin-multichain-settings";
+import {
+  getMultiChainAdminSettingsView,
+  loadAdminNetworksView,
+} from "@/lib/admin-multichain-settings";
+import type { AdminNetworksView } from "@/lib/admin-networks-view";
 import { inspectDeployerGasBalances } from "@/lib/deployer-gas";
 import { getAdminAffiliatesOverview } from "@/lib/affiliates";
 import {
@@ -42,6 +46,7 @@ export const dynamic = "force-dynamic";
 
 const VALID_TABS = new Set<AdminTabId>([
   "overview",
+  "networks",
   "rpc",
   "integrations",
   "wallets",
@@ -53,6 +58,7 @@ const VALID_TABS = new Set<AdminTabId>([
   "ads",
   "blog",
   "audit",
+  "system",
 ]);
 
 export default async function AdminOverviewPage({
@@ -74,6 +80,10 @@ export default async function AdminOverviewPage({
     merchants: "overview",
     guides: "blog",
     messages: "inbox",
+    coins: "networks",
+    network: "networks",
+    "system-check": "system",
+    health: "system",
   };
   const requestedTab = sp?.tab
     ? TAB_ALIASES[sp.tab] ?? sp.tab
@@ -110,7 +120,6 @@ export default async function AdminOverviewPage({
     unreadContactRow,
     rpcEndpoints,
     enabledChains,
-    multiChainSettings,
     deployerGasInitial,
     amlMode,
     amlAddresses,
@@ -178,8 +187,8 @@ export default async function AdminOverviewPage({
        GROUP BY u.id
        ORDER BY u.created_at DESC`
     ),
-    query<InvoiceRow & { merchant_name: string }>(
-      `SELECT i.*, COALESCE(m.name, 'Store') AS merchant_name
+    query<InvoiceRow & { merchant_name: string; merchant_user_id: string | null }>(
+      `SELECT i.*, COALESCE(m.name, 'Store') AS merchant_name, m.user_id AS merchant_user_id
        FROM invoices i
        LEFT JOIN merchants m ON m.id = i.merchant_id
        ORDER BY i.created_at DESC
@@ -227,8 +236,11 @@ export default async function AdminOverviewPage({
     ),
     listSafeAdminRpcEndpoints(),
     getEnabledChainKeysFromSettings(),
-    getMultiChainAdminSettingsView(),
-    inspectDeployerGasBalances(),
+    // Four EVM calls and a Solana call: only when the Wallets tab opens with
+    // the page. Otherwise the tab reads them itself the first time it is shown.
+    initialTab === "wallets"
+      ? inspectDeployerGasBalances().catch(() => undefined)
+      : Promise.resolve(undefined),
     getAmlEnforcementMode(),
     listAmlScreenedAddresses(),
     listRecentAmlEvents(120),
@@ -242,7 +254,33 @@ export default async function AdminOverviewPage({
     treasury_bsc: runtime.treasuries.bsc,
     treasury_solana_address: runtime.treasuries.solana,
     treasury_bitcoin_address: runtime.treasuries.bitcoin,
+    treasury_litecoin_address: runtime.treasuries.litecoin,
+    treasury_dogecoin_address: runtime.treasuries.dogecoin,
+    treasury_tron_address: runtime.treasuries.tron,
   });
+
+  // Both views are built from the values already loaded above (no extra
+  // queries). A failure only affects the tab that uses it (Wallets &
+  // Contracts, Networks & Coins), never the admin page.
+  const multiChainSettings = await getMultiChainAdminSettingsView({
+    sysMap,
+    platform: settings,
+    runtime,
+  }).catch((err) => {
+    console.error("[admin] multichain settings view failed", err instanceof Error ? err.message : err);
+    return undefined;
+  });
+  let networksView: AdminNetworksView | null = null;
+  let networksViewError: string | null = null;
+  try {
+    networksView = await loadAdminNetworksView({
+      prefetched: { sysMap, platform: settings, runtime, rpcEndpoints },
+    });
+  } catch (err) {
+    console.error("[admin] networks view failed", err instanceof Error ? err.message : err);
+    networksViewError =
+      "The networks view could not be built from the current settings.";
+  }
 
   return (
     <AdminCommandCenterClient
@@ -304,6 +342,8 @@ export default async function AdminOverviewPage({
       contactMessages={contactMessages}
       initialUnreadCount={Number(unreadContactRow?.c ?? 0)}
       adminAutoDripLabels={dict.adminAutoDrip}
+      networksView={networksView}
+      networksViewError={networksViewError}
     />
   );
 }

@@ -8,7 +8,7 @@ import {
   queryOne,
   type RpcEndpointRow,
 } from "./db";
-import { sendAdminTelegramAlert } from "./runtime-config";
+import { getRuntimeConfig, sendAdminTelegramAlert } from "./runtime-config";
 import { deferTask } from "./defer";
 import { decryptAesGcm } from "./security";
 import {
@@ -75,7 +75,7 @@ const ENV_RPC_KEYS: Record<NetworkKey, string[]> = {
   base_sepolia: ["BASE_SEPOLIA_RPC_URL", "RPC_BASE_SEPOLIA"],
 };
 
-const PUBLIC_FALLBACK_URLS: Record<NetworkKey, string[]> = {
+export const PUBLIC_FALLBACK_URLS: Record<NetworkKey, string[]> = {
   base: ["https://mainnet.base.org", "https://base-rpc.publicnode.com"],
   polygon: [
     "https://polygon-bor-rpc.publicnode.com",
@@ -574,6 +574,64 @@ export async function listSafeAdminRpcEndpoints(): Promise<
   });
 }
 
+/** Hosts that take the TronGrid API key. It is never sent anywhere else. */
+export function isTronGridUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === "trongrid.io" || host.endsWith(".trongrid.io");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Request headers for a TRON API call: `base`, plus the `TRON-PRO-API-KEY`
+ * header when a TronGrid key is configured and the URL is TronGrid's. With a
+ * key TronGrid allows far more than its keyless rate (about one request a
+ * second).
+ */
+export function tronApiHeaders(
+  url: string,
+  apiKey: string | null | undefined,
+  base: Record<string, string> = {}
+): Record<string, string> {
+  const headers: Record<string, string> = { ...base };
+  const key = (apiKey || "").trim();
+  if (key && isTronGridUrl(url)) headers["TRON-PRO-API-KEY"] = key;
+  return headers;
+}
+
+/** The TronGrid key (vault, else env TRONGRID_API_KEY), or "" when none is set. */
+export async function getTronGridApiKey(): Promise<string> {
+  try {
+    return ((await getRuntimeConfig()).trongridApiKey || "").trim();
+  } catch {
+    return (process.env.TRONGRID_API_KEY || "").trim();
+  }
+}
+
+/**
+ * The chain tip height in an API's answer, for the REST chains: Esplora
+ * (Bitcoin, Litecoin: `/blocks/tip/height`, plain text), dogechain.com
+ * (`/network`: `data.info.block_count`) and TRON (`/wallet/getnowblock`:
+ * `block_header.raw_data.number`). Throws when it is missing or not a
+ * positive whole number.
+ */
+export function parseTipHeightResponse(chainKey: NetworkKey, body: unknown): bigint {
+  let raw: unknown = body;
+  if (chainKey === "dogecoin") {
+    raw = (body as { data?: { info?: { block_count?: unknown } } } | null)?.data?.info?.block_count;
+  } else if (chainKey === "tron") {
+    raw = (body as { block_header?: { raw_data?: { number?: unknown } } } | null)?.block_header
+      ?.raw_data?.number;
+  }
+  const text = typeof raw === "number" ? String(raw) : typeof raw === "string" ? raw.trim() : "";
+  if (!/^\d+$/.test(text) || BigInt(text) <= 0n) {
+    throw new Error(`Invalid ${chainKey} tip height response`);
+  }
+  return BigInt(text);
+}
+
 async function probeChainTipHeight(
   chainKey: NetworkKey,
   rawUrl: string
@@ -581,6 +639,37 @@ async function probeChainTipHeight(
   if (isEvmNetwork(chainKey)) {
     const client = createTimedViemClient(chainKey, rawUrl);
     return await runWithTimeout(client.getBlockNumber(), RPC_ATTEMPT_TIMEOUT_MS);
+  }
+
+  const base = rawUrl.replace(/\/$/, "");
+
+  if (chainKey === "dogecoin") {
+    const res = await fetch(`${base}/network`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(RPC_ATTEMPT_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      throw new Error(`Dogecoin API HTTP ${res.status}`);
+    }
+    return parseTipHeightResponse("dogecoin", await res.json());
+  }
+
+  if (chainKey === "tron") {
+    const url = `${base}/wallet/getnowblock`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: tronApiHeaders(url, await getTronGridApiKey(), {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      }),
+      body: "{}",
+      signal: AbortSignal.timeout(RPC_ATTEMPT_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      throw new Error(`TRON API HTTP ${res.status}`);
+    }
+    return parseTipHeightResponse("tron", await res.json());
   }
 
   if (chainKey === "solana") {
@@ -608,20 +697,16 @@ async function probeChainTipHeight(
     return BigInt(json.result);
   }
 
-  const base = rawUrl.replace(/\/$/, "");
+  // Bitcoin and Litecoin: Esplora.
   const res = await fetch(`${base}/blocks/tip/height`, {
     method: "GET",
     headers: { Accept: "text/plain, application/json" },
     signal: AbortSignal.timeout(RPC_ATTEMPT_TIMEOUT_MS),
   });
   if (!res.ok) {
-    throw new Error(`Bitcoin Esplora HTTP ${res.status}`);
+    throw new Error(`${chainKey === "litecoin" ? "Litecoin" : "Bitcoin"} Esplora HTTP ${res.status}`);
   }
-  const text = (await res.text()).trim();
-  if (!/^\d+$/.test(text)) {
-    throw new Error("Invalid Esplora tip height response");
-  }
-  return BigInt(text);
+  return parseTipHeightResponse(chainKey, await res.text());
 }
 
 export async function testSingleRpcEndpoint(endpointId: string): Promise<{

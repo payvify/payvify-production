@@ -29,6 +29,19 @@ function getMasterKeyBuffer(): Buffer {
   return crypto.createHash("sha256").update(raw).digest();
 }
 
+/**
+ * A 32-byte key for one purpose, derived from the master key with HKDF-SHA256
+ * (e.g. deriveSubkey("payvify-payment-link-v1") to sign payment links).
+ * Different labels give unrelated keys, so one leaked subkey reveals nothing
+ * about the master key or the others.
+ */
+export function deriveSubkey(label: string): Buffer {
+  if (!label || label.length > 120) throw new Error("deriveSubkey: invalid label");
+  return Buffer.from(
+    crypto.hkdfSync("sha256", getMasterKeyBuffer(), Buffer.from("payvify-subkey-salt-v1"), Buffer.from(label), 32)
+  );
+}
+
 function getJwtSecretBytes(): Uint8Array {
   const raw = (process.env.JWT_SECRET || "").trim();
   if (!raw) {
@@ -304,11 +317,22 @@ export async function dispatchTwoFactorOtp(params: {
     return { deliveredTelegram: false, loggedConsole };
   }
 
+  // What the code confirms, in words a merchant recognises (the purpose is an
+  // internal key; "wallet_lock" codes confirm several sensitive changes).
+  const PURPOSE_LABELS: Record<string, string> = {
+    login: "Sign in",
+    admin_gate: "Unlock the admin console",
+    wallet_lock: "Confirm a sensitive change (payout wallets, API keys, password, 2FA)",
+    enable_2fa: "Turn on two-factor authentication",
+    disable_2fa: "Turn off two-factor authentication",
+  };
+  const actionLabel = PURPOSE_LABELS[purpose] ?? purpose;
+
   try {
     const text = [
       "Payvify.io Security Verification",
       `Account: ${username}`,
-      `Action: ${purpose}`,
+      `Action: ${actionLabel}`,
       `One-Time Code: ${code}`,
       "Expires in 5 minutes. Never share this code.",
     ].join("\n");

@@ -26,11 +26,19 @@ interface TelegramStatus {
 
 const PREF_LABELS: Array<{ key: PrefKey; label: string; hint: string }> = [
   { key: "payment_confirmed", label: "Payment received", hint: "Each confirmed payment, with amount, fee and transaction link." },
-  { key: "payment_detected", label: "Bitcoin payment detected", hint: "When a Bitcoin payment is seen, before it is confirmed." },
+  {
+    key: "payment_detected",
+    label: "Bitcoin, Litecoin or Dogecoin payment seen",
+    hint: "When such a payment is first seen on-chain, before it has all its confirmations.",
+  },
   { key: "invoice_created", label: "Invoice created", hint: "Every new invoice. Can be many on a busy store." },
   { key: "invoice_expired", label: "Invoice expired", hint: "Invoices that closed without a payment." },
   { key: "webhook_failures", label: "Webhook failures", hint: "When your server does not accept a payment webhook." },
-  { key: "security", label: "Security alerts", hint: "Sign-ins from a new address and payout wallet changes." },
+  {
+    key: "security",
+    label: "Security alerts",
+    hint: "Sign-ins from a new address, payout wallet changes, a changed password, two-factor turned off, and API keys or webhook secrets shown or rotated.",
+  },
 ];
 
 async function postAction(body: Record<string, unknown>): Promise<{ ok: boolean; data: Record<string, unknown> }> {
@@ -51,8 +59,12 @@ async function postAction(body: Record<string, unknown>): Promise<{ ok: boolean;
  * Connects the merchant's Telegram for payment notifications and security
  * alerts, and shows where two-factor codes go. Moving the chat on an account
  * with 2FA needs a code from the current chat.
+ *
+ * `headingLevel` fits the card into the page outline (2 on /dashboard/security,
+ * where it is a top-level section; 3 inside the dashboard workspaces).
  */
-export function TelegramNotificationsCard() {
+export function TelegramNotificationsCard({ headingLevel = 3 }: { headingLevel?: 2 | 3 } = {}) {
+  const Heading = headingLevel === 2 ? "h2" : "h3";
   const [status, setStatus] = useState<TelegramStatus | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "ok" | "error"; text: string } | null>(null);
@@ -172,8 +184,11 @@ export function TelegramNotificationsCard() {
 
   if (!status) {
     return (
-      <div className="p-6 rounded-2xl bg-carbon-900 border border-slate-800 text-xs text-slate-400 flex items-center gap-2">
-        <Loader2 className="w-4 h-4 animate-spin" /> Loading Telegram settings...
+      <div
+        role="status"
+        className="p-6 rounded-2xl bg-carbon-900 border border-slate-800 text-xs text-slate-400 flex items-center gap-2"
+      >
+        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> Loading Telegram settings...
       </div>
     );
   }
@@ -189,7 +204,7 @@ export function TelegramNotificationsCard() {
         <div className="flex items-start gap-2.5">
           <Bell className="w-5 h-5 text-emerald-400 mt-0.5" />
           <div>
-            <h3 className="text-lg font-bold text-white">Telegram Notifications &amp; 2FA</h3>
+            <Heading className="text-lg font-bold text-white">Telegram Notifications &amp; 2FA</Heading>
             <p className="text-xs text-slate-400 mt-1 leading-relaxed max-w-xl">
               Get payments, security alerts and two-factor codes in Telegram.
             </p>

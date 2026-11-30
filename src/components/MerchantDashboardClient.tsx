@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useOptimistic, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Briefcase,
@@ -10,7 +10,8 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
-import type { MerchantRow, InvoiceRow, WebhookLogRow } from "@/lib/db";
+import type { MerchantRow, InvoiceRow } from "@/lib/db";
+import type { RecentWebhookDelivery } from "@/lib/merchant-analytics";
 import type { MerchantAffiliateDashboardView } from "@/lib/affiliates";
 import type { TranslationDictionary } from "@/i18n/en";
 import { FreelancerWorkspace } from "./FreelancerWorkspace";
@@ -21,7 +22,7 @@ import { AffiliateDashboardPanel } from "./AffiliateDashboardPanel";
 import { OnboardingChecklist } from "./OnboardingChecklist";
 import { PaymentMethodsPanel } from "./PaymentMethodsPanel";
 import { WhiteLabelCard } from "./WhiteLabelCard";
-import { GuidedTour } from "./GuidedTour";
+import { StoreSwitcher } from "./dashboard/overview/StoreSwitcher";
 import type { WhiteLabelStatus } from "@/lib/whitelabel";
 import type { PaymentMethod } from "@/lib/payment-methods";
 
@@ -40,7 +41,6 @@ interface MerchantDashboardProps {
     two_fa_enabled: boolean;
     telegram_chat_id: string | null;
     default_payout_wallet: string;
-    decrypted_email: string | null;
     dashboard_mode: "freelancer" | "developer";
     bio: string | null;
     mode_onboarded: boolean;
@@ -48,21 +48,31 @@ interface MerchantDashboardProps {
     tour_dismissed: boolean;
   };
   stores: SafeStore[];
+  /**
+   * The store the store-specific panels and the workspaces show: the one named
+   * by ?store= when the merchant owns it, otherwise the first store.
+   */
+  selectedStoreId: string | null;
   invoices: InvoiceRow[];
-  /** Per store id: what its customers can pay with right now. */
-  paymentMethods: Record<string, PaymentMethod[]>;
-  /** White-label settings and progress of the first store. */
+  /** What customers of the selected store can pay with right now. */
+  paymentMethods: PaymentMethod[] | null;
+  /** White-label settings and progress of the selected store. */
   whiteLabel?: WhiteLabelStatus | null;
   whitelabelSurchargeBps?: number;
-  /** Totals over the whole history (paid customer payments only). */
+  /** Totals over the whole history (paid customer payments only); Gross - Fees = Net. */
   earnings: { paidCount: number; grossUsd: number; feesUsd: number; netUsd: number };
-  /** The last 30 days of payments, rendered on the server. */
-  revenuePanel?: React.ReactNode;
-  webhookLogs: WebhookLogRow[];
+  /** The Overview (KPIs, chart, recent activity), rendered on the server. */
+  overview?: React.ReactNode;
+  /** The latest webhook deliveries (no signature), each with its place among its event's deliveries. */
+  webhookLogs: RecentWebhookDelivery[];
+  /** Delivery attempts Payvify makes per event (WEBHOOK_MAX_ATTEMPTS), for "2 of 5". */
+  webhookMaxAttempts: number;
   affiliateData: MerchantAffiliateDashboardView;
   initialTab?: "freelancer" | "developer" | "affiliates";
   hasTelegramBotToken: boolean;
   activeFeePercent: number;
+  /** The payment window of fixed-amount invoices, in minutes (runtime setting). */
+  invoiceExpiryMinutes?: number;
   appBaseUrl: string;
 }
 
@@ -70,17 +80,20 @@ export function MerchantDashboardClient({
   dict,
   user,
   stores,
+  selectedStoreId,
   invoices,
   paymentMethods,
   whiteLabel,
   whitelabelSurchargeBps = 50,
   earnings,
-  revenuePanel,
+  overview,
   webhookLogs,
+  webhookMaxAttempts,
   affiliateData,
   initialTab,
   hasTelegramBotToken,
   activeFeePercent,
+  invoiceExpiryMinutes,
   appBaseUrl,
 }: MerchantDashboardProps) {
   const router = useRouter();
@@ -100,6 +113,25 @@ export function MerchantDashboardClient({
     !user.mode_onboarded
   );
   const [switching, setSwitching] = useState<boolean>(false);
+
+  // The selected store comes from the server (?store=). While the page for a
+  // newly chosen store loads, the select already shows it.
+  const selectedStore = stores.find((s) => s.id === selectedStoreId) ?? stores[0];
+  const [storePending, startStoreTransition] = useTransition();
+  const [shownStoreId, setShownStoreId] = useOptimistic(selectedStore?.id ?? "");
+  const handleSelectStore = (storeId: string) => {
+    if (!stores.some((s) => s.id === storeId) || storeId === selectedStore?.id) return;
+    startStoreTransition(() => {
+      setShownStoreId(storeId);
+      const params = new URLSearchParams(window.location.search);
+      params.set("store", storeId);
+      router.replace(`/dashboard?${params.toString()}`, { scroll: false });
+    });
+  };
+  // The Developer workspace opens on its first store: give it the selected one first.
+  const developerStores = selectedStore
+    ? [selectedStore, ...stores.filter((s) => s.id !== selectedStore.id)]
+    : stores;
 
   const handleSelectMode = async (nextMode: "freelancer" | "developer") => {
     setMode(nextMode);
@@ -140,9 +172,7 @@ export function MerchantDashboardClient({
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
       {/* TOP BAR: Unified Identity + Dual-Mode Segmented Switcher */}
-      <div className="flex justify-end -mb-4">
-        <GuidedTour area="dashboard" initiallyDismissed={user.tour_dismissed} />
-      </div>
+      {/* The guided tour button lives in the dashboard nav (DashboardNav), so it works on every dashboard page. */}
       <div data-tour="dash-header" className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 pb-6 border-b border-slate-800">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -165,7 +195,7 @@ export function MerchantDashboardClient({
               href={`/@${encodeURIComponent(user.username)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-mono text-emerald-400 hover:underline"
+              className="font-mono text-emerald-400 hover:underline break-all"
             >
               {appBaseUrl}/@{user.username}
             </a>{" "}
@@ -236,20 +266,7 @@ export function MerchantDashboardClient({
         </div>
       </div>
 
-      {/* DB-Driven 4-Step Quick Start Progress Checklist */}
-      <OnboardingChecklist
-        dict={dict}
-        user={{
-          id: user.id,
-          username: user.username,
-          default_payout_wallet: user.default_payout_wallet,
-          bio: user.bio,
-        }}
-        stores={stores}
-        invoices={invoices}
-      />
-
-      {/* First-Login Dismissible Onboarding Workflow Selector */}
+      {/* First-Login Dismissible Onboarding Workflow Selector (next to the mode switcher it explains) */}
       {showOnboarding && (
         <div className="p-6 rounded-2xl bg-gradient-to-r from-emerald-950/40 via-carbon-900 to-carbon-900 border border-emerald-500/35 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-1.5 max-w-2xl">
@@ -281,6 +298,7 @@ export function MerchantDashboardClient({
               type="button"
               onClick={handleDismissOnboarding}
               title={dict.dashboard.dismissBanner}
+              aria-label={dict.dashboard.dismissBanner}
               className="p-2 rounded-xl text-slate-400 hover:text-white"
             >
               <X className="w-4 h-4" />
@@ -289,27 +307,53 @@ export function MerchantDashboardClient({
         </div>
       )}
 
+      {/* A blocked fee balance pauses payment methods: it stays above everything else. */}
       {mode !== "affiliates" && <FeeBalanceNotice />}
 
-      {mode !== "affiliates" && revenuePanel}
+      {mode !== "affiliates" && overview}
 
-      {mode !== "affiliates" && stores[0] && paymentMethods[stores[0].id] && (
-        <div className="mb-6">
-          <PaymentMethodsPanel
-            methods={paymentMethods[stores[0].id]}
-            storeName={stores[0].name}
-          />
-        </div>
+      {/* DB-Driven 4-Step Quick Start Progress Checklist */}
+      <OnboardingChecklist
+        dict={dict}
+        user={{
+          id: user.id,
+          username: user.username,
+          default_payout_wallet: user.default_payout_wallet,
+          bio: user.bio,
+        }}
+        stores={stores}
+        invoices={invoices}
+        hasPaidInvoice={earnings.paidCount > 0}
+        testStoreId={selectedStore?.id}
+      />
+
+      {mode !== "affiliates" && stores.length > 1 && selectedStore && (
+        <StoreSwitcher
+          stores={stores.map((s) => ({ id: s.id, name: s.name }))}
+          selectedId={shownStoreId || selectedStore.id}
+          onSelect={handleSelectStore}
+          pending={storePending}
+        />
       )}
 
-      {mode !== "affiliates" && stores[0] && whiteLabel && (
-        <div className="mb-6">
-          <WhiteLabelCard
-            storeId={stores[0].id}
-            storeName={stores[0].name}
-            initialStatus={whiteLabel}
-            surchargeBps={whitelabelSurchargeBps}
-          />
+      {mode !== "affiliates" && selectedStore && (paymentMethods || whiteLabel) && (
+        <div
+          aria-busy={storePending || undefined}
+          className={`space-y-6 transition-opacity ${storePending ? "opacity-60" : ""}`}
+        >
+          {paymentMethods && (
+            <PaymentMethodsPanel methods={paymentMethods} storeName={selectedStore.name} />
+          )}
+
+          {whiteLabel && (
+            <WhiteLabelCard
+              key={selectedStore.id}
+              storeId={selectedStore.id}
+              storeName={selectedStore.name}
+              initialStatus={whiteLabel}
+              surchargeBps={whitelabelSurchargeBps}
+            />
+          )}
         </div>
       )}
 
@@ -323,6 +367,7 @@ export function MerchantDashboardClient({
       ) : mode === "freelancer" ? (
         <>
         <FreelancerWorkspace
+          key={selectedStore?.id ?? "no-store"}
           dict={dict}
           user={{
             id: user.id,
@@ -332,11 +377,12 @@ export function MerchantDashboardClient({
             two_fa_enabled: user.two_fa_enabled,
             bio: user.bio,
           }}
-          primaryStore={stores[0]}
+          primaryStore={selectedStore}
           invoices={invoices}
           activeFeePercent={activeFeePercent}
           appBaseUrl={appBaseUrl}
           earnings={earnings}
+          invoiceExpiryMinutes={invoiceExpiryMinutes}
         />
         <div className="mt-6 max-w-3xl">
           <TelegramNotificationsCard />
@@ -344,6 +390,7 @@ export function MerchantDashboardClient({
         </>
       ) : (
         <DeveloperWorkspace
+          key={selectedStore?.id ?? "no-store"}
           dict={dict}
           user={{
             id: user.id,
@@ -354,9 +401,10 @@ export function MerchantDashboardClient({
             telegram_chat_id: user.telegram_chat_id,
             default_payout_wallet: user.default_payout_wallet,
           }}
-          stores={stores}
+          stores={developerStores}
           invoices={invoices}
           webhookLogs={webhookLogs}
+          webhookMaxAttempts={webhookMaxAttempts}
           hasTelegramBotToken={hasTelegramBotToken}
         />
       )}

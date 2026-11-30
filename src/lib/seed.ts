@@ -487,9 +487,9 @@ export async function seedDatabaseIfNeeded(options?: {
         requires_consent: 0,
         html_code: buildDefaultAdHtml({
           badge: "Zero Custody",
-          headline: "Accept USDC & USDT Globally at 0.50% Flat Fee",
+          headline: "Accept 11 Coins on 9 Networks at a 0.50% Flat Fee",
           subtext:
-            "Instant Layer-2 settlement straight to your own wallet on Base, Polygon, Arbitrum & BSC.",
+            "USDC, USDT, BTC, ETH, SOL and more, straight to your own wallet: no custody, no chargebacks.",
           cta: "Launch Merchant Store",
           href: "/register",
           compact: true,

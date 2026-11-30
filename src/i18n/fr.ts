@@ -25,6 +25,7 @@ export const fr: TranslationDictionary = {
     guides: "Guides",
     noKyc: "Sans KYC & AML",
     contact: "Contact",
+    integrations: "Intégrations",
   },
   heroDiagram: {
     modeLayer2: "Routeur EVM Layer-2",
@@ -81,7 +82,7 @@ export const fr: TranslationDictionary = {
       "Pools de nœuds RPC chiffrés avec coupe-circuit automatique sur Base, Polygon, Arbitrum et BNB Chain.",
     apiTitle: "WooCommerce 1-Clic & API REST",
     apiDesc:
-      "Créez des factures via POST /api/v1/invoices, vérifiez les webhooks HMAC-SHA256 ou installez payvify-woocommerce.php.",
+      "Créez des factures avec POST /api/v1/invoices, vérifiez les webhooks HMAC-SHA256 ou installez le plugin WooCommerce ou un autre plugin de boutique.",
     profileTitle: "Profils Publics /@username",
     profileDesc:
       "Partagez des liens de paiement directs et des QR codes haute résolution pour vos factures PDF.",
@@ -167,13 +168,13 @@ export const fr: TranslationDictionary = {
     useFreelancerBtn: "Mode Freelance (No-Code)",
     useDeveloperBtn: "Mode Développeur & Boutiques",
     dismissBanner: "Fermer",
-    quickGeneratorTitle: "Générateur de Lien de Paiement & QR en 10 Secondes",
+    quickGeneratorTitle: "Lien de facture et QR code",
     quickGeneratorSubtitle:
-      "Créez des liens à prix fixe ou montant libre avec QR codes prêts pour vos factures PDF.",
+      "Créez une facture unique à prix fixe ou au montant saisi par le client, puis partagez son lien ou placez son QR code sur une facture PDF.",
     fixedAmountTab: "Prix Fixe",
     openAmountTab: "Montant Libre Client",
     serviceMemoLabel: "Description de la Prestation / Mémo",
-    createPaymentLinkBtn: "Créer le Lien & QR Code",
+    createPaymentLinkBtn: "Créer le lien de facture",
     downloadQrPngBtn: "Télécharger le QR pour Facture PDF",
     publicProfileTitle: "Page Publique de Paiement Freelance",
     bioLabel: "Biographie Publique & Services",
@@ -189,7 +190,6 @@ export const fr: TranslationDictionary = {
     inspectPayloadBtn: "Inspecter JSON",
     resendWebhookBtn: "Renvoyer Webhook",
     apiDocsShortcut: "Documentation API REST v1",
-    wooPluginShortcut: "Télécharger le Plugin WooCommerce",
   },
   onboardingChecklist: {
     heading: "Liste de Démarrage Rapide Marchand",
@@ -206,15 +206,9 @@ export const fr: TranslationDictionary = {
     step2Desc: "Adresse 0x valide associée pour règlement direct.",
     step3Title: "Lien de Paiement, Biographie ou Boutique Prête",
     step3Desc: "Configurez votre profil /@username, une boutique ou une facture.",
-    step4Title: "Première Facture Test ou Réelle Vérifiée Payée",
-    step4Desc: "Ouvrez une facture d'exemple de 10 $ pour voir le paiement que verront vos clients. Inutile de la payer.",
-    step4Cta: "Ouvrir le paiement d'exemple",
   },
   publicProfile: {
     verifiedBadge: "Freelance Vérifié",
-    directSettlementBadge: "Règlement Direct Non-Custodial (Frais 0.5%)",
-    widgetTitle: "Envoyer un Paiement Instantané USDC / USDT",
-    amountLabel: "Montant à Envoyer (USD)",
     noteLabel: "Référence Facture ou Note (Optionnel)",
     payNowBtn: "Passer au Paiement Crypto Instantané",
   },
@@ -355,7 +349,7 @@ export const fr: TranslationDictionary = {
     continueToTrack2: "Continuer vers Parcours 2 : Marchands",
     continueToTrack3: "Continuer vers Parcours 3 : Développeurs",
     continueToTrack4: "Continuer vers Parcours 4 : Sécurité Entreprise",
-    curriculumCompleteLabel: "Explorer les 20 Guides",
+    curriculumCompleteLabel: "Explorer tous les guides",
   },
   blogHub: {
     badge: "Bibliothèque Fintech & Sécurité Évaluée par les Pairs",
@@ -367,8 +361,8 @@ export const fr: TranslationDictionary = {
     allCategories: "Tous",
     crossHubBadge: "Académie Opérationnelle Pratique",
     crossHubText:
-      "Vous cherchez des tutoriels techniques pas à pas ? Parcourez notre Académie Opérationnelle de 20 Guides, du Débutant Complet à l'Expert.",
-    crossHubCta: "Parcourir les 20 Guides",
+      "Vous cherchez des tutoriels techniques pas à pas ? Parcourez nos guides pratiques, du débutant complet à l'expert.",
+    crossHubCta: "Parcourir les guides",
     paginationAriaLabel: "Pages du blog",
     prevPage: "Précédent",
     nextPage: "Suivant",
@@ -462,6 +456,7 @@ export const fr: TranslationDictionary = {
     cookiesLink: "Politique relative aux Cookies",
     cookieSettingsBtn: "Paramètres des cookies",
     apiReference: "Référence API REST v1",
+    integrationsLink: "Intégrations et plugins",
     nonCustodialDisclaimer:
       "Payvify est une interface logicielle non-custodiale d'orchestration et d'indexation blockchain. Payvify ne détient jamais les fonds des marchands.",
     rightsReserved: "Payvify. Tous droits réservés.",

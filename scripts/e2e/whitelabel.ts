@@ -1,14 +1,16 @@
 // White-label and image uploads end to end, inside one database transaction
-// that is rolled back. Stores, invoices and images live in temporary tables
-// that shadow the real ones (with the white-label columns the pending
-// migration adds); fee balance rows go to the real ledger and are rolled back.
+// that is rolled back. Accounts, stores, invoices, the fee ledger and images
+// live in temporary tables that shadow the real ones (see _tx.ts), with the
+// white-label migration of db.ts applied to the copies; no live row is
+// written or locked.
 import "./_no-telegram";
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
-import { Client } from "pg";
+import { readFileSync } from "node:fs";
 import { randomBytes } from "crypto";
 import { Wallet } from "ethers";
 import sharp from "sharp";
+import { ACCOUNT_TABLES, insertRow, openTestTransaction, testStoreFrom, testUserFrom } from "./_tx";
 
 let failed = 0;
 function check(ok: boolean, label: string, extra?: unknown) {
@@ -25,38 +27,14 @@ async function drain() {
 }
 
 async function main() {
-  const client = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-  await client.connect();
-  await client.query("BEGIN");
-  await client.query("SET LOCAL statement_timeout = '60s'");
-  await client.query("SET LOCAL lock_timeout = '3s'");
-  await client.query("CREATE TEMP TABLE invoices (LIKE public.invoices INCLUDING ALL)");
-  await client.query("CREATE TEMP TABLE merchants (LIKE public.merchants INCLUDING ALL)");
-  for (const col of [
-    "is_whitelabel INTEGER NOT NULL DEFAULT 0",
-    "whitelabel_brand_name TEXT",
-    "whitelabel_logo_asset TEXT",
-    "whitelabel_accent_color TEXT",
-    "whitelabel_support_email TEXT",
-  ]) {
-    await client.query(`ALTER TABLE merchants ADD COLUMN IF NOT EXISTS ${col}`);
-  }
-  await client.query(`CREATE TEMP TABLE image_assets (
-    id TEXT PRIMARY KEY, owner_type TEXT NOT NULL, owner_id TEXT NOT NULL, kind TEXT NOT NULL,
-    content_type TEXT NOT NULL, bytes BYTEA NOT NULL, width INTEGER, height INTEGER,
-    size_bytes INTEGER NOT NULL, created_at TEXT NOT NULL)`);
-  let depth = 0;
-  const txClient = {
-    query: (sql: any, params?: any) => {
-      const text = typeof sql === "string" ? sql.trim().toUpperCase() : "";
-      if (text === "BEGIN") return client.query(`SAVEPOINT nested_${++depth}`);
-      if (text === "COMMIT") return client.query(`RELEASE SAVEPOINT nested_${depth--}`);
-      if (text === "ROLLBACK") return client.query(`ROLLBACK TO SAVEPOINT nested_${depth--}`);
-      return params === undefined ? client.query(sql) : client.query(sql, params);
-    },
-    release: () => undefined,
-  };
-  (globalThis as any).__payvifyPgPool = { query: txClient.query, connect: async () => txClient, on: () => undefined, end: async () => undefined };
+  // The white-label migration exactly as db.ts has it, replayed on the copies
+  // before the transaction becomes read-only (its CREATE TABLE makes a
+  // temporary table when image_assets has no live table yet).
+  const dbSource = readFileSync("src/lib/db.ts", "utf8");
+  const ddl = /const WHITELABEL_MEDIA_TOUR_DDL = `([\s\S]*?)`;/.exec(dbSource)?.[1];
+  if (!ddl) throw new Error("WHITELABEL_MEDIA_TOUR_DDL not found in src/lib/db.ts");
+  const tx = await openTestTransaction({ shadow: [...ACCOUNT_TABLES, "image_assets"], tempDdl: [ddl] });
+  const client = tx.client;
 
   try {
     const db = await import("../../src/lib/db");
@@ -68,24 +46,21 @@ async function main() {
     const runtime = await (await import("../../src/lib/runtime-config")).getRuntimeConfig({ bypassCache: true });
 
     const tag = Date.now().toString(36);
+    // Column templates from the live tables; every personal or secret field is replaced.
     const tmplStore = await db.queryOne<any>("SELECT * FROM public.merchants ORDER BY created_at ASC LIMIT 1");
-    const tmplUser = await db.queryOne<any>("SELECT * FROM users ORDER BY created_at ASC LIMIT 1");
-    const user = { ...tmplUser, id: `usr_e2e_wl_${tag}`, username: `e2e_wl_${tag}`, role: "merchant", status: "active", two_fa_enabled: 0, telegram_chat_id: null, telegram_prefs: null, referral_code: null, referred_by_user_id: null };
+    const tmplUser = await db.queryOne<any>("SELECT * FROM public.users ORDER BY created_at ASC LIMIT 1");
+    const user = testUserFrom(tmplUser, { id: `usr_e2e_wl_${tag}`, username: `e2e_wl_${tag}` });
     {
-      const cols = Object.keys(user).filter((k) => k !== "guided_tour_state");
-      await db.execute(`INSERT INTO users (${cols.join(", ")}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")})`, cols.map((k) => (user as any)[k]));
+      const ins = insertRow("users", user);
+      await db.execute(ins.text, ins.values);
     }
     const makeStore = async (suffix: string, whiteLabel: boolean) => {
       const evm = Wallet.createRandom().address;
-      const store = {
-        ...tmplStore,
+      const store = testStoreFrom(tmplStore, {
         id: `mrc_e2e_wl_${suffix}_${tag}`,
         user_id: user.id,
         name: `E2E WL ${suffix}`,
         api_key_hash: `e2e_wl_${suffix}_${tag}`,
-        callback_url: null,
-        default_settlement_mode: "auto",
-        allow_direct_settlement: 0,
         wallet_base: evm,
         wallet_polygon: evm,
         wallet_arbitrum: evm,
@@ -95,9 +70,9 @@ async function main() {
         whitelabel_brand_name: whiteLabel ? "Acme Shop" : null,
         whitelabel_accent_color: whiteLabel ? "#123456" : null,
         whitelabel_support_email: whiteLabel ? "help@acme.test" : null,
-      };
-      const cols = Object.keys(store);
-      await db.execute(`INSERT INTO merchants (${cols.join(", ")}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")})`, cols.map((k) => (store as any)[k]));
+      });
+      const ins = insertRow("merchants", store);
+      await db.execute(ins.text, ins.values);
       return (await db.queryOne<any>("SELECT * FROM merchants WHERE id = $1", [store.id]))!;
     };
     let n = 0;
@@ -162,7 +137,7 @@ async function main() {
     check(missing.status === 404, "an unknown or malformed id is 404");
   } finally {
     await drain();
-    await client.query("ROLLBACK");
+    await tx.rollback();
     const left = await client.query(
       `SELECT (SELECT COUNT(*)::int FROM users WHERE username LIKE 'e2e\\_wl\\_%') AS users,
               (SELECT COUNT(*)::int FROM fee_ledger WHERE id LIKE 'fl\\_e2e\\_%') AS ledger`

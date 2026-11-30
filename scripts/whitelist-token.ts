@@ -34,7 +34,8 @@ async function main(): Promise<void> {
     throw new Error(`Signer ${signer.address} is not the expected owner wallet ${EXPECTED_DEPLOYER_ADDRESS}.`);
   }
 
-  const router = await ethers.getContractAt("PayvifyRouter", routerAddress);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const router: any = await ethers.getContractAt("PayvifyRouter", routerAddress);
   const token = new ethers.Contract(
     tokenAddress,
     ["function symbol() view returns (string)", "function decimals() view returns (uint8)", "function name() view returns (string)"],

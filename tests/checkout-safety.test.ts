@@ -158,6 +158,47 @@ test("Bitcoin: the wallet fee note instead of the gas note, details behind the c
   assert.match(page, /41,800 sats/);
 });
 
+test("amounts made unique are shown to the payer exactly as they are expected", () => {
+  // Bitcoin: one satoshi added to the quote, shown to the last satoshi.
+  const btc = text(render({
+    ...base,
+    network: "bitcoin",
+    payment_family: "bitcoin",
+    network_name: "Bitcoin Mainnet",
+    chain_label: "UTXO Mainnet",
+    currency: "BTC",
+    pay_amount: "0.00041801",
+    pay_amount_units: "41801",
+    token_decimals: 8,
+    settlement_mode: "direct_p2p",
+    router_address: null,
+    fee_percent: 0,
+    explorer_url: "https://mempool.space",
+    merchant_wallet: "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4",
+  }));
+  assert.match(btc, /41,801 sats/);
+  assert.match(btc, /0\.00041801 BTC/);
+  // USDT on TRON: four decimals, as for every direct stablecoin transfer.
+  const tron = text(render({
+    ...base,
+    network: "tron",
+    payment_family: "tron",
+    network_name: "TRON Mainnet",
+    chain_label: "TRC-20",
+    currency: "USDT",
+    pay_amount: "25.0031",
+    pay_amount_units: "25003100",
+    settlement_mode: "direct_p2p",
+    router_address: null,
+    fee_percent: 0,
+    token_address: "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+    explorer_url: "https://tronscan.org",
+    merchant_wallet: "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+  }));
+  assert.match(tron, /Send exactly 25\.0031 USDT/);
+  assert.doesNotMatch(tron, /25\.00 USDT/, "never the rounded amount, which would not match");
+});
+
 test("Solana: SPL label, SOL gas, and the signature advice for exchange payments", () => {
   const page = text(render({
     ...base,

@@ -24,6 +24,27 @@ export const FEE_SETTLEMENT_ORDER_PREFIX = "FEE-";
 
 export type InvoiceKind = "payment" | "fee_settlement";
 
+/**
+ * What a ledger row records: `accrual` a fee owed on a payment that could not
+ * carry it on-chain, `surcharge` the white-label surcharge on a payment,
+ * `payment` a fee balance payment (negative), `adjustment` a correction by the
+ * operator (either sign).
+ */
+export type FeeLedgerKind = "accrual" | "payment" | "adjustment" | "surcharge";
+
+/** How each kind of ledger row is named to the merchant. */
+export const FEE_LEDGER_KIND_LABELS: Record<FeeLedgerKind, string> = {
+  accrual: "Fee owed on a payment",
+  surcharge: "White-label surcharge",
+  payment: "Fee balance payment",
+  adjustment: "Adjustment by Payvify",
+};
+
+/** Rows that belong to one customer payment, which the merchant can open. */
+export function feeLedgerKindRefersToPayment(kind: string): boolean {
+  return kind === "accrual" || kind === "surcharge";
+}
+
 export interface FeeBalanceState {
   /** Amount owed in USD, never negative. */
   balanceUsd: number;
@@ -66,6 +87,21 @@ export function owedFeePercentIfUncollected(params: {
   return fee;
 }
 
+/**
+ * Whether only a payment that is provably this invoice's may settle it.
+ *
+ * A fee balance payment (`fee_settlement`) goes into the platform's own
+ * address, and so does every other merchant's fee payment on that network.
+ * Accepting "at least the amount", as a store's own invoices do, would let one
+ * merchant settle their invoice with a transaction another merchant sent for
+ * theirs. Such an invoice is therefore settled only by a transaction bound to
+ * it (its Solana reference key or memo) or one for exactly its amount, which
+ * is unique among the open invoices on that address (unique-amounts.ts).
+ */
+export function requiresProvenOwnPayment(invoice: { kind?: string | null }): boolean {
+  return invoice.kind === "fee_settlement";
+}
+
 /** Whether two wallet addresses on a network are the same wallet. */
 export function isSameWallet(
   network: string,
@@ -87,20 +123,50 @@ export function isSameWallet(
 }
 
 /**
- * Whether a new invoice would settle with no on-chain fee, which is what the
- * balance limit pauses. Bitcoin always qualifies: an ordinary wallet cannot
- * split a payment between two recipients.
+ * Whether a new invoice can settle with no on-chain fee, which is what the
+ * balance limit pauses. `resolvedMode` is the settlement the invoice gets:
+ * `router_split` means the fee travels on-chain to the treasury.
+ *
+ * - TRON, Litecoin and Dogecoin are always paid straight to the merchant.
+ * - Bitcoin, in both modes. The split-output mode asks for a second output to
+ *   the treasury, but nothing enforces it: the checkout's QR code and an
+ *   exchange withdrawal pay the whole amount to the merchant, and that
+ *   payment is accepted with the fee added to the balance (see
+ *   matchUtxoPayment in bitcoin-verifier.ts). A small invoice also loses the
+ *   split to the dust limit when it is priced.
+ * - EVM carries it through the router; a direct transfer (no router, a token
+ *   the router does not take, or a native coin) does not.
+ * - Solana carries it as a second transfer when a treasury is configured; with
+ *   no valid treasury the whole payment goes to the merchant.
  */
 export function isFeeUncollectableRail(params: {
   network: string;
   family: "evm" | "solana" | "bitcoin" | "tron";
   resolvedMode: "router_split" | "direct_p2p";
 }): boolean {
-  // No ordinary wallet splits a UTXO payment or a TRON transfer between two
-  // recipients: the fee always goes on the balance.
-  if (params.family === "bitcoin" || params.family === "tron") return true;
-  if (params.family === "evm") return params.resolvedMode === "direct_p2p";
-  return false;
+  if (params.family === "tron" || params.family === "bitcoin") return true;
+  return params.resolvedMode !== "router_split";
+}
+
+/**
+ * The payment methods the balance limit pauses, and those it never touches,
+ * as the merchant is told them. Solana belongs to the second group only while
+ * it carries the fee on-chain (a Solana treasury is set); see
+ * `isFeeUncollectableRail`. Bitcoin is always paused, whatever `bitcoin`
+ * says: a QR code or exchange payment carries no fee output. The flag is
+ * still accepted so that older callers keep working.
+ */
+export function feeBalanceRailGroups(feeOnChain: {
+  bitcoin?: boolean;
+  solana: boolean;
+}): { paused: string[]; unaffected: string[] } {
+  const paused: string[] = ["Bitcoin"];
+  const unaffected: string[] = ["USDC and USDT through the Payvify router"];
+  paused.push("Litecoin", "Dogecoin", "TRON (USDT and TRX)", "ETH, POL and BNB");
+  if (feeOnChain.solana) unaffected.push("Solana");
+  else paused.push("Solana");
+  paused.push("Any coin sent by direct transfer");
+  return { paused, unaffected };
 }
 
 /** What a merchant or a payer is told when a rail is paused for an unpaid balance. */
@@ -113,6 +179,7 @@ export function feeBalanceDueMessage(params: {
     litecoin: "Litecoin payments",
     dogecoin: "Dogecoin payments",
     tron: "TRON payments",
+    solana: "Solana payments",
   };
   const rail = RAIL_NAMES[params.network] ?? "Direct transfers";
   return `${rail} are paused for this store: its Payvify fee balance has reached $${params.balanceUsd.toFixed(

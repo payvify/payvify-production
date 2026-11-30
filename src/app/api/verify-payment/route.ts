@@ -18,12 +18,12 @@ import {
 import { isValidAddressForScope } from "@/lib/address-validation";
 import { verifySolanaPayment } from "@/lib/solana-verifier";
 import { verifyTronPayment } from "@/lib/tron-verifier";
-import {
-  verifyBitcoinPayment,
-  type BitcoinFeeMode,
-} from "@/lib/bitcoin-verifier";
+import { verifyBitcoinPayment } from "@/lib/bitcoin-verifier";
 import { serializeInvoiceForApi } from "@/lib/invoices";
 import { isRailLocked } from "@/lib/invoice-rail";
+import { resolveFeeCollected } from "@/lib/invoice-verification";
+import { requiresProvenOwnPayment } from "@/lib/fee-ledger";
+import { ALL_SUPPORTED_NETWORKS } from "@/lib/chain-constants";
 import {
   getInvoiceVerificationWindow,
   isTxHashSettledOnAnotherInvoice,
@@ -267,6 +267,11 @@ export async function POST(request: Request) {
     );
   }
 
+  // A fee balance payment shares the platform's address with every other
+  // merchant's: only a transaction bound to it, or for exactly its amount,
+  // may settle it (see requiresProvenOwnPayment).
+  const provenOnly = requiresProvenOwnPayment(invoice);
+
   let finalStatus: "confirming" | "paid" = "confirming";
   let mempoolStatus: "mempool_unconfirmed" | undefined;
   let resolvedTxHash = cleanTxHash;
@@ -301,6 +306,7 @@ export async function POST(request: Request) {
       treasurySolanaAddress: invoice.treasury_wallet,
       invoiceId: invoice.id,
       createdAtIso: invoice.created_at,
+      requireExactUnlessBound: provenOnly,
     });
 
     if (solRes.amlBlocked) {
@@ -330,7 +336,9 @@ export async function POST(request: Request) {
           verified: false,
           status: invoice.status,
           error:
-            "Solana transaction could not be verified or does not match expected SPL mint, destination wallet, and exact atomic unit amounts.",
+            solRes.reason === "AMOUNT_MISMATCH"
+              ? "This Solana transfer does not carry this fee payment's reference and is not for its exact amount. A transfer made without the payment page's QR code or wallet button must be for exactly the amount shown."
+              : "Solana transaction could not be verified or does not match expected SPL mint, destination wallet, and exact atomic unit amounts.",
           code: solRes.reason || "ONCHAIN_VERIFICATION_FAILED",
         },
         { status: 422 }
@@ -358,6 +366,7 @@ export async function POST(request: Request) {
       createdAtIso: invoice.created_at,
       invoiceId: invoice.id,
       isTxAvailable,
+      exactAmount: provenOnly,
     });
     if (tronRes.amlBlocked) {
       await logSecurityEvent({
@@ -386,7 +395,9 @@ export async function POST(request: Request) {
           error:
             tronRes.reason === "TX_NOT_FINAL"
               ? "The TRON transaction is not final yet (about a minute after it is sent). Try again shortly."
-              : "The TRON transaction could not be verified, or it does not pay this invoice's amount to the merchant address.",
+              : tronRes.reason === "AMOUNT_MISMATCH"
+                ? "This TRON transaction is not for this fee payment's exact amount. A fee balance payment is matched only by the exact amount shown on its payment page."
+                : "The TRON transaction could not be verified, or it does not pay this invoice's amount to the merchant address.",
           code: tronRes.reason || "ONCHAIN_VERIFICATION_FAILED",
         },
         { status: 422 }
@@ -396,6 +407,10 @@ export async function POST(request: Request) {
     resolvedPayerWallet = tronRes.payerWallet ?? resolvedPayerWallet;
     resolvedConfirmations = 1;
     finalStatus = "paid";
+    resolvedFeeCollected = resolveFeeCollected({
+      network: invoice.network,
+      settlementMode: invoice.settlement_mode,
+    });
     if (tronRes.amlFlagged) {
       updatedMetadataJson = appendAmlFlagToInvoiceMetadata(
         invoice.metadata_json,
@@ -405,9 +420,8 @@ export async function POST(request: Request) {
     }
   } else if (invoice.network === "bitcoin" || invoice.network === "litecoin" || invoice.network === "dogecoin") {
     const runtime = await getRuntimeConfig();
-    // The split-output mode is Bitcoin's; Litecoin and Dogecoin pay directly.
-    const btcFeeMode: BitcoinFeeMode = invoice.network === "bitcoin" ? runtime.btcFeeMode : "direct_merchant_verified";
     const btcMinConf = runtime.confirmationsRequired[invoice.network];
+    const chainName = ALL_SUPPORTED_NETWORKS[invoice.network].shortName;
 
     const btcRes = await verifyBitcoinPayment({
       chain: invoice.network,
@@ -416,7 +430,8 @@ export async function POST(request: Request) {
       feePercent: Number(invoice.fee_percent),
       merchantBitcoinAddress: invoice.merchant_wallet,
       treasuryBitcoinAddress: invoice.treasury_wallet,
-      btcFeeMode,
+      // The fee mode this invoice was created with, never the live setting.
+      settlementMode: invoice.settlement_mode,
       btcMinConfirmations: btcMinConf,
       createdAtIso: invoice.created_at,
       invoiceId: invoice.id,
@@ -429,14 +444,13 @@ export async function POST(request: Request) {
         ipAddress: ip,
         userAgent: request.headers.get("user-agent"),
         severity: "critical",
-        details: `Blocked Bitcoin invoice ${invoice.id} settlement from screened input ${btcRes.payerWallet} (${btcRes.amlRiskCategory}).`,
+        details: `Blocked ${chainName} invoice ${invoice.id} settlement from screened input ${btcRes.payerWallet} (${btcRes.amlRiskCategory}).`,
       });
       return NextResponse.json(
         {
           verified: false,
           status: invoice.status,
-          error:
-            "Settlement verification rejected: sender Bitcoin UTXO matched automated AML/sanctions screening.",
+          error: `Settlement verification rejected: a ${chainName} input of this transaction matched automated AML/sanctions screening.`,
           code: "AML_ADDRESS_BLOCKED",
           risk_category: btcRes.amlRiskCategory,
         },
@@ -449,8 +463,7 @@ export async function POST(request: Request) {
         {
           verified: false,
           status: invoice.status,
-          error:
-            "Bitcoin transaction could not be verified or UTXO output satoshis do not match the merchant address.",
+          error: `The ${chainName} transaction could not be verified, or its outputs do not pay this invoice's amount to the merchant address.`,
           code: btcRes.reason || "ONCHAIN_VERIFICATION_FAILED",
         },
         { status: 422 }
@@ -460,6 +473,11 @@ export async function POST(request: Request) {
     resolvedTxHash = btcRes.txHash || cleanTxHash;
     resolvedPayerWallet = btcRes.payerWallet ?? resolvedPayerWallet;
     resolvedConfirmations = btcRes.confirmations ?? 0;
+    resolvedFeeCollected = resolveFeeCollected({
+      network: invoice.network,
+      settlementMode: invoice.settlement_mode,
+      verifierFeeCollected: btcRes.feeCollected,
+    });
     if (btcRes.status === "mempool_unconfirmed") {
       mempoolStatus = "mempool_unconfirmed";
       finalStatus = "confirming";

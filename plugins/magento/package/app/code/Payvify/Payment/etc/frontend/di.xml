@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Payvify crypto payments for Magento 2.
+ * Copyright (c) 2026 Payvify. MIT License, see LICENSE.txt.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!-- window.checkoutConfig.payment.payvify -->
+    <type name="Magento\Checkout\Model\CompositeConfigProvider">
+        <arguments>
+            <argument name="configProviders" xsi:type="array">
+                <item name="payvify_payment_config_provider" xsi:type="object">Payvify\Payment\Model\Ui\ConfigProvider</item>
+            </argument>
+        </arguments>
+    </type>
+</config>

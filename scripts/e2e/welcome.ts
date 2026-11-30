@@ -2,11 +2,16 @@
 // database transaction that is rolled back. Calls to Resend and Telegram are
 // answered locally and recorded (see _no-telegram.ts): no email or alert leaves
 // this machine, and no account, log row or setting is left behind.
+//
+// Accounts, logs, rate-limit counters and settings are temporary copies (see
+// _tx.ts; settings copied from the live table). The hourly email counter, the
+// Resend key and the email switch the test changes are rows of those copies,
+// so no live row is locked while a real registration may need it.
 import "./_no-telegram";
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
-import { Client } from "pg";
 import { Wallet } from "ethers";
+import { ACCOUNT_TABLES, openTestTransaction } from "./_tx";
 
 let failed = 0;
 function check(ok: boolean, label: string) {
@@ -24,23 +29,9 @@ async function drain() {
 }
 
 async function main() {
-  const client = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-  await client.connect();
-  await client.query("BEGIN");
-  await client.query("SET LOCAL statement_timeout = '60s'");
   // The registration route opens its own transaction: inside this one it becomes a savepoint.
-  let depth = 0;
-  const txClient = {
-    query: (sql: any, params?: any) => {
-      const text = typeof sql === "string" ? sql.trim().toUpperCase() : "";
-      if (text === "BEGIN") return client.query(`SAVEPOINT nested_${++depth}`);
-      if (text === "COMMIT") return client.query(`RELEASE SAVEPOINT nested_${depth--}`);
-      if (text === "ROLLBACK") return client.query(`ROLLBACK TO SAVEPOINT nested_${depth--}`);
-      return params === undefined ? client.query(sql) : client.query(sql, params);
-    },
-    release: () => undefined,
-  };
-  (globalThis as any).__payvifyPgPool = { query: txClient.query, connect: async () => txClient, on: () => undefined, end: async () => undefined };
+  const tx = await openTestTransaction({ shadow: [...ACCOUNT_TABLES, "system_settings"], copyRows: ["system_settings"] });
+  const client = tx.client;
 
   try {
     const db = await import("../../src/lib/db");
@@ -143,7 +134,8 @@ async function main() {
     check(!String(failLog?.details).includes(addrD), "without the address");
 
     console.log("[the hourly ceiling]");
-    await client.query(
+    // The counter row of the temporary rate_limits copy, not the live one.
+    await tx.q(
       `INSERT INTO rate_limits (key, count, reset_at) VALUES ('welcome_email:all', $1, $2)
        ON CONFLICT (key) DO UPDATE SET count = EXCLUDED.count, reset_at = EXCLUDED.reset_at`,
       [30, Date.now() + 3_600_000]
@@ -152,7 +144,7 @@ async function main() {
     const g = await register(`e2e-${tag}-g@example.com`);
     check(g.status === 201 && outbox().length === mark, "after 30 welcome emails in an hour, the next one waits");
     check((await logsFor(g.data.user_id)).some((r) => r.event_type === "WELCOME_EMAIL_RATE_LIMITED" && /per hour/.test(r.details)), "and says why in the log");
-    await client.query("DELETE FROM rate_limits WHERE key = 'welcome_email:all'");
+    await tx.q("DELETE FROM rate_limits WHERE key = 'welcome_email:all'");
 
     console.log("[switched off in the admin]");
     await db.setSystemSetting("welcome_email_enabled", "false");
@@ -160,18 +152,19 @@ async function main() {
     mark = outbox().length;
     const e = await register(`e2e-${tag}-e@example.com`);
     check(e.status === 201 && outbox().length === mark, "no email while the switch is off");
-    await client.query("DELETE FROM system_settings WHERE key = 'welcome_email_enabled'");
+    await tx.q("DELETE FROM system_settings WHERE key = 'welcome_email_enabled'");
     runtimeConfig.invalidateRuntimeConfigCache();
 
     console.log("[no Resend key at all]");
-    await client.query("UPDATE system_settings SET value = '' WHERE key = 'vault_resend_api_key_enc'");
+    // Blanked in the temporary settings copy only; the live vault row is never locked.
+    await tx.q("UPDATE system_settings SET value = '' WHERE key = 'vault_resend_api_key_enc'");
     runtimeConfig.invalidateRuntimeConfigCache();
     mark = outbox().length;
     const f = await register(`e2e-${tag}-f@example.com`);
     check(f.status === 201 && outbox().length === mark, "registration succeeds and nothing is sent");
   } finally {
     await drain();
-    await client.query("ROLLBACK");
+    await tx.rollback();
     const left = await client.query(
       `SELECT (SELECT COUNT(*)::int FROM users WHERE username LIKE 'e2e\\_welcome\\_%') AS users,
               (SELECT COUNT(*)::int FROM security_logs WHERE event_type LIKE 'WELCOME\\_EMAIL\\_%') AS logs,

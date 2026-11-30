@@ -1,0 +1,42 @@
+{# Payvify for OpenCart 1.0.0 (MIT, Copyright (c) 2026 Payvify). Values are escaped in the controller. #}
+<fieldset id="payvify-payment">
+  <legend>{{ title }}</legend>
+  <p>{{ description }}</p>
+  <p class="text-muted small mb-3">{{ text_redirect }}</p>
+  <div class="text-end">
+    <button type="button" id="button-confirm" data-payvify-url="{{ confirm_url }}" class="btn btn-primary">{{ button_confirm }}</button>
+  </div>
+</fieldset>
+<script type="text/javascript"><!--
+$('#button-confirm').on('click', function () {
+    var element = this;
+
+    $.ajax({
+        url: $(element).attr('data-payvify-url'),
+        type: 'post',
+        dataType: 'json',
+        beforeSend: function () {
+            $(element).button('loading');
+        },
+        success: function (json) {
+            if (json['redirect']) {
+                // Keep the button disabled while the browser leaves for the payment page.
+                location = json['redirect'];
+
+                return;
+            }
+
+            $(element).button('reset');
+
+            if (json['error']) {
+                $('#alert').prepend('<div class="alert alert-danger alert-dismissible"><i class="fa-solid fa-circle-exclamation"></i> ' + json['error'] + ' <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>');
+            }
+        },
+        error: function (xhr, ajaxOptions, thrownError) {
+            $(element).button('reset');
+
+            console.log(thrownError + "\r\n" + xhr.statusText + "\r\n" + xhr.responseText);
+        }
+    });
+});
+//--></script>

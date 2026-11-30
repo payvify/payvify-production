@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { queryOne, type MerchantRow } from "@/lib/db";
+import { checkRateLimit, queryOne, type MerchantRow } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/auth-server";
 import {
   BaseCreateInvoiceSchema,
-  CheckoutPausedError,
   createInvoiceForMerchant,
+  invoiceErrorResponse,
 } from "@/lib/invoices";
 
 const DashboardInvoiceSchema = BaseCreateInvoiceSchema.extend({
@@ -20,10 +20,36 @@ const DashboardInvoiceSchema = BaseCreateInvoiceSchema.extend({
   }
 });
 
+/** Invoices one signed-in user may create per minute from the dashboard. */
+const DASHBOARD_INVOICES_PER_MINUTE = 60;
+
+/**
+ * Creates an invoice from the dashboard for one of the signed-in user's
+ * stores. Asking again for an order that still has an open invoice with the
+ * same amount and payment method returns that invoice (200) instead of a
+ * second one (201), as the API does.
+ */
 export async function POST(request: Request) {
   const auth = await getAuthenticatedUser();
   if (!auth) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const limiter = await checkRateLimit(
+    `merchant_invoices:${auth.user.id}`,
+    DASHBOARD_INVOICES_PER_MINUTE,
+    60_000
+  );
+  if (!limiter.allowed) {
+    return NextResponse.json(
+      { error: "Too many invoices in a minute. Wait a moment and try again." },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(Math.max(1, Math.ceil((limiter.resetAt - Date.now()) / 1000))),
+        },
+      }
+    );
   }
 
   let body: unknown;
@@ -54,24 +80,14 @@ export async function POST(request: Request) {
   }
 
   try {
-    const { responsePayload } = await createInvoiceForMerchant(
+    const { responsePayload, reused } = await createInvoiceForMerchant(
       merchant,
-      parsed.data
+      parsed.data,
+      { reuseOpenOrderInvoice: true }
     );
-    return NextResponse.json(responsePayload, { status: 201 });
+    return NextResponse.json(responsePayload, { status: reused ? 200 : 201 });
   } catch (err) {
-    if (err instanceof CheckoutPausedError) {
-      return NextResponse.json(
-        { error: err.message, code: err.code },
-        { status: 503 }
-      );
-    }
-    return NextResponse.json(
-      {
-        error:
-          err instanceof Error ? err.message : "Failed to generate invoice.",
-      },
-      { status: 400 }
-    );
+    const { status, body: errorBody } = invoiceErrorResponse(err, "Failed to generate invoice.");
+    return NextResponse.json(errorBody, { status });
   }
 }

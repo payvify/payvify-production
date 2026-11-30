@@ -12,18 +12,33 @@ import {
   extractClientIp,
 } from "@/lib/security";
 import {
-  CheckoutPausedError,
   CreateInvoiceSchema,
   createInvoiceForMerchant,
+  invoiceErrorResponse,
 } from "@/lib/invoices";
 
+function retryAfterSeconds(resetAt: number): string {
+  return String(Math.max(1, Math.ceil((resetAt - Date.now()) / 1000)));
+}
+
+/**
+ * Creates an invoice for the store that owns the API key.
+ *
+ * Idempotent per request: while the store has an open invoice (pending, not
+ * expired) made by the same request, that invoice is returned with 200
+ * instead of a second one being created (201). The whole request must match:
+ * order_id, amount, amount_currency, network and currency (or the same
+ * customer-choice limits), callback_url, success_url, description and
+ * metadata. Two shops sharing one key send their own callback URLs, so they
+ * never get each other's invoice for the same order number.
+ */
 export async function POST(request: Request) {
   const ip = extractClientIp(request.headers);
   const rl = await checkRateLimit(`api_v1_inv:${ip}`, 120, 60_000);
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Rate limit exceeded. Try again shortly." },
-      { status: 429 }
+      { status: 429, headers: { "Retry-After": retryAfterSeconds(rl.resetAt) } }
     );
   }
 
@@ -92,24 +107,14 @@ export async function POST(request: Request) {
   }
 
   try {
-    const { responsePayload } = await createInvoiceForMerchant(
+    const { responsePayload, reused } = await createInvoiceForMerchant(
       merchant,
-      parsed.data
+      parsed.data,
+      { reuseOpenOrderInvoice: true }
     );
-    return NextResponse.json(responsePayload, { status: 201 });
+    return NextResponse.json(responsePayload, { status: reused ? 200 : 201 });
   } catch (err) {
-    if (err instanceof CheckoutPausedError) {
-      return NextResponse.json(
-        { error: err.message, code: err.code },
-        { status: 503 }
-      );
-    }
-    return NextResponse.json(
-      {
-        error:
-          err instanceof Error ? err.message : "Failed to create invoice.",
-      },
-      { status: 400 }
-    );
+    const { status, body: errorBody } = invoiceErrorResponse(err, "Failed to create invoice.");
+    return NextResponse.json(errorBody, { status });
   }
 }

@@ -76,6 +76,17 @@ function formatProficiencySchema(
   }
 }
 
+/**
+ * A dictionary label may name the number of guides with a `{count}`
+ * placeholder, which is replaced with the live count; the dictionaries never
+ * hold a fixed number. Labels without the placeholder are returned as they are.
+ */
+function withGuideCount(label: string, count: number | null): string {
+  // Without a count (the query failed), the number is left out rather than guessed.
+  if (count === null) return label.replace(/\s*\{count\}\s*/g, " ").trim();
+  return label.replace(/\{count\}/g, String(count));
+}
+
 function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;
   try {
@@ -263,6 +274,26 @@ export default async function GuideDetailPage({
       nextGuideBadgeLabel = handoff.label;
     }
   }
+
+  // The last guide of the curriculum links back to the hub with the number of
+  // live guides, counted from the rows (never a fixed number).
+  let liveGuideCount: number | null = null;
+  if (!nextGuide) {
+    try {
+      const countClause = buildLiveContentWhereClause(undefined, 1);
+      const liveRows = await query<Pick<GuideRow, "id" | "publish_status" | "scheduled_for">>(
+        `SELECT id, publish_status, scheduled_for FROM guides WHERE ${countClause.clause}`,
+        [countClause.nowIso]
+      );
+      liveGuideCount = filterLiveGuides(liveRows).length;
+    } catch {
+      liveGuideCount = null;
+    }
+  }
+  const browseAllLabel =
+    liveGuideCount !== null && liveGuideCount > 0
+      ? `Browse all ${liveGuideCount} ${liveGuideCount === 1 ? "guide" : "guides"} and tracks`
+      : "Browse all guides and tracks";
 
   const tocItems: GuideTocItem[] = [
     { id: "guide-overview", label: "Overview & Architecture" },
@@ -678,11 +709,11 @@ export default async function GuideDetailPage({
                   className="p-5 rounded-2xl bg-emerald-950/25 border border-emerald-500/40 hover:bg-emerald-950/40 transition-colors flex flex-col justify-between gap-2 sm:text-right"
                 >
                   <span className="inline-flex items-center sm:justify-end gap-1.5 text-xs font-mono text-emerald-300">
-                    <span>{dict.guides.curriculumCompleteLabel}</span>
+                    <span>{withGuideCount(dict.guides.curriculumCompleteLabel, liveGuideCount)}</span>
                     <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </span>
                   <span className="text-sm font-bold text-white leading-snug">
-                    Browse All 20 Operational Guides &amp; Tracks
+                    {browseAllLabel}
                   </span>
                 </Link>
               )}

@@ -1,11 +1,14 @@
 // The SEO changes end to end, inside one database transaction that is rolled
 // back: the stored titles and descriptions, the team bylines (with their
-// backups), the preview image route, the sitemap and robots.txt. Nothing is
-// left behind; the live rows are compared before and after.
+// backups), the preview image route, the sitemap and robots.txt.
+//
+// Articles, guides, the corrections backup and settings are temporary copies
+// of the live rows (see _tx.ts): every change is made to the copies, so no
+// live row or table is locked. The live rows are fingerprinted before and after.
 import "./_no-telegram";
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
-import { Client } from "pg";
+import { openTestTransaction } from "./_tx";
 
 let failed = 0;
 function check(ok: boolean, label: string) {
@@ -14,32 +17,19 @@ function check(ok: boolean, label: string) {
 }
 
 async function main() {
-  const client = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-  await client.connect();
+  const content = ["blog_posts", "guides", "content_corrections_backup", "system_settings"];
+  const tx = await openTestTransaction({ shadow: content, copyRows: content });
+  const client = tx.client;
+  // The live rows, named as public.<table> so the copies are not what is read.
   const fingerprint = async () =>
     (
       await client.query(
         `SELECT md5(string_agg(slug || meta_title || meta_description || author_name || COALESCE(author_role, '') || reviewer_name, '|' ORDER BY slug)) AS f
-         FROM (SELECT slug, meta_title, meta_description, author_name, author_role, reviewer_name FROM guides
-               UNION ALL SELECT slug, meta_title, meta_description, author_name, author_role, reviewer_name FROM blog_posts) x`
+         FROM (SELECT slug, meta_title, meta_description, author_name, author_role, reviewer_name FROM public.guides
+               UNION ALL SELECT slug, meta_title, meta_description, author_name, author_role, reviewer_name FROM public.blog_posts) x`
       )
     ).rows[0].f as string;
   const before = await fingerprint();
-  await client.query("BEGIN");
-  await client.query("SET LOCAL statement_timeout = '60s'");
-  await client.query("SET LOCAL lock_timeout = '3s'");
-  let depth = 0;
-  const txClient = {
-    query: (sql: any, params?: any) => {
-      const text = typeof sql === "string" ? sql.trim().toUpperCase() : "";
-      if (text === "BEGIN") return client.query(`SAVEPOINT nested_${++depth}`);
-      if (text === "COMMIT") return client.query(`RELEASE SAVEPOINT nested_${depth--}`);
-      if (text === "ROLLBACK") return client.query(`ROLLBACK TO SAVEPOINT nested_${depth--}`);
-      return params === undefined ? client.query(sql) : client.query(sql, params);
-    },
-    release: () => undefined,
-  };
-  (globalThis as any).__payvifyPgPool = { query: txClient.query, connect: async () => txClient, on: () => undefined, end: async () => undefined };
 
   try {
     const db = await import("../../src/lib/db");
@@ -121,7 +111,17 @@ async function main() {
     check(entries.every((e) => !("alternates" in e) || !e.alternates), "no ?hl= language alternates in the sitemap");
     check(!entries.some((e) => e.url.endsWith("/login")), "the sign-in page is not in the sitemap");
     const home = entries.find((e) => e.url === "https://payvify.io/");
-    check(Boolean(home) && new Date(home!.lastModified as Date).toISOString() === "2026-11-30T00:00:00.000Z", "a page's date is its last revision, not the time of the request");
+    // A revision date is fixed: the same on a second build a moment later, and not "now".
+    await new Promise((r) => setTimeout(r, 1100));
+    const homeAgain = (await sitemapModule.default()).find((e) => e.url === "https://payvify.io/");
+    const homeDate = home ? new Date(home.lastModified as Date).getTime() : NaN;
+    check(
+      Boolean(home) &&
+        Number.isFinite(homeDate) &&
+        homeDate === new Date(homeAgain?.lastModified as Date).getTime() &&
+        homeDate <= Date.now(),
+      `a page's date is its last revision (${Number.isFinite(homeDate) ? new Date(homeDate).toISOString() : "none"}), not the time of the request`
+    );
     const robotsModule = await import("../../src/app/robots");
     const robots = robotsModule.default();
     check(!("host" in robots) || !robots.host, "robots.txt has no Host line");
@@ -138,7 +138,7 @@ async function main() {
     const forged = await og.GET(new Request("https://payvify.io/og?t=Send%201%20BTC%20to%20me&k=Official&s=forged"));
     check(forged.status === 200, "a forged title gets the generic card, not an error");
   } finally {
-    await client.query("ROLLBACK");
+    await tx.rollback();
     const after = await fingerprint();
     console.log(`rolled back — stored titles, descriptions and bylines unchanged: ${after === before}`);
     if (after !== before) failed++;

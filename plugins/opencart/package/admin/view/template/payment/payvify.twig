@@ -1,0 +1,234 @@
+{# Payvify for OpenCart 1.0.0 (MIT, Copyright (c) 2026 Payvify). Dynamic values are escaped in the controller. #}
+{{ header }}{{ column_left }}
+<div id="content">
+  <div class="page-header">
+    <div class="container-fluid">
+      <div class="float-end">
+        <button type="submit" form="form-payment" data-bs-toggle="tooltip" title="{{ button_save }}" aria-label="{{ button_save }}" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i></button>
+        <a href="{{ back }}" data-bs-toggle="tooltip" title="{{ button_back }}" aria-label="{{ button_back }}" class="btn btn-light"><i class="fa-solid fa-reply"></i></a>
+      </div>
+      <h1>{{ heading_title }}</h1>
+      <ol class="breadcrumb">
+        {% for breadcrumb in breadcrumbs %}
+          <li class="breadcrumb-item"><a href="{{ breadcrumb.href }}">{{ breadcrumb.text }}</a></li>
+        {% endfor %}
+      </ol>
+    </div>
+  </div>
+  <div class="container-fluid">
+    {% for notice in notices %}
+      <div class="alert alert-{{ notice.type }}" role="status"><i class="fa-solid fa-circle-info"></i> {{ notice.text }}</div>
+    {% endfor %}
+    <div class="card">
+      <div class="card-header"><i class="fa-solid fa-pencil"></i> {{ text_edit }}</div>
+      <div class="card-body">
+        <form id="form-payment" action="{{ save }}" method="post" data-oc-toggle="ajax">
+          <fieldset>
+            <legend>{{ text_connection }}</legend>
+            <div class="row mb-3 required">
+              <label for="input-api-key" class="col-sm-2 col-form-label">{{ entry_api_key }}</label>
+              <div class="col-sm-10">
+                <input type="password" name="payment_payvify_api_key" value="" placeholder="{% if api_key_saved %}{{ api_key_hint }}{% else %}pvf_live_...{% endif %}" id="input-api-key" class="form-control" autocomplete="new-password" spellcheck="false" aria-describedby="help-api-key"/>
+                <div id="help-api-key" class="form-text">{{ api_key_hint }} {{ help_api_key }}</div>
+                <div id="error-api-key" class="invalid-feedback"></div>
+              </div>
+            </div>
+            <div class="row mb-3 required">
+              <label for="input-webhook-secret" class="col-sm-2 col-form-label">{{ entry_webhook_secret }}</label>
+              <div class="col-sm-10">
+                <input type="password" name="payment_payvify_webhook_secret" value="" placeholder="{% if webhook_secret_saved %}{{ webhook_secret_hint }}{% else %}whsec_...{% endif %}" id="input-webhook-secret" class="form-control" autocomplete="new-password" spellcheck="false" aria-describedby="help-webhook-secret"/>
+                <div id="help-webhook-secret" class="form-text">{{ webhook_secret_hint }} {{ help_webhook_secret }}</div>
+                <div id="error-webhook-secret" class="invalid-feedback"></div>
+              </div>
+            </div>
+            <div class="row mb-3">
+              <label for="input-url" class="col-sm-2 col-form-label">{{ entry_url }}</label>
+              <div class="col-sm-10">
+                <input type="url" name="payment_payvify_url" value="{{ payment_payvify_url }}" placeholder="https://payvify.io" id="input-url" class="form-control" spellcheck="false" aria-describedby="help-url"/>
+                <div id="help-url" class="form-text">{{ help_url }}</div>
+                <div id="error-url" class="invalid-feedback"></div>
+              </div>
+            </div>
+            <div class="row mb-3">
+              <div class="col-sm-10 offset-sm-2">
+                <button type="submit" form="form-payment" formaction="{{ test }}" class="btn btn-outline-primary"><i class="fa-solid fa-plug"></i> {{ button_test }}</button>
+              </div>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>{{ text_checkout }}</legend>
+            <div class="row mb-3">
+              <label for="input-status" class="col-sm-2 col-form-label">{{ entry_status }}</label>
+              <div class="col-sm-10">
+                <div class="form-check form-switch form-switch-lg">
+                  <input type="hidden" name="payment_payvify_status" value="0"/>
+                  <input type="checkbox" name="payment_payvify_status" value="1" id="input-status" class="form-check-input" aria-describedby="help-status"{% if payment_payvify_status %} checked{% endif %}/>
+                </div>
+                <div id="help-status" class="form-text">{{ help_status }}</div>
+              </div>
+            </div>
+            <div class="row mb-3 required">
+              <label for="input-title" class="col-sm-2 col-form-label">{{ entry_title }}</label>
+              <div class="col-sm-10">
+                <input type="text" name="payment_payvify_title" value="{{ payment_payvify_title }}" maxlength="64" id="input-title" class="form-control" aria-describedby="help-title"/>
+                <div id="help-title" class="form-text">{{ help_title }}</div>
+                <div id="error-title" class="invalid-feedback"></div>
+              </div>
+            </div>
+            <div class="row mb-3">
+              <label for="input-description" class="col-sm-2 col-form-label">{{ entry_description }}</label>
+              <div class="col-sm-10">
+                <textarea name="payment_payvify_description" rows="3" maxlength="500" id="input-description" class="form-control" aria-describedby="help-description">{{ payment_payvify_description }}</textarea>
+                <div id="help-description" class="form-text">{{ help_description }}</div>
+                <div id="error-description" class="invalid-feedback"></div>
+              </div>
+            </div>
+            <div class="row mb-3">
+              <label for="input-rail" class="col-sm-2 col-form-label">{{ entry_rail }}</label>
+              <div class="col-sm-10">
+                <select name="payment_payvify_rail" id="input-rail" class="form-select" aria-describedby="help-rail">
+                  {% for rail in rails %}
+                    <option value="{{ rail.value }}"{% if rail.value == payment_payvify_rail %} selected{% endif %}>{{ rail.text }}</option>
+                  {% endfor %}
+                </select>
+                <div id="help-rail" class="form-text">{{ help_rail }}</div>
+                <div id="error-rail" class="invalid-feedback"></div>
+              </div>
+            </div>
+            <div class="row mb-3">
+              <label for="input-geo-zone" class="col-sm-2 col-form-label">{{ entry_geo_zone }}</label>
+              <div class="col-sm-10">
+                <select name="payment_payvify_geo_zone_id" id="input-geo-zone" class="form-select" aria-describedby="help-geo-zone">
+                  <option value="0">{{ text_all_zones }}</option>
+                  {% for geo_zone in geo_zones %}
+                    <option value="{{ geo_zone.geo_zone_id }}"{% if geo_zone.geo_zone_id == payment_payvify_geo_zone_id %} selected{% endif %}>{{ geo_zone.name }}</option>
+                  {% endfor %}
+                </select>
+                <div id="help-geo-zone" class="form-text">{{ help_geo_zone }}</div>
+                <div id="error-geo-zone" class="invalid-feedback"></div>
+              </div>
+            </div>
+            <div class="row mb-3">
+              <label for="input-sort-order" class="col-sm-2 col-form-label">{{ entry_sort_order }}</label>
+              <div class="col-sm-10">
+                <input type="text" name="payment_payvify_sort_order" value="{{ payment_payvify_sort_order }}" inputmode="numeric" id="input-sort-order" class="form-control"/>
+                <div id="error-sort-order" class="invalid-feedback"></div>
+              </div>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>{{ text_orders }}</legend>
+            <div class="row mb-3">
+              <label for="input-order-status" class="col-sm-2 col-form-label">{{ entry_order_status }}</label>
+              <div class="col-sm-10">
+                <select name="payment_payvify_order_status_id" id="input-order-status" class="form-select" aria-describedby="help-order-status">
+                  {% for order_status in order_statuses %}
+                    <option value="{{ order_status.order_status_id }}"{% if order_status.order_status_id == payment_payvify_order_status_id %} selected{% endif %}>{{ order_status.name }}</option>
+                  {% endfor %}
+                </select>
+                <div id="help-order-status" class="form-text">{{ help_order_status }}</div>
+                <div id="error-order-status" class="invalid-feedback"></div>
+              </div>
+            </div>
+            <div class="row mb-3">
+              <label for="input-paid-status" class="col-sm-2 col-form-label">{{ entry_paid_status }}</label>
+              <div class="col-sm-10">
+                <select name="payment_payvify_paid_status_id" id="input-paid-status" class="form-select" aria-describedby="help-paid-status">
+                  {% for order_status in order_statuses %}
+                    <option value="{{ order_status.order_status_id }}"{% if order_status.order_status_id == payment_payvify_paid_status_id %} selected{% endif %}>{{ order_status.name }}</option>
+                  {% endfor %}
+                </select>
+                <div id="help-paid-status" class="form-text">{{ help_paid_status }}</div>
+                <div id="error-paid-status" class="invalid-feedback"></div>
+              </div>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>{{ text_checks }}</legend>
+            <div class="row mb-3">
+              <label for="input-webhook-url" class="col-sm-2 col-form-label">{{ entry_webhook_url }}</label>
+              <div class="col-sm-10">
+                <div class="input-group">
+                  <input type="text" value="{{ webhook_url }}" id="input-webhook-url" class="form-control" readonly aria-describedby="help-webhook-url"/>
+                  <button type="button" class="btn btn-outline-secondary" data-payvify-copy="#input-webhook-url" data-copied="{{ text_copied }}">{{ text_copy }}</button>
+                </div>
+                <div id="help-webhook-url" class="form-text">{{ help_webhook_url }}</div>
+              </div>
+            </div>
+            <div class="row mb-3">
+              <div class="col-sm-2 col-form-label fw-bold">{{ entry_opencart_cron }}</div>
+              <div class="col-sm-10">
+                <p class="form-control-plaintext mb-1">{{ cron_status }}</p>
+                <div class="form-text">{{ help_opencart_cron }}</div>
+              </div>
+            </div>
+            {% if cron_url %}
+              <div class="row mb-3">
+                <label for="input-cron-url" class="col-sm-2 col-form-label">{{ entry_cron_url }}</label>
+                <div class="col-sm-10">
+                  <div class="input-group">
+                    <input type="text" value="{{ cron_url }}" id="input-cron-url" class="form-control" readonly aria-describedby="help-cron-url"/>
+                    <button type="button" class="btn btn-outline-secondary" data-payvify-copy="#input-cron-url" data-copied="{{ text_copied }}">{{ text_copy }}</button>
+                  </div>
+                  <div id="help-cron-url" class="form-text">{{ help_cron_url }}</div>
+                </div>
+              </div>
+            {% endif %}
+            <div class="row mb-3">
+              <label for="input-debug" class="col-sm-2 col-form-label">{{ entry_debug }}</label>
+              <div class="col-sm-10">
+                <div class="form-check form-switch form-switch-lg">
+                  <input type="hidden" name="payment_payvify_debug" value="0"/>
+                  <input type="checkbox" name="payment_payvify_debug" value="1" id="input-debug" class="form-check-input" aria-describedby="help-debug"{% if payment_payvify_debug %} checked{% endif %}/>
+                </div>
+                <div id="help-debug" class="form-text">{{ help_debug }}</div>
+              </div>
+            </div>
+          </fieldset>
+        </form>
+      </div>
+    </div>
+    <div class="card mt-3">
+      <div class="card-header"><i class="fa-solid fa-file-lines"></i> {{ text_log }}</div>
+      <div class="card-body">
+        {% if log %}
+          <pre class="bg-light border rounded p-2 small" style="max-height: 320px; overflow: auto; white-space: pre-wrap;" tabindex="0">{{ log }}</pre>
+        {% else %}
+          <p class="text-muted">{{ text_log_empty }}</p>
+        {% endif %}
+        <form id="form-payvify-log" action="{{ clear_log }}" method="post" data-oc-toggle="ajax">
+          <button type="submit" class="btn btn-outline-danger btn-sm"><i class="fa-solid fa-eraser"></i> {{ button_clear_log }}</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+<script type="text/javascript"><!--
+$('[data-payvify-copy]').on('click', function () {
+    var button = this;
+    var input = document.querySelector($(button).attr('data-payvify-copy'));
+
+    if (!input) {
+        return;
+    }
+
+    var done = function () {
+        var label = button.textContent;
+
+        button.textContent = $(button).attr('data-copied');
+
+        setTimeout(function () {
+            button.textContent = label;
+        }, 1500);
+    };
+
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(input.value).then(done);
+    } else {
+        input.select();
+        document.execCommand('copy');
+        done();
+    }
+});
+//--></script>
+{{ footer }}

@@ -1,19 +1,37 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
-  Ban,
-  ShieldCheck,
   ExternalLink,
   Download,
   AlertTriangle,
   Save,
   Loader2,
   FileCheck2,
+  Users,
 } from "lucide-react";
 import type { InvoiceRow, SecurityLogRow } from "@/lib/db";
+import {
+  describeSystemControlsChanges,
+  mergeUntouched,
+  planSystemControlsPatch,
+  type SystemControlsValues,
+} from "@/lib/admin-networks-view";
+import { AdminActionProvider } from "@/components/admin-merchants/AdminActionProvider";
+import { ConfirmActionButton } from "@/components/admin-merchants/ConfirmActionButton";
+
+function shortWallet(value: string): string {
+  const clean = (value || "").trim();
+  return clean.length > 18 ? `${clean.slice(0, 8)}...${clean.slice(-6)}` : clean;
+}
+
+function joinedDate(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
+}
 
 export interface AdminUserSummary {
   id: string;
@@ -32,11 +50,35 @@ export interface AdminUserSummary {
 }
 
 export interface InitialSystemState {
+  /** Checkout is paused (maintenance_mode or maintenance_checkout_paused). */
   maintenanceMode: boolean;
   maintenanceMessage: string;
   termsVersion: string;
   privacyVersion: string;
   cookiePolicyVersion: string;
+}
+
+function systemControlsFrom(state: InitialSystemState): SystemControlsValues {
+  return {
+    paused: Boolean(state.maintenanceMode),
+    message: state.maintenanceMessage ?? "",
+    termsVersion: state.termsVersion ?? "",
+    privacyVersion: state.privacyVersion ?? "",
+    cookiePolicyVersion: state.cookiePolicyVersion ?? "",
+  };
+}
+
+/** What the server answered after a save, with the submitted values where a field is missing. */
+function savedSystemControls(data: Record<string, unknown>, submitted: SystemControlsValues): SystemControlsValues {
+  const text = (value: unknown, fallback: string) => (typeof value === "string" ? value : fallback);
+  return {
+    paused:
+      typeof data.maintenance_checkout_paused === "boolean" ? data.maintenance_checkout_paused : submitted.paused,
+    message: text(data.maintenance_message, submitted.message),
+    termsVersion: text(data.terms_version, submitted.termsVersion),
+    privacyVersion: text(data.privacy_version, submitted.privacyVersion),
+    cookiePolicyVersion: text(data.cookie_policy_version, submitted.cookiePolicyVersion),
+  };
 }
 
 export function AdminOverviewClient({
@@ -59,97 +101,97 @@ export function AdminOverviewClient({
   };
   systemState: InitialSystemState;
   merchants: AdminUserSummary[];
-  recentInvoices: Array<InvoiceRow & { merchant_name: string }>;
+  /** `merchant_user_id`, when the page sends it, links the store to its owner's account page. */
+  recentInvoices: Array<InvoiceRow & { merchant_name: string; merchant_user_id?: string | null }>;
   securityLogs: SecurityLogRow[];
 }) {
   const router = useRouter();
   const [subTab, setSubTab] = useState<"merchants" | "invoices" | "logs">(
     "merchants"
   );
-  const [busyId, setBusyId] = useState<string | null>(null);
 
-  const [maintenanceMode, setMaintenanceMode] = useState(
-    systemState.maintenanceMode
-  );
-  const [maintenanceMessage, setMaintenanceMessage] = useState(
-    systemState.maintenanceMessage
-  );
-  const [termsVersion, setTermsVersion] = useState(systemState.termsVersion);
-  const [privacyVersion, setPrivacyVersion] = useState(
-    systemState.privacyVersion
-  );
-  const [cookiePolicyVersion, setCookiePolicyVersion] = useState(
-    systemState.cookiePolicyVersion
-  );
+  // What the form shows and the server values it last synced to (baseline),
+  // kept in one state so they always move together. Only the fields that
+  // differ from the baseline are sent, so this tab can never undo a pause or
+  // a message set in Kill-Switches & Fees.
+  const [sys, setSys] = useState<{ baseline: SystemControlsValues; form: SystemControlsValues }>(() => {
+    const values = systemControlsFrom(systemState);
+    return { baseline: values, form: values };
+  });
+  const sysForm = sys.form;
+  const sysBaseline = sys.baseline;
+  const setSysField = <K extends keyof SystemControlsValues>(key: K, value: SystemControlsValues[K]) =>
+    setSys((prev) => ({ ...prev, form: { ...prev.form, [key]: value } }));
+
+  // Every admin tab stays mounted, and router.refresh() keeps client state:
+  // after a change on any tab, the fields the admin has not touched here
+  // take the server's new value; the admin's own unsaved edits stay.
+  const systemPropsKey = JSON.stringify(systemControlsFrom(systemState));
+  useEffect(() => {
+    const incoming = JSON.parse(systemPropsKey) as SystemControlsValues;
+    setSys((prev) => ({ baseline: incoming, form: mergeUntouched(prev.form, prev.baseline, incoming) }));
+  }, [systemPropsKey]);
+
   const [savingSystem, setSavingSystem] = useState(false);
   const [systemNotice, setSystemNotice] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
 
-  const moderateUser = async (
-    userId: string,
-    patch: { is_verified?: boolean; status?: "active" | "banned" }
-  ) => {
-    setBusyId(userId);
-    setSystemNotice(null);
-    try {
-      const res = await fetch("/api/admin/merchants", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ user_id: userId, ...patch }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setSystemNotice({
-          type: "error",
-          text: (data as { error?: string }).error || "The account could not be updated.",
-        });
-        return;
-      }
-      router.refresh();
-    } catch {
-      setSystemNotice({ type: "error", text: "Network error: the account was not updated." });
-    } finally {
-      setBusyId(null);
-    }
-  };
+  const pendingPlan = planSystemControlsPatch(sysBaseline, sysForm);
+  const systemDirty = !pendingPlan.ok || Object.keys(pendingPlan.payload).length > 0;
+  const pauseChanged = sysForm.paused !== sysBaseline.paused;
 
   const handleSaveSystemControls = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSavingSystem(true);
     setSystemNotice(null);
+    const submitted = sysForm;
+    const plan = planSystemControlsPatch(sysBaseline, submitted);
+    if (!plan.ok) {
+      setSystemNotice({ type: "error", text: plan.error });
+      return;
+    }
+    if (Object.keys(plan.payload).length === 0) {
+      setSystemNotice({ type: "success", text: "Nothing changed, so nothing was saved." });
+      return;
+    }
+
+    setSavingSystem(true);
     try {
       const res = await fetch("/api/admin/system", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          maintenance_mode: maintenanceMode,
-          // Checkout is paused while either flag is on: both follow this switch.
-          maintenance_checkout_paused: maintenanceMode,
-          maintenance_message: maintenanceMessage,
-          terms_version: termsVersion,
-          privacy_version: privacyVersion,
-          cookie_policy_version: cookiePolicyVersion,
-        }),
+        body: JSON.stringify(plan.payload),
       });
-      const data = await res.json().catch(() => ({}));
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok) {
         setSystemNotice({
           type: "error",
-          text: data.error || "Failed to update system controls.",
+          text: typeof data.error === "string" && data.error ? data.error : "Failed to update system controls.",
         });
         return;
       }
+      const saved = savedSystemControls(data, submitted);
+      // Edits typed while the request ran stay; everything else is the server's.
+      setSys((prev) => ({ baseline: saved, form: mergeUntouched(prev.form, submitted, saved) }));
+      const changed = Array.isArray(data.changed_keys)
+        ? describeSystemControlsChanges(data.changed_keys.map(String), saved)
+        : plan.described;
+      const pauseSaved = changed.some((c) => c === "checkout paused" || c === "checkout resumed");
       setSystemNotice({
         type: "success",
-        text: "System maintenance state and legal policy versions saved and logged to audit trail.",
+        text:
+          changed.length === 0
+            ? "The server already had these values, so nothing was changed."
+            : `Saved: ${changed.join(", ")}.${
+                pauseSaved ? " New invoices follow it at once; open invoices are still verified." : ""
+              } The change is in the audit trail.`,
       });
       router.refresh();
     } catch {
       setSystemNotice({
         type: "error",
-        text: "Network error updating system controls.",
+        text: "Network error: the system controls were not saved.",
       });
     } finally {
       setSavingSystem(false);
@@ -157,6 +199,7 @@ export function AdminOverviewClient({
   };
 
   return (
+    <AdminActionProvider>
     <div className="space-y-8">
       {/* Analytics KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -221,29 +264,35 @@ export function AdminOverviewClient({
             <div className="flex items-center gap-2.5">
               <AlertTriangle
                 className={`w-5 h-5 ${
-                  maintenanceMode ? "text-amber-400" : "text-emerald-400"
+                  sysForm.paused ? "text-amber-400" : "text-emerald-400"
                 }`}
+                aria-hidden="true"
               />
               <div>
                 <h2 className="text-base font-bold text-white">
                   Global Maintenance Mode & Legal Policy Versioning
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Pause new invoice creation during upgrades while preserving active on-chain verifications, or bump policy versions.
+                  Pause new invoice creation during upgrades while preserving active on-chain verifications, or bump policy versions. The pause is the same switch as in Kill-Switches &amp; Fees; only the fields you change here are saved.
                 </p>
               </div>
             </div>
 
-            <label className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-carbon-950 border border-slate-800 cursor-pointer text-xs font-bold text-white">
+            <label
+              className={`inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-carbon-950 border cursor-pointer text-xs font-bold text-white ${
+                pauseChanged ? "border-amber-400/60" : "border-slate-800"
+              }`}
+            >
               <input
                 type="checkbox"
-                checked={maintenanceMode}
-                onChange={(e) => setMaintenanceMode(e.target.checked)}
+                checked={sysForm.paused}
+                onChange={(e) => setSysField("paused", e.target.checked)}
                 className="w-4 h-4 accent-amber-400"
               />
               <span>
-                {maintenanceMode ? "Maintenance ACTIVE" : "System Operational"}
+                {sysForm.paused ? "Maintenance ACTIVE" : "System Operational"}
               </span>
+              {pauseChanged && <span className="font-normal text-amber-300">(not saved)</span>}
             </label>
           </div>
 
@@ -270,49 +319,68 @@ export function AdminOverviewClient({
             <input
               id="maintenance-msg-input"
               type="text"
-              value={maintenanceMessage}
-              onChange={(e) => setMaintenanceMessage(e.target.value)}
-              className="w-full px-3.5 py-2 rounded-xl bg-carbon-950 border border-slate-800 text-xs text-slate-200"
+              maxLength={500}
+              value={sysForm.message}
+              onChange={(e) => setSysField("message", e.target.value)}
+              className={`w-full px-3.5 py-2 rounded-xl bg-carbon-950 border text-xs text-slate-200 ${
+                sysForm.message.trim() !== sysBaseline.message.trim() ? "border-amber-400/60" : "border-slate-800"
+              }`}
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+              <label
+                htmlFor="overview-terms-version"
+                className="block text-[11px] font-semibold text-slate-400 mb-1"
+              >
                 Terms Version (/terms)
               </label>
               <input
+                id="overview-terms-version"
                 type="text"
-                value={termsVersion}
-                onChange={(e) => setTermsVersion(e.target.value)}
+                maxLength={20}
+                value={sysForm.termsVersion}
+                onChange={(e) => setSysField("termsVersion", e.target.value)}
                 className="w-full px-3 py-1.5 rounded-lg bg-carbon-950 border border-slate-800 text-xs font-mono text-white"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+              <label
+                htmlFor="overview-privacy-version"
+                className="block text-[11px] font-semibold text-slate-400 mb-1"
+              >
                 Privacy Version (/privacy)
               </label>
               <input
+                id="overview-privacy-version"
                 type="text"
-                value={privacyVersion}
-                onChange={(e) => setPrivacyVersion(e.target.value)}
+                maxLength={20}
+                value={sysForm.privacyVersion}
+                onChange={(e) => setSysField("privacyVersion", e.target.value)}
                 className="w-full px-3 py-1.5 rounded-lg bg-carbon-950 border border-slate-800 text-xs font-mono text-white"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+              <label
+                htmlFor="overview-cookie-version"
+                className="block text-[11px] font-semibold text-slate-400 mb-1"
+              >
                 Cookie Version (Re-prompts Consent)
               </label>
               <input
+                id="overview-cookie-version"
                 type="text"
-                value={cookiePolicyVersion}
-                onChange={(e) => setCookiePolicyVersion(e.target.value)}
+                maxLength={20}
+                value={sysForm.cookiePolicyVersion}
+                onChange={(e) => setSysField("cookiePolicyVersion", e.target.value)}
                 className="w-full px-3 py-1.5 rounded-lg bg-carbon-950 border border-slate-800 text-xs font-mono text-emerald-300"
               />
             </div>
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {systemDirty && <span className="text-[11px] text-amber-300">Unsaved changes</span>}
             <button
               type="submit"
               disabled={savingSystem}
@@ -336,10 +404,10 @@ export function AdminOverviewClient({
               <span>Disaster Recovery Snapshot</span>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Export a complete sanitized JSON snapshot of <code className="font-mono text-emerald-300">PostgreSQL</code> including invoices, stores, masked RPC pools, ad slots, blog articles, and admin audit logs.
+              Export a sanitized JSON snapshot of <code className="font-mono text-emerald-300">PostgreSQL</code>: accounts (with Telegram and referral fields), stores with all payout addresses and white-label settings, invoices, the fee ledger, webhook deliveries, affiliate records, security and admin audit logs, contact messages, AML lists, content, settings and masked RPC pools. Large tables keep their newest rows; the file lists any table that reached its cap.
             </p>
             <div className="p-3 rounded-xl bg-carbon-950 border border-slate-800 text-[11px] text-slate-400 leading-relaxed">
-              <strong className="text-slate-200">Zero-Secret Guarantee:</strong> Password hashes, <code className="font-mono">pvf_user_</code> / <code className="font-mono">pvf_live_</code> ciphertexts, webhook HMAC secrets, and raw RPC API keys are stripped prior to serialization.
+              <strong className="text-slate-200">No secrets:</strong> password and personal key hashes, encrypted emails, <code className="font-mono">pvf_live_</code> API keys, webhook secrets and signatures, Vault and 2FA secrets, visitor and IP hashes, and raw RPC URLs are left out.
             </div>
           </div>
 
@@ -355,7 +423,7 @@ export function AdminOverviewClient({
       </div>
 
       {/* Sub-tabs */}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {[
           { id: "merchants", label: `Merchants (${merchants.length})` },
           {
@@ -380,6 +448,14 @@ export function AdminOverviewClient({
             {t.label}
           </button>
         ))}
+        <Link
+          href="/admin/merchants"
+          data-tour="admin-overview-merchant-directory"
+          className="sm:ml-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-carbon-900 text-emerald-300 border border-emerald-500/35 hover:border-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"
+        >
+          <Users className="w-3.5 h-3.5" aria-hidden="true" />
+          Open merchant directory
+        </Link>
       </div>
 
       {subTab === "merchants" && (
@@ -397,13 +473,15 @@ export function AdminOverviewClient({
                 <th>Stores</th>
                 <th>2FA</th>
                 <th>Status</th>
+                <th>Joined</th>
+                <th>Default wallet</th>
                 <th>Controls</th>
               </tr>
             </thead>
             <tbody>
               {merchants.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="text-center py-8 text-slate-400">
+                  <td colSpan={8} className="text-center py-8 text-slate-400">
                     No merchant accounts registered yet.
                   </td>
                 </tr>
@@ -412,7 +490,12 @@ export function AdminOverviewClient({
                   <tr key={m.id}>
                     <th scope="row">
                       <div className="flex items-center gap-2">
-                        <span>{m.username}</span>
+                        <Link
+                          href={`/admin/merchants/${encodeURIComponent(m.id)}`}
+                          className="text-emerald-300 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 rounded"
+                        >
+                          {m.username}
+                        </Link>
                         {m.is_verified === 1 && (
                           <CheckCircle2
                             className="w-3.5 h-3.5 text-emerald-400"
@@ -452,36 +535,63 @@ export function AdminOverviewClient({
                         {m.status}
                       </span>
                     </td>
+                    <td data-label="Joined" className="font-mono text-xs whitespace-nowrap">
+                      {joinedDate(m.created_at)}
+                    </td>
+                    <td data-label="Default wallet" className="font-mono text-xs">
+                      {m.default_payout_wallet ? (
+                        <span title={m.default_payout_wallet}>{shortWallet(m.default_payout_wallet)}</span>
+                      ) : (
+                        <span className="text-slate-500">None</span>
+                      )}
+                    </td>
                     <td data-label="Controls">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={busyId === m.id}
-                          onClick={() =>
-                            moderateUser(m.id, {
-                              is_verified: m.is_verified !== 1,
-                            })
+                      <div className="flex flex-wrap items-center gap-2">
+                        <ConfirmActionButton
+                          label={m.is_verified === 1 ? "Unverify" : "Verify"}
+                          icon="shield"
+                          title={
+                            m.is_verified === 1
+                              ? `Remove the verified badge from ${m.username}?`
+                              : `Mark ${m.username} as verified?`
                           }
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-carbon-800 hover:bg-carbon-700 border border-slate-700 text-xs text-emerald-300"
-                        >
-                          <ShieldCheck className="w-3 h-3" />
-                          {m.is_verified === 1 ? "Unverify" : "Verify"}
-                        </button>
+                          description={[
+                            m.is_verified === 1
+                              ? "The verified badge disappears from the account's dashboard and public profile."
+                              : "Shows the verified badge on the account's dashboard and public profile. It does not change fees or limits.",
+                          ]}
+                          confirmLabel={m.is_verified === 1 ? "Remove badge" : "Mark as verified"}
+                          endpoint={{ kind: "moderation" }}
+                          body={{ user_id: m.id, is_verified: m.is_verified !== 1 }}
+                          reason="optional"
+                          successMessage={
+                            m.is_verified === 1
+                              ? `Verified badge removed from ${m.username}.`
+                              : `${m.username} is marked as verified.`
+                          }
+                        />
                         {m.role !== "super_admin" && (
-                          <button
-                            type="button"
-                            disabled={busyId === m.id}
-                            onClick={() =>
-                              moderateUser(m.id, {
-                                status:
-                                  m.status === "active" ? "banned" : "active",
-                              })
+                          <ConfirmActionButton
+                            label={m.status === "active" ? "Ban" : "Unban"}
+                            icon={m.status === "active" ? "ban" : "unlock"}
+                            tone={m.status === "active" ? "danger" : "default"}
+                            title={m.status === "active" ? `Ban ${m.username}?` : `Reinstate ${m.username}?`}
+                            description={
+                              m.status === "active"
+                                ? [
+                                    "The account's sessions end at once, and signing in, creating invoices (dashboard and API), the public payment page and payment links are blocked.",
+                                    "Invoices created before the ban can still be paid and their webhooks are still sent. Payvify never holds the merchant's funds, so nothing is frozen on-chain.",
+                                  ]
+                                : ["The account can sign in, create invoices and receive payments on its public page again."]
                             }
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-carbon-800 hover:bg-rose-950/60 border border-slate-700 text-xs text-rose-300"
-                          >
-                            <Ban className="w-3 h-3" />
-                            {m.status === "active" ? "Ban" : "Unban"}
-                          </button>
+                            confirmLabel={m.status === "active" ? "Ban account" : "Unban account"}
+                            endpoint={{ kind: "moderation" }}
+                            body={{ user_id: m.id, status: m.status === "active" ? "banned" : "active" }}
+                            reason="optional"
+                            successMessage={
+                              m.status === "active" ? `${m.username} is banned.` : `${m.username} is active again.`
+                            }
+                          />
                         )}
                       </div>
                     </td>
@@ -526,7 +636,23 @@ export function AdminOverviewClient({
                       {inv.id}
                     </th>
                     <td data-label="Merchant" className="text-xs">
-                      {inv.merchant_name}
+                      {inv.merchant_user_id ? (
+                        <Link
+                          href={`/admin/merchants/${encodeURIComponent(inv.merchant_user_id)}`}
+                          className="text-emerald-300 hover:underline"
+                          title="Open the account that owns this store"
+                        >
+                          {inv.merchant_name}
+                        </Link>
+                      ) : (
+                        <Link
+                          href={`/admin/merchants?q=${encodeURIComponent(inv.merchant_id)}`}
+                          className="text-emerald-300 hover:underline"
+                          title="Find the account that owns this store"
+                        >
+                          {inv.merchant_name}
+                        </Link>
+                      )}
                     </td>
                     <td
                       data-label="Amount"
@@ -594,6 +720,7 @@ export function AdminOverviewClient({
             <thead>
               <tr>
                 <th>Event Type</th>
+                <th>Account</th>
                 <th>Severity</th>
                 <th>IP Address</th>
                 <th>Details</th>
@@ -606,6 +733,18 @@ export function AdminOverviewClient({
                   <th scope="row" className="font-mono text-xs">
                     {log.event_type}
                   </th>
+                  <td data-label="Account" className="font-mono text-xs">
+                    {log.user_id ? (
+                      <Link
+                        href={`/admin/merchants/${encodeURIComponent(log.user_id)}`}
+                        className="text-emerald-300 hover:underline break-all"
+                      >
+                        {log.user_id}
+                      </Link>
+                    ) : (
+                      <span className="text-slate-500">-</span>
+                    )}
+                  </td>
                   <td data-label="Severity">
                     <span
                       className={`px-2 py-0.5 rounded text-[11px] font-mono font-semibold ${
@@ -638,5 +777,6 @@ export function AdminOverviewClient({
         </div>
       )}
     </div>
+    </AdminActionProvider>
   );
 }

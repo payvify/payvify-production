@@ -2,6 +2,7 @@ import { Pool, type PoolClient, type QueryResultRow } from "pg";
 import { generateId } from "./security";
 import { CONTENT_SEED_MARKER_KEY, seedDatabaseIfNeeded } from "./seed";
 import { deferTask } from "./defer";
+import { resolveChainToggles } from "./chain-toggles";
 import {
   CONTENT_CORRECTIONS_MARKER_KEY,
   correctContentRow,
@@ -191,6 +192,11 @@ export interface InvoiceRow {
   treasury_wallet: string;
   router_address: string | null;
   invoice_bytes32: string;
+  /**
+   * Steps added to make the amount unique on a static address (see
+   * unique-amounts.ts); 0 when the amount needs no offset. Open invoices with
+   * an offset are covered by idx_invoices_open_amount_unique.
+   */
   micro_offset: number;
   /** `fee_settlement` is a merchant paying their fee balance to the treasury. */
   kind?: "payment" | "fee_settlement";
@@ -222,6 +228,12 @@ export interface InvoiceRow {
   amount_currency?: string | null;
   /** The amount as the merchant stated it, in `amount_currency`. */
   requested_amount?: number | null;
+  /**
+   * When the payment sweep last looked for this invoice's payment (ISO), so
+   * the sweep can take the invoices it has not looked at longest first.
+   * NULL until the first look. Written by the sweep (invoice-verification).
+   */
+  last_scanned_at?: string | null;
 }
 
 export interface AdSlotRow {
@@ -1266,6 +1278,50 @@ const PAGE_VIEWS_DDL = `
   ALTER TABLE page_views ENABLE ROW LEVEL SECURITY;
 `;
 
+/**
+ * Round 3 (one marker, every statement idempotent). The only data change is
+ * the header banner text, and only while it still holds the seeded wording
+ * (USDC and USDT on four networks); a banner the admin edited is left alone.
+ *
+ * - idx_invoices_open_amount_unique: no two open invoices ask for the same
+ *   amount of the same coin on the same address (see unique-amounts.ts). It
+ *   covers every amount the application made unique (`micro_offset > 0`):
+ *   direct transfers matched by amount, Bitcoin invoices in both settlement
+ *   modes, and Solana fee-balance payments into the platform's address. A
+ *   store's Solana payments carry the invoice's reference key and router
+ *   payments name the invoice in their event, so they get no offset and are
+ *   left out. Before round 3 only direct stablecoin transfers outside Solana
+ *   got an offset, and their amounts were already kept apart; market-priced
+ *   rows from then have no offset and are left out, so the index builds
+ *   whatever is open when it is created.
+ * - idx_invoices_merchant_order: the idempotent create looks up a store's open
+ *   invoice for an order_id.
+ * - idx_security_logs_user_created, idx_admin_audit_target: account and
+ *   merchant views read these by user and by target.
+ * - invoices.last_scanned_at: when the payment sweep last looked at an invoice.
+ *
+ * (merchant_id, created_at DESC) is already covered by idx_invoices_merchant.
+ */
+const SCHEMA_ROUND3_DDL = `
+  ALTER TABLE invoices ADD COLUMN IF NOT EXISTS last_scanned_at TEXT;
+  CREATE INDEX IF NOT EXISTS idx_invoices_merchant_order ON invoices (merchant_id, order_id);
+  CREATE INDEX IF NOT EXISTS idx_security_logs_user_created ON security_logs (user_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_admin_audit_target ON admin_audit_logs (target);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_invoices_open_amount_unique
+    ON invoices (network, LOWER(merchant_wallet), currency, pay_amount_units)
+    WHERE status IN ('pending', 'confirming')
+      AND micro_offset > 0;
+  UPDATE ad_slots
+     SET html_code = REPLACE(REPLACE(html_code,
+           'Accept USDC & USDT Globally at 0.50% Flat Fee',
+           'Accept 11 Coins on 9 Networks at a 0.50% Flat Fee'),
+           'Instant Layer-2 settlement straight to your own wallet on Base, Polygon, Arbitrum & BSC.',
+           'USDC, USDT, BTC, ETH, SOL and more, straight to your own wallet: no custody, no chargebacks.'),
+         updated_at = to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+   WHERE slot_key = 'header_banner'
+     AND position('Accept USDC & USDT Globally at 0.50% Flat Fee' in html_code) > 0;
+`;
+
 const MARKED_SCHEMA_MIGRATIONS: ReadonlyArray<{ key: string; sql: string }> = [
   { key: "schema_paid_tx_unique_v1", sql: PAID_TX_UNIQUE_INDEX_DDL },
   {
@@ -1286,7 +1342,11 @@ const MARKED_SCHEMA_MIGRATIONS: ReadonlyArray<{ key: string; sql: string }> = [
   // guided tour's per-user state.
   { key: "schema_whitelabel_media_tour_v1", sql: WHITELABEL_MEDIA_TOUR_DDL },
   { key: "schema_page_views_v1", sql: PAGE_VIEWS_DDL },
+  { key: "schema_round3_v1", sql: SCHEMA_ROUND3_DDL },
 ];
+
+/** Keys of every marked schema migration, for read-only health checks. */
+export const MARKED_SCHEMA_MIGRATION_KEYS: readonly string[] = MARKED_SCHEMA_MIGRATIONS.map((m) => m.key);
 
 async function applyMarkedSchemaMigrations(): Promise<void> {
   for (const migration of MARKED_SCHEMA_MIGRATIONS) {
@@ -1845,45 +1905,14 @@ export async function setSystemSetting(
   globalThis.__payvifyRuntimeConfigCache = undefined;
 }
 
-const ALL_CHAIN_KEYS = [
-  "base",
-  "polygon",
-  "arbitrum",
-  "bsc",
-  "solana",
-  "bitcoin",
-  "litecoin",
-  "dogecoin",
-  "tron",
-  "base_sepolia",
-] as const;
-
+/**
+ * The networks that are switched on, in display order. Same rules as the
+ * runtime config (chain-toggles.ts): chain_enabled_<net> "true" turns a
+ * network on, "false" off, anything else follows enabled_chains_json.
+ */
 export async function getEnabledChainKeysFromSettings(): Promise<string[]> {
   const map = await getSystemSettingsMap();
-  const raw =
-    map.enabled_chains_json ||
-    '["base","polygon","arbitrum","bsc","solana","bitcoin","base_sepolia"]';
-
-  let list: string[] = [...ALL_CHAIN_KEYS];
-  try {
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      list = parsed.filter((v): v is string => typeof v === "string");
-    }
-  } catch {
-    list = [...ALL_CHAIN_KEYS];
-  }
-
-  // Networks added after the saved list was written are on until turned off
-  // (the same rule as runtime-config.ts).
-  for (const added of ["litecoin", "dogecoin", "tron"]) {
-    if (!list.includes(added) && map[`chain_enabled_${added}`] === undefined) list.push(added);
-  }
-  return list.filter((chainKey) => {
-    const explicitToggle = map[`chain_enabled_${chainKey}`];
-    if (explicitToggle === "false") return false;
-    return true;
-  });
+  return resolveChainToggles(map).enabledChainKeys;
 }
 
 /**
@@ -2098,6 +2127,76 @@ export async function logSecurityEvent(params: {
   );
 }
 
+/** One invoice whose amount is in use on an address (see listPayAmountUnitsInUse). */
+export interface PayAmountInUse {
+  pay_amount_units: string;
+  settlement_mode: string;
+  fee_percent: number;
+}
+
+/**
+ * Amounts (base units, as stored in pay_amount_units) asked for by other
+ * invoices that pay the same address with the same coin: the open ones, which
+ * a new amount must not repeat, and the ones that expired since
+ * `recentlyExpiredSinceIso`, which it should avoid (see unique-amounts.ts).
+ */
+export async function listPayAmountUnitsInUse(params: {
+  network: string;
+  merchantWallet: string;
+  currency: string;
+  recentlyExpiredSinceIso: string;
+  /** The invoice being priced, whose own current amount does not count. */
+  excludeInvoiceId?: string | null;
+  /**
+   * Every amount a payment of a listed invoice can be recognised by, when
+   * that is more than its pay_amount_units (a Bitcoin split-output invoice is
+   * also recognised by the store's share). Defaults to pay_amount_units.
+   */
+  matchAmounts?: (row: PayAmountInUse) => readonly string[];
+}): Promise<{ open: Set<string>; recentlyExpired: Set<string> }> {
+  const rows = await query<{
+    pay_amount_units: string;
+    status: string;
+    settlement_mode: string | null;
+    fee_percent: number | string | null;
+  }>(
+    `SELECT pay_amount_units, status, settlement_mode, fee_percent FROM invoices
+     WHERE network = $1
+       AND LOWER(merchant_wallet) = LOWER($2)
+       AND currency = $3
+       AND id <> $4
+       AND (status IN ('pending', 'confirming') OR (status = 'expired' AND expires_at > $5))`,
+    [
+      params.network,
+      params.merchantWallet,
+      params.currency,
+      params.excludeInvoiceId ?? "",
+      params.recentlyExpiredSinceIso,
+    ]
+  );
+  const open = new Set<string>();
+  const recentlyExpired = new Set<string>();
+  for (const row of rows) {
+    const units = String(row.pay_amount_units ?? "").trim();
+    if (!units) continue;
+    const target = row.status === "expired" ? recentlyExpired : open;
+    const amounts = params.matchAmounts
+      ? params.matchAmounts({
+          pay_amount_units: units,
+          settlement_mode: String(row.settlement_mode ?? ""),
+          fee_percent: Number(row.fee_percent) || 0,
+        })
+      : [units];
+    for (const amount of amounts) target.add(amount);
+  }
+  return { open, recentlyExpired };
+}
+
+/**
+ * @deprecated Kept for compatibility only. Invoices get their unique amount
+ * from invoices.ts (unique-amounts.ts), which covers every coin matched by
+ * amount and is race-safe through idx_invoices_open_amount_unique.
+ */
 export async function allocateDirectP2pMicroAmount(params: {
   merchantWallet: string;
   network: string;

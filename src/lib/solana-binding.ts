@@ -104,6 +104,12 @@ export function evaluateSolanaInvoiceBinding(params: {
  * transfer can only send one, so the whole amount arriving at the merchant is
  * also accepted; the invoice is then recorded with no protocol fee collected.
  * Rejecting it would leave a payer who paid in full with an unpaid invoice.
+ *
+ * With `exact`, every amount must be met exactly instead of at least: the
+ * rule for a transfer that is not bound to its invoice, paid into an address
+ * other merchants' payments also reach (see requiresProvenOwnPayment in
+ * fee-ledger.ts). Its exact amount, unique among the open invoices on that
+ * address, is then what ties it to the invoice.
  */
 export function classifySolanaReceipts(params: {
   merchantDelta: bigint;
@@ -112,22 +118,25 @@ export function classifySolanaReceipts(params: {
   merchantUnits: bigint;
   feeUnits: bigint;
   splitConfigured: boolean;
+  exact?: boolean;
 }): { matched: boolean; feeCollected: boolean } {
   if (params.totalUnits <= 0n) {
     return { matched: false, feeCollected: false };
   }
+  const meets = (received: bigint, expected: bigint): boolean =>
+    params.exact ? received === expected : received >= expected;
 
   if (params.splitConfigured && params.feeUnits > 0n) {
     if (
-      params.merchantDelta >= params.merchantUnits &&
-      params.treasuryDelta >= params.feeUnits
+      meets(params.merchantDelta, params.merchantUnits) &&
+      meets(params.treasuryDelta, params.feeUnits)
     ) {
       return { matched: true, feeCollected: true };
     }
   }
 
   return {
-    matched: params.merchantDelta >= params.totalUnits,
+    matched: meets(params.merchantDelta, params.totalUnits),
     feeCollected: false,
   };
 }

@@ -4,7 +4,7 @@ const STEPS: Array<{ title: string; body: string; detail: string }> = [
   {
     title: "You create an invoice",
     body:
-      "Set the amount in dollars or euros from your dashboard, a payment link, the WooCommerce plugin or the REST API. Payvify gives the invoice its own hosted payment page.",
+      "Set the amount in dollars or euros from a payment link in your dashboard, a store plugin such as WooCommerce, or the REST API. Payvify gives the invoice its own hosted payment page.",
     detail: "POST /api/v1/invoices",
   },
   {

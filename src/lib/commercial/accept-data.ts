@@ -9,7 +9,7 @@ export interface SupportedAssetNetworkRow {
 }
 
 export interface AcceptTokenEntry {
-  slug: "usdc" | "usdt" | "eurc" | "sol" | "btc" | "trx" | "ltc" | "doge";
+  slug: "usdc" | "usdt" | "eurc" | "sol" | "btc" | "eth" | "pol" | "bnb" | "trx" | "ltc" | "doge";
   symbol: string;
   name: string;
   badge: string;
@@ -124,7 +124,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
       {
         question: "How fast do USDC payments arrive in my payout wallet?",
         answer:
-          "Funds transfer directly to your configured 0x wallet inside the customer's own transaction—typically confirming in 1.5 to 3 seconds on Layer-2 EVM networks.",
+          "Funds transfer directly to your configured payout wallet inside the customer's own transaction—typically confirming in 1.5 to 3 seconds on Layer-2 EVM networks and in about a second on Solana.",
       },
       {
         question: "Can buyers pay a USDC invoice from Coinbase, Binance, or a mobile wallet?",
@@ -144,7 +144,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
     name: "Tether USD",
     badge: "World's Most Liquid Global Settlement Dollar · Emerging Market Standard",
     heroTitle:
-      "Accept USDT Payments Globally With 0.5% Atomic Routing & Zero Custody",
+      "Accept USDT Payments Globally With a 0.5% Fee & Zero Custody",
     metaTitle:
       "Accept USDT (Tether) Payments | 0.5% Non-Custodial Crypto Gateway — No KYC",
     metaDescription:
@@ -248,7 +248,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
       {
         question: "Are there any withdrawal fees to move my USDT?",
         answer:
-          "Zero. Because Payvify never holds your USDT, 99.5% is already inside your own wallet the moment the invoice confirms.",
+          "Zero. Payvify never holds your USDT: your share is already inside your own wallet the moment the invoice confirms. On TRON the whole payment arrives and the 0.5% is added to your fee balance instead.",
       },
     ],
   },
@@ -278,7 +278,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
       {
         title: "Paid into your own wallet",
         description:
-          "The customer's transaction sends EURC to your wallet and the 0.5% fee to Payvify in the same step: through the router contract on Base, as two transfers on Solana. Payvify never holds the payment.",
+          "On Solana the customer's transaction sends EURC to your wallet and the 0.5% fee to Payvify as two transfers in the same step. On Base the router contract does the same only when it lists EURC; otherwise you receive the full amount and the fee goes on your fee balance. Payvify never holds the payment.",
       },
       {
         title: "No banking hours",
@@ -465,6 +465,204 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
         question: "Can a Bitcoin payment ever be reversed via a credit card-style chargeback?",
         answer:
           "No. Confirmed Bitcoin Proof-of-Work blocks are thermodynamically irreversible, eliminating friendly fraud and $15–$25 processor dispute penalties.",
+      },
+    ],
+  },
+  eth: {
+    slug: "eth",
+    symbol: "ETH",
+    name: "Ether",
+    badge: "Native coin of Base and Arbitrum One · Paid straight to your wallet",
+    heroTitle: "Accept ETH Payments on Base and Arbitrum One",
+    metaTitle: "Accept ETH Payments on Base and Arbitrum",
+    metaDescription:
+      "Accept ETH on Base and Arbitrum One straight into your own wallet: priced at the live rate, matched by transaction hash, 0.5% fee on your fee balance.",
+    heroSubtitle:
+      "Customers pay in ETH on Base or Arbitrum One, two Ethereum layer-2 networks where a transfer costs about a cent. Payvify converts your invoice to ETH at the live rate, checks the payment on-chain and marks the invoice paid after two confirmations. The ETH goes straight to your address.",
+    pegAndVolatilityProfile:
+      "Market-priced native coin (18 decimals, counted in wei). The dollar or euro amount is converted to ETH at the live rate when the customer chooses ETH, and that ETH amount stays fixed for the invoice window. Without a live price, no ETH invoice is created.",
+    settlementSpeed: "Seconds · 2 confirmations",
+    typicalGasRange: "About $0.01",
+    whyMerchantsChoose: [
+      {
+        title: "The coin many crypto customers already hold",
+        description:
+          "Customers with ETH on Base or Arbitrum can pay without swapping it into a stablecoin first.",
+      },
+      {
+        title: "Layer-2 fees, not mainnet fees",
+        description:
+          "On Base and Arbitrum One an ETH transfer costs about a cent, so even small orders are practical.",
+      },
+      {
+        title: "One address for ETH and stablecoins",
+        description:
+          "Your Base and Arbitrum payout addresses receive ETH, USDC and USDT alike. Payvify never holds any of it.",
+      },
+    ],
+    supportedNetworks: [
+      {
+        network: "Base Mainnet",
+        chainSlug: "base",
+        chainId: 8453,
+        decimals: 18,
+        finality: "2 blocks (~4 sec)",
+        avgGas: "<$0.01",
+        contractNote: "Native ETH, no token contract · any 0x address",
+      },
+      {
+        network: "Arbitrum One",
+        chainSlug: "arbitrum",
+        chainId: 42161,
+        decimals: 18,
+        finality: "2 blocks (~1 sec)",
+        avgGas: "~$0.01",
+        contractNote: "Native ETH, no token contract · any 0x address",
+      },
+    ],
+    sampleMonthlyVolumeUsd: 20000,
+    faqs: [
+      {
+        question: "Which networks can customers pay ETH on?",
+        answer:
+          "Base and Arbitrum One. ETH sent on Ethereum mainnet or on any other network does not pay a Payvify invoice, so the payment page names the network and asks the customer's browser wallet to switch to it.",
+      },
+      {
+        question: "How is the 0.5% fee collected on ETH?",
+        answer:
+          "PayvifyRouter moves tokens, not native coins, so an ETH payment goes to your address in full and the 0.5% is added to your fee balance. When the balance reaches $5, ETH payments and the other coins whose fee goes on the balance pause until you pay it in USDC or USDT from your dashboard.",
+      },
+      {
+        question: "How does Payvify find an ETH payment?",
+        answer:
+          "By its transaction hash. When the customer pays from a browser wallet on the payment page, the hash is recorded for them. When they pay by QR code or from an exchange, they paste the transaction hash on the payment page, and Payvify checks the amount, your address and the confirmations on-chain.",
+      },
+      {
+        question: "Can a store accept ETH and USDC at the same time?",
+        answer:
+          "Yes. By default the customer chooses among every coin your store has a payout address for, so ETH sits next to USDC, USDT and the others on the payment page.",
+      },
+    ],
+  },
+  pol: {
+    slug: "pol",
+    symbol: "POL",
+    name: "Polygon Ecosystem Token",
+    badge: "Native coin of Polygon PoS · Paid straight to your wallet",
+    heroTitle: "Accept POL Payments on Polygon",
+    metaTitle: "Accept POL (Polygon) Payments with No Custody",
+    metaDescription:
+      "Accept POL on Polygon straight into your own wallet: priced at the live rate, matched by transaction hash, with the 0.5% fee on your fee balance.",
+    heroSubtitle:
+      "POL is the coin Polygon PoS uses for gas, held by many of the wallets and exchanges that serve Polygon customers. Payvify converts your invoice to POL at the live rate, checks the payment on-chain and marks the invoice paid after three confirmations.",
+    pegAndVolatilityProfile:
+      "Market-priced native coin (18 decimals). The dollar or euro amount is converted to POL at the live rate when the customer chooses POL, and that POL amount stays fixed for the invoice window. Without a live price, no POL invoice is created.",
+    settlementSpeed: "Seconds · 3 confirmations",
+    typicalGasRange: "Under $0.01",
+    whyMerchantsChoose: [
+      {
+        title: "Customers already on Polygon",
+        description:
+          "Customers who keep POL for gas can pay with it directly instead of buying a stablecoin first.",
+      },
+      {
+        title: "Fees under a cent",
+        description: "A POL transfer on Polygon costs less than a cent, so small orders stay practical.",
+      },
+      {
+        title: "Straight to your Polygon address",
+        description:
+          "The same 0x address receives POL, USDC and USDT. Payvify never holds the payment.",
+      },
+    ],
+    supportedNetworks: [
+      {
+        network: "Polygon Mainnet",
+        chainSlug: "polygon",
+        chainId: 137,
+        decimals: 18,
+        finality: "3 blocks (~6 sec)",
+        avgGas: "<$0.01",
+        contractNote: "Native POL, no token contract · any 0x address",
+      },
+    ],
+    sampleMonthlyVolumeUsd: 10000,
+    faqs: [
+      {
+        question: "Is POL the same as MATIC?",
+        answer:
+          "POL replaced MATIC as the native gas coin of Polygon PoS. Payvify accepts native POL on Polygon; POL or MATIC held as a token on Ethereum mainnet or another network does not pay the invoice.",
+      },
+      {
+        question: "How is the 0.5% fee collected on POL?",
+        answer:
+          "The router contract moves tokens, not native coins, so the whole POL payment goes to your address and the 0.5% is added to your fee balance. When the balance reaches $5, POL payments and the other coins whose fee goes on the balance pause until you pay it in USDC or USDT.",
+      },
+      {
+        question: "How does Payvify find a POL payment?",
+        answer:
+          "By its transaction hash: the payment page records it when the customer pays from a browser wallet, and asks for it when they pay by QR code or from an exchange. Payvify then checks the amount, your address and three confirmations on-chain.",
+      },
+    ],
+  },
+  bnb: {
+    slug: "bnb",
+    symbol: "BNB",
+    name: "BNB",
+    badge: "Native coin of BNB Smart Chain · Paid straight to your wallet",
+    heroTitle: "Accept BNB Payments on BNB Smart Chain",
+    metaTitle: "Accept BNB Payments with No Custody",
+    metaDescription:
+      "Accept BNB on BNB Smart Chain straight into your own wallet. Priced at the live rate, matched by transaction hash, with the 0.5% fee on your fee balance.",
+    heroSubtitle:
+      "BNB is the gas coin of BNB Smart Chain and one of the most traded coins on exchanges. Payvify converts your invoice to BNB at the live rate, checks the payment on-chain and marks the invoice paid after three confirmations. The BNB goes straight to your address.",
+    pegAndVolatilityProfile:
+      "Market-priced native coin (18 decimals). The dollar or euro amount is converted to BNB at the live rate when the customer chooses BNB, and that BNB amount stays fixed for the invoice window. Without a live price, no BNB invoice is created.",
+    settlementSpeed: "Seconds · 3 confirmations",
+    typicalGasRange: "About $0.03",
+    whyMerchantsChoose: [
+      {
+        title: "Exchange customers",
+        description:
+          "Customers who hold BNB on an exchange or in a BNB Smart Chain wallet can pay without converting it first.",
+      },
+      {
+        title: "Low, predictable fees",
+        description: "A BNB transfer costs a few cents, so the customer pays little on top of the order.",
+      },
+      {
+        title: "Straight to your address",
+        description:
+          "The same 0x address receives BNB and BEP-20 USDC and USDT. Payvify never holds the payment.",
+      },
+    ],
+    supportedNetworks: [
+      {
+        network: "BNB Smart Chain",
+        chainSlug: "bnb-chain",
+        chainId: 56,
+        decimals: 18,
+        finality: "3 blocks (a few seconds)",
+        avgGas: "~$0.03",
+        contractNote: "Native BNB, no token contract · any 0x address",
+      },
+    ],
+    sampleMonthlyVolumeUsd: 15000,
+    faqs: [
+      {
+        question: "Which network does BNB have to be sent on?",
+        answer:
+          "BNB Smart Chain (chain ID 56). BNB sent on any other network does not pay the invoice; the payment page names the network and asks a browser wallet to switch to it.",
+      },
+      {
+        question: "How is the 0.5% fee collected on BNB?",
+        answer:
+          "The router contract moves tokens, not native coins, so the whole BNB payment goes to your address and the 0.5% is added to your fee balance. When the balance reaches $5, BNB payments and the other coins whose fee goes on the balance pause until you pay it in USDC or USDT.",
+      },
+      {
+        question: "How does Payvify find a BNB payment?",
+        answer:
+          "By its transaction hash: the payment page records it when the customer pays from a browser wallet, and asks for it when they pay by QR code or from an exchange. Payvify then checks the amount, your address and three confirmations on-chain.",
       },
     ],
   },

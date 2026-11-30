@@ -1,0 +1,30 @@
+{
+  "slug": "woocommerce",
+  "platform": "WooCommerce",
+  "name": "Payvify for WooCommerce",
+  "version": "2.0.0",
+  "fileName": "payvify-woocommerce.zip",
+  "releasedAt": "2026-11-30",
+  "requires": ["WordPress 6.0+", "WooCommerce 7.0+", "PHP 7.4+", "Store currency USD or EUR"],
+  "testedUpTo": ["WordPress 7.1", "WooCommerce 11.3", "PHP 8.3"],
+  "changelog": [
+    "All 22 network and coin pairs Payvify accepts; by default the customer chooses the coin on the Payvify payment page.",
+    "Stores priced in euros now work as well as stores priced in US dollars.",
+    "Works with the Cart and Checkout blocks and with High-Performance Order Storage.",
+    "Orders are also confirmed when the customer returns to the store and by a check every 10 minutes, so a blocked webhook no longer leaves an order pending.",
+    "An invoice that can still be paid is reused instead of creating a second one for the same order; one with less than two minutes left is replaced, so the customer always gets a full payment window.",
+    "WooCommerce's Hold stock timer no longer cancels an order whose crypto payment can still arrive, and a payment that arrives after an automatic cancellation completes the order again.",
+    "Webhooks are checked for signature, timestamp, invoice and amount; a wrong amount or a cancelled order gets a note for review instead of being marked paid.",
+    "Test connection button and debug log; the saved API key and webhook secret are no longer printed in the settings page.",
+    "Settings, the gateway id and the webhook address of version 1.x carry over unchanged."
+  ],
+  "minPhp": "7.4",
+  "phpGuard": "defined\\(\\s*'ABSPATH'\\s*\\)",
+  "phpGuardExempt": [],
+  "packageRoot": "package",
+  "phpModule": {
+    "file": "payvify-woocommerce/payvify-woocommerce.php",
+    "module": "src/lib/woocommerce-plugin.ts",
+    "constName": "WOOCOMMERCE_PLUGIN_PHP"
+  }
+}

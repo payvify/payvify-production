@@ -1,4 +1,9 @@
-import { ALL_SUPPORTED_NETWORKS, getExplorerTxUrl, type NetworkKey } from "./chain-constants";
+import {
+  ALL_SUPPORTED_NETWORKS,
+  getExplorerTxUrl,
+  isUtxoNetwork,
+  type NetworkKey,
+} from "./chain-constants";
 import { isCloudflareIp } from "./client-ip";
 import { query, queryOne, type InvoiceRow, type UserRow } from "./db";
 import { describeCustomerChoice } from "./invoice-rail";
@@ -129,13 +134,29 @@ export function formatInvoiceCreatedLines(invoice: InvoiceRow, storeName: string
   ];
 }
 
-export function formatPaymentDetectedLines(invoice: InvoiceRow, storeName: string): string[] {
+/**
+ * A Bitcoin, Litecoin or Dogecoin payment seen on the network, before it has
+ * the confirmations it needs. (TRON payments are only counted once final, so
+ * they are reported once, as received.)
+ */
+export function formatPaymentDetectedLines(
+  invoice: InvoiceRow,
+  storeName: string,
+  confirmationsRequired?: number
+): string[] {
+  const chain = invoice.network
+    ? ALL_SUPPORTED_NETWORKS[invoice.network as NetworkKey]?.shortName || invoice.network
+    : "Crypto";
+  const needed =
+    typeof confirmationsRequired === "number" && confirmationsRequired > 0
+      ? `${confirmationsRequired} block confirmation${confirmationsRequired === 1 ? "" : "s"}`
+      : "block confirmations";
   return [
-    "Payvify: Bitcoin payment detected",
+    `Payvify: ${chain} payment detected`,
     `Store: ${storeName}`,
     orderLine(invoice),
     amountLine(invoice),
-    "Status: waiting for block confirmations. You will get another message when it is confirmed.",
+    `Status: waiting for ${needed}. You will get another message when it is confirmed.`,
     txLink(invoice) ? `Transaction: ${txLink(invoice)}` : null,
   ].filter((line): line is string => Boolean(line));
 }
@@ -348,13 +369,27 @@ export async function notifyInvoiceCreated(invoiceId: string): Promise<void> {
   }
 }
 
+/**
+ * Sent once, when a Bitcoin, Litecoin or Dogecoin payment is first matched but
+ * still needs confirmations (see markInvoiceConfirming).
+ */
 export async function notifyPaymentDetected(invoiceId: string): Promise<void> {
   try {
     const invoice = await queryOne<InvoiceRow>("SELECT * FROM invoices WHERE id = $1", [invoiceId]);
-    if (!invoice || invoice.network !== "bitcoin" || invoice.status !== "confirming") return;
+    if (!invoice || !invoice.network || !isUtxoNetwork(invoice.network) || invoice.status !== "confirming") return;
+    if (invoice.kind === "fee_settlement") return;
     const owner = await storeAndOwner(invoice.merchant_id);
     if (!owner) return;
-    await sendToUser(owner.user, "payment_detected", formatPaymentDetectedLines(invoice, owner.storeName));
+    const runtime = await getRuntimeConfig();
+    await sendToUser(
+      owner.user,
+      "payment_detected",
+      formatPaymentDetectedLines(
+        invoice,
+        owner.storeName,
+        runtime.confirmationsRequired[invoice.network as NetworkKey]
+      )
+    );
   } catch {
     // best effort
   }

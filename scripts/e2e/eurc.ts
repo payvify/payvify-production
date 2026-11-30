@@ -8,13 +8,17 @@
 //                       transfer accepted as a hand-sent payment.
 //
 // Needs the local copy of Base from `npm run e2e:fork`.
+//
+// Accounts, stores, invoices and the fee ledger are temporary copies (see
+// _tx.ts): no live row is written or locked, and the transaction can never be
+// committed by the code under test.
 import "./_no-telegram";
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
-import { Client } from "pg";
 import { randomBytes } from "node:crypto";
 import { ethers } from "ethers";
 import { withTimeout } from "./_timeout";
+import { ACCOUNT_TABLES, insertRow, openTestTransaction, testStoreFrom, testUserFrom } from "./_tx";
 import { encodeFunctionData, parseAbi } from "viem";
 import { PublicKey, Transaction } from "@solana/web3.js";
 
@@ -42,16 +46,9 @@ const TOKEN_PROGRAM = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA
 const u64 = (data: Uint8Array) => { let v = 0n; for (let i = 8; i >= 1; i--) v = (v << 8n) | BigInt(data[i]); return v; };
 
 async function main() {
-  const client = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-  await client.connect();
-  await client.query("BEGIN");
-  await client.query("SET LOCAL statement_timeout = '60s'");
-  const q = (sql: any, params?: any) => (params === undefined ? client.query(sql) : client.query(sql, params));
-  (globalThis as any).__payvifyPgPool = { query: q, connect: async () => ({ query: q, release: () => undefined }), on: () => undefined };
-  const cand = (url: string) => ({ id: null, label: "test", url, priority: 1, failureCount: 0, inCooldown: false });
-  const rpcPool = ((globalThis as any).__payvifyRpcPoolCache ||= new Map());
-  rpcPool.set("base", { expiresAt: Date.now() + 3600_000, candidates: [cand(LOCAL)] });
-  rpcPool.set("solana", { expiresAt: Date.now() + 3600_000, candidates: SOL_RPCS.map(cand) });
+  // Base reads go to the local copy; Solana to the public endpoints.
+  const tx = await openTestTransaction({ shadow: ACCOUNT_TABLES, rpc: { base: [LOCAL], solana: SOL_RPCS } });
+  const client = tx.client;
 
   try {
     const db = await import("../../src/lib/db");
@@ -92,16 +89,17 @@ async function main() {
     } catch (e) { console.log("   (could not search Solana for a real EURC transfer: " + (e as Error).message.slice(0, 80) + ")"); }
 
     const tag = Date.now().toString(36);
-    const tmplUser = await db.queryOne<any>("SELECT * FROM users ORDER BY created_at ASC LIMIT 1");
-    const tmplStore = await db.queryOne<any>("SELECT * FROM merchants ORDER BY created_at ASC LIMIT 1");
+    // Column templates from the live tables; every personal or secret field is replaced.
+    const tmplUser = await db.queryOne<any>("SELECT * FROM public.users ORDER BY created_at ASC LIMIT 1");
+    const tmplStore = await db.queryOne<any>("SELECT * FROM public.merchants ORDER BY created_at ASC LIMIT 1");
     const merchantEvm = ethers.Wallet.createRandom().address.toLowerCase();
     const merchantSol = realSol?.owner || new PublicKey(randomBytes(32)).toBase58();
-    const user = { ...tmplUser, id: `usr_e2e_${tag}`, username: `e2e_${tag}`, role: "merchant", referral_code: null, referred_by_user_id: null, telegram_chat_id: null };
-    const store = { ...tmplStore, id: `mrc_e2e_${tag}`, user_id: user.id, name: "E2E Euro Store", api_key_hash: `e2e_${tag}`, callback_url: null, default_settlement_mode: "auto", allow_direct_settlement: 0,
-      wallet_base: merchantEvm, wallet_polygon: merchantEvm, wallet_arbitrum: merchantEvm, wallet_bsc: merchantEvm, wallet_base_sepolia: merchantEvm, solana_payout_address: merchantSol };
+    const user = testUserFrom(tmplUser, { id: `usr_e2e_${tag}`, username: `e2e_${tag}` });
+    const store = testStoreFrom(tmplStore, { id: `mrc_e2e_${tag}`, user_id: user.id, name: "E2E Euro Store", api_key_hash: `e2e_${tag}`,
+      wallet_base: merchantEvm, wallet_polygon: merchantEvm, wallet_arbitrum: merchantEvm, wallet_bsc: merchantEvm, wallet_base_sepolia: merchantEvm, solana_payout_address: merchantSol });
     for (const [table, row] of [["users", user], ["merchants", store]] as const) {
-      const cols = Object.keys(row);
-      await db.execute(`INSERT INTO ${table} (${cols.join(", ")}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")})`, cols.map((k) => (row as any)[k]));
+      const ins = insertRow(table, row);
+      await db.execute(ins.text, ins.values);
     }
     const merchant = (await db.queryOne<any>("SELECT * FROM merchants WHERE id = $1", [store.id]))!;
     const ledgerRows = (id: string) => db.query<any>("SELECT kind, amount_usd::text AS amount FROM fee_ledger WHERE invoice_id = $1", [id]);
@@ -159,8 +157,10 @@ async function main() {
 
     console.log("[Base] with EURC listed on the router");
     const c1 = await invoices.createInvoiceForMerchant(merchant, { amount: 250, amount_currency: "EUR", currency: "EURC", network: "base", order_id: "E2E-EURC-R1" } as any);
-    let inv = c1.invoice;
-    check(inv.settlement_mode === "router_split" && inv.pay_amount === "250.00" && inv.pay_amount_units === "250000000" && Number(inv.fee_percent) === 0.5, "a 250 EUR invoice asks for exactly 250.00 EURC through the router");
+    let inv: any = c1.invoice;
+    // The router takes the fee its contract holds (read on the chain copy), not a fixed 0.5%.
+    const routerFeeUnits = (250_000_000n * BigInt(Math.round(baseCfg.feePercent * 100))) / 10_000n;
+    check(inv.settlement_mode === "router_split" && inv.pay_amount === "250.00" && inv.pay_amount_units === "250000000" && Number(inv.fee_percent) === baseCfg.feePercent, `a 250 EUR invoice asks for exactly 250.00 EURC through the router (fee ${baseCfg.feePercent}%)`);
     check(Math.abs(Number(inv.base_amount) - Math.round(250 * rate * 100) / 100) < 0.011, `its dollar value for limits and reports is $${Number(inv.base_amount).toFixed(2)}`);
     const pub = await invoices.serializeInvoicePublic(inv, merchant.name);
     const holder = await findHolder(600_000_000n);
@@ -168,8 +168,8 @@ async function main() {
     await sendAs(holder, eurcBase, encodeFunctionData({ abi: erc20, functionName: "approve", args: [pub.router_address as `0x${string}`, 250_000_000n] }));
     const hash = await sendAs(holder, pub.router_address as string, encodeFunctionData({ abi: constants.PAYVIFY_ROUTER_ABI, functionName: "processPayment", args: [pub.invoice_bytes32, pub.merchant_wallet, pub.token_address, 250_000_000n] }));
     await mine();
-    check((await reader.balanceOf(merchantEvm)) === 248_750_000n, "merchant received 248.75 EURC");
-    check((await reader.balanceOf(baseCfg.treasuryWallet)) - treasuryBefore === 1_250_000n, "treasury received 1.25 EURC");
+    check((await reader.balanceOf(merchantEvm)) === 250_000_000n - routerFeeUnits, `merchant received ${ethers.formatUnits(250_000_000n - routerFeeUnits, 6)} EURC`);
+    check((await reader.balanceOf(baseCfg.treasuryWallet)) - treasuryBefore === routerFeeUnits, `treasury received ${ethers.formatUnits(routerFeeUnits, 6)} EURC`);
     inv = await verifyAndSettleInvoice(inv);
     check(inv.status === "paid" && (inv.tx_hash || "").toLowerCase() === hash.toLowerCase(), "the invoice is verified and marked paid");
     check((await ledgerRows(inv.id)).length === 0, "no fee is owed: it was taken on-chain");
@@ -186,6 +186,13 @@ async function main() {
     console.log("[Solana] EURC by QR");
     const s1 = await invoices.createInvoiceForMerchant(merchant, { amount: 40, amount_currency: "EUR", currency: "EURC", network: "solana", order_id: "E2E-EURC-SOL" } as any);
     check(s1.invoice.settlement_mode === "router_split" && s1.invoice.pay_amount === "40.00" && s1.invoice.token_address === eurcSol, "a 40 EUR invoice asks for 40.00 EURC with the fee split");
+    const s1pub: any = await invoices.serializeInvoicePublic(s1.invoice as any, merchant.name);
+    const solFeeUnits = BigInt(s1pub.fee_amount_units);
+    const solMerchantUnits = BigInt(s1pub.merchant_amount_units);
+    check(
+      solFeeUnits + solMerchantUnits === 40_000_000n && Math.abs(Number(solFeeUnits) - (40_000_000 * runtime.effectiveFeePercent) / 100) <= 1,
+      `the split is ${ethers.formatUnits(solMerchantUnits, 6)} + ${ethers.formatUnits(solFeeUnits, 6)} EURC (fee ${runtime.effectiveFeePercent}%)`
+    );
     const ctx = { params: Promise.resolve({ invoice_id: s1.invoice.id }) };
     const payer = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
     const res = await route.POST(new Request("https://payvify.io/x", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ account: payer }) }), ctx);
@@ -195,7 +202,7 @@ async function main() {
       const tx = Transaction.from(Buffer.from(body.transaction, "base64"));
       const transfers = tx.instructions.filter((ix) => ix.programId.equals(TOKEN_PROGRAM) && ix.data[0] === 12);
       check(transfers.length === 2 && transfers.every((ix) => ix.keys[1].pubkey.toBase58() === eurcSol), "two transfers, both of the EURC mint");
-      check(u64(transfers[0].data) === 39_800_000n && u64(transfers[1].data) === 200_000n, "39.80 EURC to the merchant and 0.20 EURC to the treasury");
+      check(u64(transfers[0].data) === solMerchantUnits && u64(transfers[1].data) === solFeeUnits, "the merchant's and the treasury's shares go in two transfers of exactly those amounts");
     }
 
     if (realSol) {
@@ -206,13 +213,14 @@ async function main() {
       const settled = await verifyAndSettleInvoice((await db.queryOne<any>("SELECT * FROM invoices WHERE id = $1", [s2.invoice.id]))!);
       check(settled.status === "paid" && settled.tx_hash === realSol.signature, "the verifier recognises the EURC mint and marks the invoice paid");
       const rows = await ledgerRows(settled.id);
-      const expected = Math.round(Number(settled.base_amount) * 0.5 * 10000) / 1000000;
+      const expected = Math.round(Number(settled.base_amount) * runtime.effectiveFeePercent * 10000) / 1000000;
       check(settled.settlement_mode === "direct_p2p" && rows.length === 1 && Math.abs(Number(rows[0].amount) - expected) < 0.000002, `its fee is recorded as owed in dollars ($${expected.toFixed(4)})`);
     } else {
       console.log("[Solana] no recent real EURC transfer found to test the hand-sent path");
     }
   } finally {
-    await client.query("ROLLBACK");
+    // Waits for the alerts and webhooks settlement started, then rolls back.
+    await tx.rollback();
     const left = await client.query("SELECT COUNT(*)::int AS n FROM invoices WHERE order_id LIKE 'E2E-%'");
     console.log(`rolled back — test invoices left: ${left.rows[0].n}`);
     await client.end();

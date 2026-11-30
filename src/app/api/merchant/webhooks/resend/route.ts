@@ -3,7 +3,7 @@ import { z } from "zod";
 import { checkRateLimit, queryOne, type InvoiceRow } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/auth-server";
 import { evaluateSuperAdminAccess } from "@/lib/admin-access";
-import { dispatchInvoiceWebhook } from "@/lib/webhooks";
+import { WEBHOOK_MAX_ATTEMPTS, dispatchInvoiceWebhook } from "@/lib/webhooks";
 
 const ResendSchema = z.object({
   invoice_id: z.string().min(4),
@@ -73,5 +73,9 @@ export async function POST(request: Request) {
     success: result.success,
     http_status: result.httpStatus,
     log_id: result.logId,
+    // Which delivery of this event it was ("attempt 3 of 5"); resends count.
+    event: result.event ?? null,
+    attempt: result.eventAttempt ?? null,
+    max_attempts: WEBHOOK_MAX_ATTEMPTS,
   });
 }

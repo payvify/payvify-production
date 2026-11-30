@@ -1,0 +1,31 @@
+{
+  "slug": "magento",
+  "platform": "Magento",
+  "name": "Payvify for Magento 2",
+  "version": "1.0.0",
+  "fileName": "payvify-magento2.zip",
+  "releasedAt": "2026-11-30",
+  "requires": [
+    "Magento Open Source or Adobe Commerce 2.4.6 or newer",
+    "PHP 8.1 or newer with cURL",
+    "HTTPS on the store, so Payvify can reach the webhook",
+    "Magento cron running, for the status check of waiting orders"
+  ],
+  "testedUpTo": [
+    "PHP 8.1, 8.3 and 8.4 (module unit tests)",
+    "Magento 2.4.8 (code checked against its APIs; not yet run on a live store)"
+  ],
+  "changelog": [
+    "First release: Payvify as a payment method in the Magento 2.4 checkout (Luma and Blank based themes).",
+    "The customer chooses the coin on the Payvify payment page by default, or the store offers one of 22 network and coin pairs.",
+    "USD and EUR orders are sent as they are; other currencies use Magento's base currency or exchange rates, and the rate is saved on the order.",
+    "Signed webhook with timestamp, invoice and amount checks; the order is invoiced exactly once and moved to Processing.",
+    "Status check when the customer returns and every 5 minutes from Magento cron, for webhooks blocked by a firewall.",
+    "Encrypted API key and webhook secret, Test connection button, webhook address shown in the settings, var/log/payvify.log.",
+    "An order whose crypto payment can still arrive (invoice open, or a payment waiting for confirmations) is not canceled by Magento's Pending Payment Order Lifetime."
+  ],
+  "minPhp": "8.1",
+  "phpGuard": "declare\\(strict_types=1\\);",
+  "phpGuardExempt": [],
+  "packageRoot": "package"
+}

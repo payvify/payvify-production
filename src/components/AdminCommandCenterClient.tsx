@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   AlertTriangle,
   BarChart3,
   ClipboardList,
+  Coins,
   FileText,
+  HeartPulse,
   KeyRound,
   Lock,
   Mail,
@@ -62,9 +64,13 @@ import { AdminAuditClient } from "./AdminAuditClient";
 import { AdminAmlClient } from "./AdminAmlClient";
 import { AdminAffiliatesClient } from "./AdminAffiliatesClient";
 import { AdminInboxClient } from "./AdminInboxClient";
+import { AdminNetworksClient, type NetworksPanelTarget } from "./AdminNetworksClient";
+import { AdminSystemCheckClient } from "./AdminSystemCheckClient";
+import type { AdminNetworksView } from "@/lib/admin-networks-view";
 
 export type AdminTabId =
   | "overview"
+  | "networks"
   | "rpc"
   | "integrations"
   | "wallets"
@@ -75,7 +81,8 @@ export type AdminTabId =
   | "inbox"
   | "ads"
   | "blog"
-  | "audit";
+  | "audit"
+  | "system";
 
 const ADMIN_TABS: Array<{
   id: AdminTabId;
@@ -83,6 +90,7 @@ const ADMIN_TABS: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: "overview", label: "Overview", icon: BarChart3 },
+  { id: "networks", label: "Networks & Coins", icon: Coins },
   { id: "rpc", label: "Multi-RPC Pool", icon: Server },
   { id: "integrations", label: "API Vault", icon: KeyRound },
   { id: "wallets", label: "Wallets & Contracts", icon: Wallet },
@@ -94,6 +102,7 @@ const ADMIN_TABS: Array<{
   { id: "ads", label: "Ad Slots", icon: Megaphone },
   { id: "blog", label: "Blog & Guides CMS", icon: FileText },
   { id: "audit", label: "Audit Trail", icon: ClipboardList },
+  { id: "system", label: "System check", icon: HeartPulse },
 ];
 
 export function AdminCommandCenterClient({
@@ -127,6 +136,8 @@ export function AdminCommandCenterClient({
   contactMessages,
   initialUnreadCount,
   adminAutoDripLabels,
+  networksView = null,
+  networksViewError = null,
 }: {
   initialTab?: AdminTabId;
   stats: {
@@ -168,8 +179,36 @@ export function AdminCommandCenterClient({
   contactMessages: ContactMessageRow[];
   initialUnreadCount: number;
   adminAutoDripLabels?: Partial<AdminAutoDripLabels>;
+  /** Built on the server for the Networks & Coins tab; null when it could not be built. */
+  networksView?: AdminNetworksView | null;
+  networksViewError?: string | null;
 }) {
   const [activeTab, setActiveTab] = useState<AdminTabId>(initialTab);
+  // Tabs whose content loads its own data are mounted on their first visit
+  // and then kept, so opening the page does not run their requests.
+  const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<AdminTabId>>(() => new Set([initialTab]));
+  useEffect(() => {
+    setVisitedTabs((prev) => (prev.has(activeTab) ? prev : new Set([...prev, activeTab])));
+  }, [activeTab]);
+
+  /** Switches tab and, when given, brings one field or section of it into view. */
+  const openTab = useCallback((tab: AdminTabId, focusId?: string) => {
+    setActiveTab(tab);
+    if (typeof window === "undefined") return;
+    window.setTimeout(() => {
+      const target = focusId ? document.getElementById(focusId) : null;
+      if (target) {
+        target.scrollIntoView({ block: "center" });
+        target.focus({ preventScroll: true });
+      } else {
+        document.getElementById(`admin-tab-${tab}`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+    }, 60);
+  }, []);
+  const openFromNetworks = useCallback(
+    (tab: NetworksPanelTarget, focusId?: string) => openTab(tab, focusId),
+    [openTab]
+  );
   // The guided tour switches tabs on this page (components/GuidedTour.tsx).
   useEffect(() => {
     const onActivate = (e: Event) => {
@@ -321,6 +360,21 @@ export function AdminCommandCenterClient({
 
         <div
           role="tabpanel"
+          aria-labelledby="admin-tab-networks"
+          hidden={activeTab !== "networks"}
+        >
+          <div className="pt-4">
+            <AdminNetworksClient
+              initialView={networksView}
+              loadError={networksViewError}
+              active={activeTab === "networks"}
+              onOpenTab={openFromNetworks}
+            />
+          </div>
+        </div>
+
+        <div
+          role="tabpanel"
           aria-labelledby="admin-tab-rpc"
           hidden={activeTab !== "rpc"}
         >
@@ -353,6 +407,7 @@ export function AdminCommandCenterClient({
               initialMultiChainSettings={multiChainSettings}
               initialDeployerGas={deployerGasInitial}
               initialWarnings={treasuryWarnings}
+              active={activeTab === "wallets"}
             />
             {activeTab === "wallets" && <AdminFeeBalancesPanel />}
           </div>
@@ -381,6 +436,7 @@ export function AdminCommandCenterClient({
             <AdminSettingsClient
               initialSettings={platformSettings}
               initialPolicy={operationalPolicy}
+              onOpenNetworksTab={() => openTab("networks")}
             />
           </div>
         </div>
@@ -457,6 +513,16 @@ export function AdminCommandCenterClient({
               initialAuditLogs={auditLogs}
               initialAvailableActions={availableAuditActions}
             />
+          </div>
+        </div>
+
+        <div
+          role="tabpanel"
+          aria-labelledby="admin-tab-system"
+          hidden={activeTab !== "system"}
+        >
+          <div className="pt-4">
+            {visitedTabs.has("system") && <AdminSystemCheckClient />}
           </div>
         </div>
       </div>

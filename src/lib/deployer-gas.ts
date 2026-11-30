@@ -53,6 +53,32 @@ export interface DeployerGasInspectionSummary {
 export const SOLANA_GAS_NORMAL_MIN_SOL = "0.02";
 export const SOLANA_GAS_LOW_MIN_SOL = "0.002";
 
+/** Each balance read gets this long in total, RPC failover included. */
+const GAS_READ_TIMEOUT_MS = 10_000;
+
+async function withGasTimeLimit<T>(promise: Promise<T>, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`${what} did not answer within ${GAS_READ_TIMEOUT_MS / 1000} s`)),
+          GAS_READ_TIMEOUT_MS
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/** Error text for the admin and the alerts: never an endpoint URL (a provider key can sit in it). */
+function gasErrorText(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : fallback;
+  return raw.replace(/https?:\/\/\S+/gi, "[endpoint]").replace(/\s+/g, " ").trim().slice(0, 160) || fallback;
+}
+
 export function classifySolanaGasLamports(lamports: bigint): DeployerGasStatus {
   if (lamports >= 20_000_000n) return "Normal";
   if (lamports >= 2_000_000n) return "Low";
@@ -85,7 +111,7 @@ export async function inspectSolanaGasWallet(
     };
   }
   try {
-    const lamports = await getSolanaBalanceLamports(address);
+    const lamports = await withGasTimeLimit(getSolanaBalanceLamports(address), "Solana RPC");
     return {
       ...base,
       configured: true,
@@ -103,7 +129,7 @@ export async function inspectSolanaGasWallet(
       native_balance: null,
       gas_status: "RPC Error",
       rpc_ok: false,
-      error: err instanceof Error ? err.message.slice(0, 160) : "Solana RPC failed",
+      error: gasErrorText(err, "Solana RPC failed"),
     };
   }
 }
@@ -214,8 +240,9 @@ export async function inspectDeployerGasBalances(
   const chains = await Promise.all(
     DEPLOYER_EVM_MAINNETS_META.map(async (m): Promise<DeployerGasChainResult> => {
       try {
-        const balWei = await withRpcFailover(m.key, (client) =>
-          client.getBalance({ address: validAddr })
+        const balWei = await withGasTimeLimit(
+          withRpcFailover(m.key, (client) => client.getBalance({ address: validAddr })),
+          `${m.name} RPC`
         );
         const gasStatus = classifyGasBalance(balWei, m.normalMinStr, m.lowMinStr);
         return {
@@ -243,7 +270,7 @@ export async function inspectDeployerGasBalances(
           gas_status: "RPC Error",
           ready_for_deploy: false,
           rpc_ok: false,
-          error: err instanceof Error ? err.message.slice(0, 160) : "RPC failed",
+          error: gasErrorText(err, "RPC failed"),
         };
       }
     })

@@ -350,15 +350,15 @@ export const COMPARE_PAGES_DATA: Record<
       },
       {
         criterion: "WooCommerce Integration",
-        optionAValue: "Single-file zero-dependency PHP plugin included",
+        optionAValue: "Free plugin with no dependencies, for USD and EUR stores, all 22 coin pairs",
         optionBValue: "Heavy third-party marketplace extensions",
         advantage: "payvify",
       },
       {
-        criterion: "Local Testnet Sandbox",
-        optionAValue: "Base Sepolia + 1-click webhook simulator included",
-        optionBValue: "Requires external testnet faucets or separate account",
-        advantage: "payvify",
+        criterion: "Testing Before Launch",
+        optionAValue: "No testnet: a real $1 payment plus signed test webhooks from the dashboard",
+        optionBValue: "Often a separate test account that moves no real money",
+        advantage: "neutral",
       },
       {
         criterion: "Multilingual UX & Legal Transparency",
@@ -397,17 +397,17 @@ export const COMPARE_PAGES_DATA: Record<
       {
         question: "Are there any setup fees, monthly minimums, or API seat charges on Payvify?",
         answer:
-          "None. Every merchant gets both Freelancer Mode and Developer Mode (up to 20 stores per account), REST API v1, webhooks, and the WooCommerce plugin for $0/month—paying only 0.5% on settled invoices.",
+          "None. Every merchant gets both Freelancer Mode and Developer Mode (up to 20 stores per account), REST API v1, webhooks, and the store plugins for $0/month—paying only 0.5% on settled invoices.",
       },
       {
         question: "How quickly can a developer verify the entire Payvify API flow?",
         answer:
-          "Under 5 minutes. Register an account, create a Base Sepolia invoice via POST /api/v1/invoices, click 'Simulate Testnet Payment' on the checkout page, and inspect the signed HMAC-SHA256 webhook delivery.",
+          "In a few minutes, and for a few cents: payvify.io has no testnet. Register, create a $1 invoice with POST /api/v1/invoices, pay it yourself in USDC on Base or Solana, and watch the signed HMAC-SHA256 webhook arrive in your delivery log. Send test webhook in Dashboard > Developers checks your handler without paying.",
       },
       {
         question: "Does Payvify lock merchants into proprietary smart contracts?",
         answer:
-          "Never. Merchants can switch per store between Atomic Router Split (router_split) and Direct P2P Wallet Transfer (direct_p2p) at any time.",
+          "No. Payments go straight to your own addresses: PayvifyRouter only splits a stablecoin payment inside the customer's transaction and never takes custody of it, and Bitcoin, Litecoin, Dogecoin, TRON and native coins use no contract at all. You can stop using Payvify at any time without moving any funds.",
       },
       {
         question: "Where can our security team audit Payvify's architecture?",

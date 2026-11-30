@@ -4,16 +4,19 @@
 // and the fee-balance invoices that never reach a store webhook.
 //
 // The master PIN used here is a random value set for this process only. The
-// payout table is a temporary copy that carries the pending unique index, so
-// the live table is not locked and nothing is left behind. Telegram and email
-// calls are answered locally (see _no-telegram.ts).
+// payout table is a temporary copy that carries the pending unique index
+// (replayed by _tx.ts before the transaction becomes read-only), and
+// accounts, logs, step-up counters, 2FA records, commissions and invoices are
+// temporary copies too (see _tx.ts), so no live table is written or locked and
+// nothing is left behind. Telegram and email calls are answered locally (see
+// _no-telegram.ts).
 import "./_no-telegram";
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
-import { Client } from "pg";
 import { Wallet } from "ethers";
 import { randomBytes } from "crypto";
 import { readFileSync } from "fs";
+import { ACCOUNT_TABLES, openTestTransaction } from "./_tx";
 
 let failed = 0;
 function check(ok: boolean, label: string) {
@@ -28,23 +31,13 @@ async function drain() {
 }
 
 async function main() {
-  const client = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-  await client.connect();
-  await client.query("BEGIN");
-  await client.query("SET LOCAL statement_timeout = '60s'");
-  await client.query("SET LOCAL lock_timeout = '3s'");
-  let depth = 0;
-  const txClient = {
-    query: (sql: any, params?: any) => {
-      const text = typeof sql === "string" ? sql.trim().toUpperCase() : "";
-      if (text === "BEGIN") return client.query(`SAVEPOINT nested_${++depth}`);
-      if (text === "COMMIT") return client.query(`RELEASE SAVEPOINT nested_${depth--}`);
-      if (text === "ROLLBACK") return client.query(`ROLLBACK TO SAVEPOINT nested_${depth--}`);
-      return params === undefined ? client.query(sql) : client.query(sql, params);
-    },
-    release: () => undefined,
-  };
-  (globalThis as any).__payvifyPgPool = { query: txClient.query, connect: async () => txClient, on: () => undefined, end: async () => undefined };
+  // The payout table's pending unique index, exactly as db.ts has it, built on the temporary copy.
+  const migration = readFileSync("src/lib/db.ts", "utf8").match(/key: "schema_affiliate_payout_tx_unique_v1",\s*sql: "([^"]+)"/)?.[1];
+  const tx = await openTestTransaction({
+    shadow: [...ACCOUNT_TABLES, "admin_2fa_settings", "admin_recovery_codes", "affiliate_payouts"],
+    tempDdl: migration ? [migration] : [],
+  });
+  const client = tx.client;
 
   const realFetch = globalThis.fetch;
   try {
@@ -140,11 +133,8 @@ async function main() {
 
     // --------------------------------------------------------- affiliate payout
     console.log("affiliate payout: each commission is paid once");
-    const source = readFileSync("src/lib/db.ts", "utf8");
-    const migration = source.match(/key: "schema_affiliate_payout_tx_unique_v1",\s*sql: "([^"]+)"/)?.[1];
     check(Boolean(migration), "the pending unique-index migration is in db.ts");
-    await client.query("CREATE TEMP TABLE affiliate_payouts (LIKE public.affiliate_payouts INCLUDING ALL)");
-    await client.query(migration!);
+    check(tx.shadowed.includes("affiliate_payouts"), "the payout table is a temporary copy");
     const tempIndex = await client.query(
       "SELECT indexdef FROM pg_indexes WHERE schemaname LIKE 'pg_temp%' AND indexname = 'idx_affiliate_payouts_chain_tx'"
     );
@@ -224,7 +214,7 @@ async function main() {
 
     // ------------------------------------------------------ fee balance webhook
     console.log("fee balance payments never reach a store webhook");
-    await client.query("CREATE TEMP TABLE invoices (LIKE public.invoices INCLUDING ALL)");
+    // invoices is the temporary copy opened with the transaction.
     await client.query("INSERT INTO invoices SELECT * FROM public.invoices ORDER BY created_at DESC LIMIT 1");
     const feeInvoiceId = `inv_e2e_fee_${tag}`;
     await client.query(
@@ -243,7 +233,7 @@ async function main() {
   } finally {
     globalThis.fetch = realFetch;
     await drain();
-    await client.query("ROLLBACK");
+    await tx.rollback();
     const left = await client.query(
       `SELECT (SELECT COUNT(*)::int FROM users WHERE username LIKE 'e2e\\_guard\\_%') AS users,
               (SELECT COUNT(*)::int FROM affiliate_commissions WHERE id LIKE 'afc\\_e2e\\_%') AS commissions,

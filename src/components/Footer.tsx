@@ -2,9 +2,21 @@ import React from "react";
 import Link from "next/link";
 import { Lock, Cpu, FileCode2 } from "lucide-react";
 import type { TranslationDictionary } from "@/i18n/en";
+import {
+  INTEGRATION_METHOD_NOUNS,
+  INTEGRATIONS_HUB_PATH,
+  integrationHref,
+  pluginIntegrationEntries,
+} from "@/lib/integrations";
 import { AdSlotBanner } from "./AdSlotBanner";
 import { PayvifyLogo } from "./PayvifyLogo";
 import { FooterCookieButton } from "./FooterCookieButton";
+
+/** The plugin pages, from the integrations registry ("PrestaShop module", ...). */
+const PLUGIN_PAGE_LINKS = pluginIntegrationEntries().map((e) => ({
+  href: integrationHref(e),
+  label: `${e.name} ${INTEGRATION_METHOD_NOUNS[e.method]}`,
+}));
 
 interface FooterProps {
   dict: TranslationDictionary;
@@ -302,11 +314,26 @@ export function Footer({ dict }: FooterProps) {
               </li>
               <li>
                 <Link
-                  href="/docs/woocommerce"
-                  className="hover:text-emerald-400 transition-colors"
+                  href={INTEGRATIONS_HUB_PATH}
+                  data-tour="footer-integrations"
+                  className="text-emerald-300 hover:text-emerald-200 font-medium transition-colors"
                 >
-                  WooCommerce PHP Docs
+                  {dict.footer.integrationsLink || "Integrations and plugins"}
                 </Link>
+                {PLUGIN_PAGE_LINKS.length > 0 && (
+                  <ul className="mt-2.5 ml-3 pl-3 border-l border-white/[0.08] space-y-2">
+                    {PLUGIN_PAGE_LINKS.map((link) => (
+                      <li key={link.href}>
+                        <Link
+                          href={link.href}
+                          className="hover:text-emerald-400 transition-colors"
+                        >
+                          {link.label}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </li>
               <li>
                 <Link

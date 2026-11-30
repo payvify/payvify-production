@@ -2,7 +2,7 @@ import { formatUnits } from "viem";
 import type { PriceQuotedCurrency, SupportedCurrency } from "./chain-constants";
 import { getRuntimeConfig } from "./runtime-config";
 
-interface PriceCacheEntry {
+export interface PriceCacheEntry {
   usdPrice: number;
   /** When this price was fetched from a live source. */
   fetchedAt: number;
@@ -61,6 +61,8 @@ export function resolveSpotPrice(params: {
 declare global {
   // eslint-disable-next-line no-var
   var __payvifySpotPriceCache: Map<string, PriceCacheEntry> | undefined;
+  // eslint-disable-next-line no-var
+  var __payvifySpotPriceFailures: Map<string, number> | undefined;
 }
 
 function getPriceCache(): Map<string, PriceCacheEntry> {
@@ -68,6 +70,56 @@ function getPriceCache(): Map<string, PriceCacheEntry> {
     globalThis.__payvifySpotPriceCache = new Map();
   }
   return globalThis.__payvifySpotPriceCache;
+}
+
+/** When asking every feed for a price last failed, per coin ("EUR" for the rate). */
+function getFailureMap(): Map<string, number> {
+  if (!globalThis.__payvifySpotPriceFailures) {
+    globalThis.__payvifySpotPriceFailures = new Map();
+  }
+  return globalThis.__payvifySpotPriceFailures;
+}
+
+/** A failed lookup is remembered this long, so offers can leave the coin out without asking again. */
+const PRICE_FAILURE_MEMORY_MS = PRICE_TTL_MS;
+
+export type SpotPricePeek =
+  | { status: "known"; usdPrice: number }
+  | { status: "unavailable" }
+  | { status: "unknown" };
+
+/**
+ * What can be said about a price without asking a feed. Pure, so the rule can
+ * be unit-tested: "known" when a fetched price is still usable (fresh, or
+ * within the stale fallback), "unavailable" when the last attempt failed
+ * recently and nothing usable is cached, otherwise "unknown".
+ */
+export function classifyCachedPrice(params: {
+  cached: PriceCacheEntry | undefined;
+  failedAt: number | undefined;
+  now: number;
+}): SpotPricePeek {
+  if (params.cached && params.now - params.cached.fetchedAt <= MAX_STALE_PRICE_MS) {
+    return { status: "known", usdPrice: params.cached.usdPrice };
+  }
+  if (params.failedAt !== undefined && params.now - params.failedAt <= PRICE_FAILURE_MEMORY_MS) {
+    return { status: "unavailable" };
+  }
+  return { status: "unknown" };
+}
+
+/**
+ * The cheap answer to "can this coin be priced right now?", read from the
+ * cache only. Stablecoins pegged to the dollar are always known.
+ */
+export function peekSpotPrice(currency: SupportedCurrency | "EUR", now = Date.now()): SpotPricePeek {
+  if (currency === "USDC" || currency === "USDT") return { status: "known", usdPrice: 1 };
+  const key = currency === "EURC" ? "EUR" : currency;
+  return classifyCachedPrice({
+    cached: getPriceCache().get(key),
+    failedAt: getFailureMap().get(key),
+    now,
+  });
 }
 
 /**
@@ -292,8 +344,10 @@ export async function getEurUsdRate(): Promise<number> {
   }
   const resolved = resolveSpotPrice({ cached, live: await fetchLiveEurUsd(), now });
   if (!resolved) {
+    getFailureMap().set("EUR", now);
     throw new PriceFeedUnavailableError("EUR");
   }
+  getFailureMap().delete("EUR");
   cache.set("EUR", resolved);
   return resolved.usdPrice;
 }
@@ -321,15 +375,52 @@ export async function getAssetUsdSpotPrice(
     now,
   });
   if (!resolved) {
+    getFailureMap().set(currency, now);
     throw new PriceFeedUnavailableError(currency);
   }
+  getFailureMap().delete(currency);
   cache.set(currency, resolved);
   return resolved.usdPrice;
 }
 
+/** Base-unit decimals of a market-priced coin (8 for BTC, 18 for ETH). */
+export function coinDecimals(currency: PriceQuotedCurrency): number {
+  return UNITS[currency].decimals;
+}
+
+/**
+ * One step of the precision a quote is shown with, in base units: 1 satoshi
+ * for BTC, LTC and DOGE, 1 sun for TRX, 10^10 wei for the 18-decimal coins
+ * (quoted to 8 decimals). An amount made unique is moved by whole steps, so
+ * the amount shown to the payer stays exactly the amount expected.
+ */
+export function quoteStepUnits(currency: PriceQuotedCurrency): bigint {
+  const units = UNITS[currency];
+  return 10n ** BigInt(units.decimals - units.quoteDecimals);
+}
+
+/** The smallest amount of a coin an invoice may ask for, in base units. */
+export function coinMinimumUnits(currency: PriceQuotedCurrency): bigint {
+  return UNITS[currency].minUnits;
+}
+
+/** The quote at the shown precision, before the coin's minimum is applied. Pure. */
+export function rawQuoteUnits(
+  usdAmount: number,
+  spotUsd: number,
+  currency: PriceQuotedCurrency
+): bigint {
+  const units = UNITS[currency];
+  return (
+    BigInt(Math.round((usdAmount / spotUsd) * 10 ** units.quoteDecimals)) *
+    10n ** BigInt(units.decimals - units.quoteDecimals)
+  );
+}
+
 /**
  * Turns a dollar amount into whole base units of a coin at a given price.
- * Pure, so the rounding can be tested.
+ * Pure, so the rounding can be tested. Never below the coin's minimum; an
+ * invoice refuses such an amount instead (see isBelowCoinMinimum).
  */
 export function quoteUnits(
   usdAmount: number,
@@ -337,9 +428,7 @@ export function quoteUnits(
   currency: PriceQuotedCurrency
 ): { payAmountUnits: bigint; payAmountFormatted: string } {
   const units = UNITS[currency];
-  const quoted =
-    BigInt(Math.round((usdAmount / spotUsd) * 10 ** units.quoteDecimals)) *
-    10n ** BigInt(units.decimals - units.quoteDecimals);
+  const quoted = rawQuoteUnits(usdAmount, spotUsd, currency);
   const payAmountUnits = quoted > units.minUnits ? quoted : units.minUnits;
   return {
     payAmountUnits,
@@ -347,9 +436,58 @@ export function quoteUnits(
   };
 }
 
+/** True when the amount at this price is less than the coin's minimum. Pure. */
+export function isBelowCoinMinimum(
+  usdAmount: number,
+  spotUsd: number,
+  currency: PriceQuotedCurrency
+): boolean {
+  return rawQuoteUnits(usdAmount, spotUsd, currency) < UNITS[currency].minUnits;
+}
+
+/** The coin's minimum in the coin, e.g. "1 DOGE" or "0.00001 BTC". */
+export function formatCoinMinimum(currency: PriceQuotedCurrency): string {
+  const units = UNITS[currency];
+  return `${formatUnits(units.minUnits, units.decimals)} ${currency}`;
+}
+
+/** The minimum's dollar value at this price, rounded up to the cent. */
+export function coinMinimumUsd(currency: PriceQuotedCurrency, spotUsd: number): number {
+  const units = UNITS[currency];
+  const coins = Number(formatUnits(units.minUnits, units.decimals));
+  return Math.max(0.01, Math.ceil(coins * spotUsd * 100 - 1e-9) / 100);
+}
+
+export function coinMinimumMessage(currency: PriceQuotedCurrency, spotUsd: number): string {
+  return `This amount is too small to pay in ${currency} (minimum ${formatCoinMinimum(
+    currency
+  )}, about $${coinMinimumUsd(currency, spotUsd).toFixed(2)}).`;
+}
+
+/**
+ * The amount is worth less than the smallest amount of the coin an invoice may
+ * ask for. Raising it to the minimum would overcharge the payer, so the
+ * invoice is refused instead (HTTP 400).
+ */
+export class CoinAmountTooSmallError extends Error {
+  public readonly code = "AMOUNT_BELOW_COIN_MINIMUM";
+  public readonly statusCode = 400;
+  public readonly currency: PriceQuotedCurrency;
+  public readonly minimumUsd: number;
+
+  constructor(currency: PriceQuotedCurrency, spotUsd: number) {
+    super(coinMinimumMessage(currency, spotUsd));
+    this.name = "CoinAmountTooSmallError";
+    this.currency = currency;
+    this.minimumUsd = coinMinimumUsd(currency, spotUsd);
+  }
+}
+
 /**
  * Converts a USD invoice amount into exact base units of a market-priced coin
- * (SOL, BTC, ETH, POL, BNB) at the live price.
+ * (SOL, BTC, ETH, POL, BNB, LTC, DOGE, TRX) at the live price. Throws
+ * PriceFeedUnavailableError without a price and CoinAmountTooSmallError for an
+ * amount below the coin's minimum (it is never rounded up).
  */
 export async function convertUsdToNativeAssetUnits(params: {
   usdAmount: number;
@@ -360,5 +498,8 @@ export async function convertUsdToNativeAssetUnits(params: {
   payAmountFormatted: string;
 }> {
   const spotUsd = await getAssetUsdSpotPrice(params.currency);
+  if (isBelowCoinMinimum(params.usdAmount, spotUsd, params.currency)) {
+    throw new CoinAmountTooSmallError(params.currency, spotUsd);
+  }
   return { spotUsd, ...quoteUnits(params.usdAmount, spotUsd, params.currency) };
 }

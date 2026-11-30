@@ -48,7 +48,11 @@ function niceMax(value: number): number {
   return 10 * power;
 }
 
-/** The last `days` UTC days ending today, with zero for days without payments. */
+/**
+ * The last `days` UTC days ending today, with zero for days without payments.
+ * The query behind `rows` must start at 00:00 UTC of the first of these days
+ * (merchant-analytics buildPeriodWindow), or the chart and its totals disagree.
+ */
 export function fillRevenueDays(rows: RevenueDay[], days = 30, now = new Date()): RevenueDay[] {
   const byDay = new Map(rows.map((r) => [r.day, r]));
   const out: RevenueDay[] = [];
@@ -65,6 +69,14 @@ const M = { top: 12, right: 12, bottom: 26, left: 56 };
 
 function bestDay(days: RevenueDay[]): RevenueDay {
   return days.reduce((a, d) => (d.grossUsd > a.grossUsd ? d : a), days[0] ?? { day: "", grossUsd: 0, count: 0 });
+}
+
+/** How many bars apart the day labels are, so they never overlap. */
+function labelStep(dayCount: number, compact: boolean): number {
+  if (dayCount <= 7) return compact ? 2 : 1;
+  if (dayCount <= 14) return compact ? 4 : 2;
+  if (dayCount <= 31) return compact ? 10 : 5;
+  return compact ? 30 : 15;
 }
 
 /** One bar per day. Drawn at two widths so the labels stay readable on phones. */
@@ -134,28 +146,51 @@ function DailyBars({
 }
 
 /**
- * Paid customer payments of the last 30 days and what they were paid with.
- * Rendered on the server as plain SVG: nothing to download or hydrate, and the
- * figures are in a table as well for screen readers.
+ * Paid customer payments of the last `periodDays` days (30 unless told
+ * otherwise) and what they were paid with. Rendered on the server as plain SVG:
+ * nothing to download or hydrate, and the figures are in a table as well for
+ * screen readers.
  */
-export function MerchantRevenuePanel({ days, methods }: { days: RevenueDay[]; methods: RevenueMethod[] }) {
+export function MerchantRevenuePanel({
+  days,
+  methods,
+  periodDays,
+  headingLevel = 2,
+  className = "mb-6",
+  emptyHint = "Create a payment link or an invoice below and the chart fills in as customers pay.",
+}: {
+  days: RevenueDay[];
+  methods: RevenueMethod[];
+  /** Days covered, for the text; defaults to the number of days given. */
+  periodDays?: number;
+  headingLevel?: 2 | 3;
+  /** Classes added to the outer section (spacing). */
+  className?: string;
+  /** What to do next, shown when there are no payments. */
+  emptyHint?: string;
+}) {
+  const span = periodDays ?? (days.length || 30);
   const total = days.reduce((s, d) => s + d.grossUsd, 0);
   const count = days.reduce((s, d) => s + d.count, 0);
   const best = bestDay(days);
-  const methodTotal = methods.reduce((s, m) => s + m.grossUsd, 0);
-  const chartLabel = `Daily payments over the last 30 days: ${usd(total)} from ${count} payments; the best day was ${dayLabel(best.day)} with ${usd(best.grossUsd)}.`;
+  // The share of each row is of the period's whole volume, not of the rows shown.
+  const shareBase = Math.max(total, methods.reduce((s, m) => s + m.grossUsd, 0));
+  const chartLabel = `Daily payments over the last ${span} days: ${usd(total)} from ${count} payments; the best day was ${dayLabel(best.day)} with ${usd(best.grossUsd)}.`;
+  const Heading = headingLevel === 3 ? "h3" : "h2";
 
   return (
     <section
       data-tour="revenue"
       aria-labelledby="revenue-heading"
-      className="mb-6 rounded-2xl bg-carbon-900 border border-slate-800 p-5 sm:p-6 space-y-5"
+      className={[className, "rounded-2xl bg-carbon-900 border border-slate-800 p-5 sm:p-6 space-y-5"]
+        .filter(Boolean)
+        .join(" ")}
     >
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 id="revenue-heading" className="text-base font-bold text-white">
-            Payments in the last 30 days
-          </h2>
+          <Heading id="revenue-heading" className="text-base font-bold text-white">
+            Payments in the last {span} days
+          </Heading>
           <p className="text-xs text-slate-400 mt-1">
             Paid customer invoices, valued in US dollars when each invoice was created. Days are UTC.
           </p>
@@ -174,18 +209,34 @@ export function MerchantRevenuePanel({ days, methods }: { days: RevenueDay[]; me
 
       {count === 0 ? (
         <p className="text-sm text-slate-300 rounded-xl border border-dashed border-slate-700 p-5">
-          No paid invoices in the last 30 days. Create a payment link or an invoice below and the chart fills in
-          as customers pay.
+          No paid invoices in the last {span} days. {emptyHint}
         </p>
       ) : (
         <>
-          <DailyBars days={days} width={720} labelEvery={5} className="hidden sm:block w-full h-auto" label={chartLabel} />
-          <DailyBars days={days} width={360} labelEvery={10} className="sm:hidden w-full h-auto" label={chartLabel} />
+          <DailyBars
+            days={days}
+            width={720}
+            labelEvery={labelStep(days.length, false)}
+            className="hidden sm:block w-full h-auto"
+            label={chartLabel}
+          />
+          <DailyBars
+            days={days}
+            width={360}
+            labelEvery={labelStep(days.length, true)}
+            className="sm:hidden w-full h-auto"
+            label={chartLabel}
+          />
         </>
       )}
 
       {methods.length > 0 && (
-        <div className="table-wrapper" tabIndex={0} role="region" aria-label="Payments by coin and network, last 30 days">
+        <div
+          className="table-wrapper"
+          tabIndex={0}
+          role="region"
+          aria-label={`Payments by coin and network, last ${span} days`}
+        >
           <table className="responsive-stack">
             <thead>
               <tr>
@@ -208,7 +259,7 @@ export function MerchantRevenuePanel({ days, methods }: { days: RevenueDay[]; me
                     {usd(m.grossUsd)}
                   </td>
                   <td data-label="Share" className="tabular-metric">
-                    {methodTotal > 0 ? `${((m.grossUsd / methodTotal) * 100).toFixed(1)}%` : "0%"}
+                    {shareBase > 0 ? `${((m.grossUsd / shareBase) * 100).toFixed(1)}%` : "0%"}
                   </td>
                 </tr>
               ))}

@@ -1,0 +1,21 @@
+{
+  "slug": "prestashop",
+  "platform": "PrestaShop",
+  "name": "Payvify for PrestaShop",
+  "version": "1.0.0",
+  "fileName": "payvify-prestashop.zip",
+  "releasedAt": "2026-11-30",
+  "requires": ["PrestaShop 1.7.8 or newer (8.x and 9.x supported)", "PHP 7.2 or newer with cURL", "HTTPS on the shop, so Payvify can reach the webhook"],
+  "testedUpTo": ["PrestaShop 8.2"],
+  "changelog": [
+    "First release of the Payvify payment module for PrestaShop 1.7.8, 8 and 9",
+    "The customer chooses the coin on the Payvify payment page, or the shop offers one of the 22 network and coin pairs",
+    "USD and EUR prices are sent as they are; other shop currencies are converted to USD with the shop's own exchange rates",
+    "Signed webhooks (HMAC-SHA256 with a 15-minute window), plus a status check when the customer returns and from a cron URL",
+    "Awaiting Payvify payment order status and an order page panel with the invoice, its status and the transaction link"
+  ],
+  "minPhp": "7.2",
+  "phpGuard": "defined\\('_PS_VERSION_'\\)|header\\('Location: \\.\\./'\\)",
+  "phpGuardExempt": [],
+  "packageRoot": "package"
+}

@@ -1,0 +1,50 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Payvify crypto payments for Magento 2.
+ * Copyright (c) 2026 Payvify. MIT License, see LICENSE.txt.
+ *
+ * Defaults of payment/payvify/*. The method is created through the
+ * PayvifyPaymentFacade virtual type (etc/di.xml). Placing an order runs the
+ * "initialize" command only, which leaves the order in Pending Payment; the
+ * Payvify invoice is created when the customer reaches /payvify/redirect.
+ * order_place_redirect_url tells Magento the customer leaves for a payment
+ * page, so the order email waits until the payment is confirmed.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Store:etc/config.xsd">
+    <default>
+        <payment>
+            <payvify>
+                <active>0</active>
+                <model>PayvifyPaymentFacade</model>
+                <title>Pay with crypto</title>
+                <description>Pay with USDC, USDT, Bitcoin, Ethereum, Solana and more. You choose the coin on the next page; the payment goes straight to the merchant's wallet.</description>
+                <api_key backend_model="Magento\Config\Model\Config\Backend\Encrypted"/>
+                <webhook_secret backend_model="Magento\Config\Model\Config\Backend\Encrypted"/>
+                <api_base>https://payvify.io</api_base>
+                <coins>customer_choice</coins>
+                <debug>0</debug>
+                <payment_action>order</payment_action>
+                <order_status>pending_payment</order_status>
+                <order_place_redirect_url>payvify/redirect</order_place_redirect_url>
+                <is_gateway>0</is_gateway>
+                <can_initialize>1</can_initialize>
+                <can_use_checkout>1</can_use_checkout>
+                <can_use_internal>0</can_use_internal>
+                <can_order>0</can_order>
+                <can_authorize>0</can_authorize>
+                <can_capture>0</can_capture>
+                <can_capture_partial>0</can_capture_partial>
+                <can_refund>0</can_refund>
+                <can_refund_partial_per_invoice>0</can_refund_partial_per_invoice>
+                <can_void>0</can_void>
+                <can_edit>0</can_edit>
+                <can_review_payment>0</can_review_payment>
+                <can_fetch_transaction_information>0</can_fetch_transaction_information>
+                <allowspecific>0</allowspecific>
+                <sort_order>10</sort_order>
+            </payvify>
+        </payment>
+    </default>
+</config>

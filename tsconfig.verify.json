@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false,
+    "allowJs": false,
+    "types": ["node"]
+  },
+  "include": [
+    "next-env.d.ts",
+    "tests/**/*.ts",
+    "scripts/**/*.ts",
+    "hardhat.config.ts"
+  ],
+  "exclude": ["node_modules", "contracts", "artifacts", "cache", "plugins", ".next", ".next-dev"]
+}

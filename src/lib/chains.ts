@@ -15,6 +15,9 @@ import {
   findDirectTransferLog,
   findRouterPaymentLog,
   isMinedAtOrAfterInvoiceCreation,
+  isRouterPaymentLeg,
+  isTransferFromRouter,
+  normalizeRouterAddresses,
 } from "./evm-payment-logs";
 
 export * from "./chain-constants";
@@ -103,6 +106,14 @@ export async function verifyInvoiceOnChain(params: {
     Boolean(params.routerAddress) &&
     isAddress(params.routerAddress as string);
 
+  // The platform's router on this network (and the one stored on the invoice,
+  // in case it was replaced since): the transfers of a payment it routes are
+  // never taken for a direct payment of the same amount.
+  const routerAddresses = normalizeRouterAddresses([
+    runtime.routers[evmNetwork as keyof typeof runtime.routers],
+    params.routerAddress,
+  ]);
+
   const scanLogs = params.scanLogs !== false;
   const nativeAsset = isNativeEvmAsset(params.tokenAddress);
   let submittedTxFailed = false;
@@ -187,6 +198,7 @@ export async function verifyInvoiceOnChain(params: {
                 tokenAddress: params.tokenAddress,
                 merchantWallet: params.merchantWallet,
                 exactUnits: expectedBigInt,
+                routerAddresses,
               });
               if (transfer) {
                 return [
@@ -288,16 +300,53 @@ export async function verifyInvoiceOnChain(params: {
 
         for (const log of logs) {
           const value = log.args.value ?? 0n;
-          if (value === expectedBigInt && log.transactionHash) {
-            found.push({
-              txHash: log.transactionHash,
-              payerWallet: log.args.from,
-              confirmations: log.blockNumber
-                ? Number(latestBlock - log.blockNumber + 1n)
-                : 1,
-            });
-            if (found.length >= MAX_LOG_SCAN_CANDIDATES) break;
+          if (value !== expectedBigInt || !log.transactionHash) continue;
+          const from = log.args.from ?? "";
+          if (isTransferFromRouter(from, routerAddresses)) continue;
+          if (routerAddresses.length > 0) {
+            // A router payment's merchant share or fee can have exactly this
+            // amount; its own transaction tells (the PaymentRouted event).
+            let sameTx: Awaited<ReturnType<typeof client.getTransactionReceipt>>;
+            try {
+              sameTx = await client.getTransactionReceipt({
+                hash: log.transactionHash,
+              });
+            } catch (receiptErr) {
+              // A node behind the one that served the logs may not have the
+              // receipt yet: not accepted now, looked at again next time.
+              const errName = receiptErr instanceof Error ? receiptErr.name : "";
+              const errText = receiptErr instanceof Error ? receiptErr.message : String(receiptErr);
+              if (
+                errName === "TransactionReceiptNotFoundError" ||
+                /could not be found|not found/i.test(errText)
+              ) {
+                continue;
+              }
+              throw receiptErr;
+            }
+            if (
+              isRouterPaymentLeg(
+                sameTx.logs,
+                {
+                  tokenAddress: params.tokenAddress,
+                  from,
+                  to: log.args.to ?? params.merchantWallet,
+                  value,
+                },
+                routerAddresses
+              )
+            ) {
+              continue;
+            }
           }
+          found.push({
+            txHash: log.transactionHash,
+            payerWallet: log.args.from,
+            confirmations: log.blockNumber
+              ? Number(latestBlock - log.blockNumber + 1n)
+              : 1,
+          });
+          if (found.length >= MAX_LOG_SCAN_CANDIDATES) break;
         }
       }
 

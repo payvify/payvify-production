@@ -30,11 +30,24 @@ import { SettlementLaneFigure } from "@/components/home/MoneyFlowSchematic";
 const COIN_LANES: Partial<Record<AcceptTokenEntry["slug"], { kind: "split" | "direct"; text: string }>> = {
   usdc: { kind: "split", text: "USDC is split on-chain on every network: one transaction sends 99.5% to your address and 0.5% to Payvify, through PayvifyRouter on the EVM networks and as two transfers in one Solana transaction." },
   sol: { kind: "split", text: "SOL payments are split in a single Solana transaction: 99.5% to your address and 0.5% to Payvify, both or neither." },
-  btc: { kind: "direct", text: "An ordinary Bitcoin wallet can't split one payment between two recipients, so the whole amount goes to your address and Payvify adds its 0.5% to your fee balance. At $5 Bitcoin payments pause until you pay the balance in USDC or USDT." },
-  ltc: { kind: "direct", text: "The whole Litecoin payment goes to your address and Payvify adds its 0.5% to your fee balance. At $5 Litecoin payments pause until you pay the balance in USDC or USDT." },
-  doge: { kind: "direct", text: "The whole Dogecoin payment goes to your address and Payvify adds its 0.5% to your fee balance. At $5 Dogecoin payments pause until you pay the balance in USDC or USDT." },
-  trx: { kind: "direct", text: "The whole TRX payment goes to your TRON address and Payvify adds its 0.5% to your fee balance. At $5 TRON payments pause until you pay the balance in USDC or USDT." },
+  btc: { kind: "direct", text: "An ordinary Bitcoin wallet can't split one payment between two recipients, so the whole amount goes to your address and Payvify adds its 0.5% to your fee balance. At $5, Bitcoin payments pause until you pay the balance in USDC or USDT." },
+  eth: { kind: "direct", text: "PayvifyRouter moves tokens, not native coins, so an ETH payment on Base or Arbitrum One goes to your address in full and Payvify adds its 0.5% to your fee balance. At $5, ETH payments pause until you pay the balance in USDC or USDT." },
+  pol: { kind: "direct", text: "PayvifyRouter moves tokens, not native coins, so a POL payment goes to your Polygon address in full and Payvify adds its 0.5% to your fee balance. At $5, POL payments pause until you pay the balance in USDC or USDT." },
+  bnb: { kind: "direct", text: "PayvifyRouter moves tokens, not native coins, so a BNB payment goes to your BNB Smart Chain address in full and Payvify adds its 0.5% to your fee balance. At $5, BNB payments pause until you pay the balance in USDC or USDT." },
+  ltc: { kind: "direct", text: "The whole Litecoin payment goes to your address and Payvify adds its 0.5% to your fee balance. At $5, Litecoin payments pause until you pay the balance in USDC or USDT." },
+  doge: { kind: "direct", text: "The whole Dogecoin payment goes to your address and Payvify adds its 0.5% to your fee balance. At $5, Dogecoin payments pause until you pay the balance in USDC or USDT." },
+  trx: { kind: "direct", text: "The whole TRX payment goes to your TRON address and Payvify adds its 0.5% to your fee balance. At $5, TRON payments pause until you pay the balance in USDC or USDT." },
 };
+
+/** "an ETH payment", "a USDC payment": symbols read letter by letter that start with a vowel sound. */
+function articleFor(symbol: string): "a" | "an" {
+  return symbol === "ETH" || symbol === "LTC" ? "an" : "a";
+}
+
+/** "USDC (USD Coin)", or just "BNB" when the name is the symbol. */
+function coinLabel(entry: Pick<AcceptTokenEntry, "symbol" | "name">): string {
+  return entry.name === entry.symbol ? entry.symbol : `${entry.symbol} (${entry.name})`;
+}
 
 export const dynamicParams = false;
 
@@ -94,7 +107,7 @@ export default async function AcceptTokenPage({
         includeSoftwareApp
         feePercent={0.5}
         service={{
-          name: `Accept ${entry.symbol} (${entry.name}) Non-Custodial Payment Gateway`,
+          name: `Accept ${coinLabel(entry)} Non-Custodial Payment Gateway`,
           description: entry.metaDescription,
           serviceType: `Non-Custodial ${entry.symbol} Payment Processing`,
           path: `/accept/${entry.slug}`,
@@ -171,7 +184,7 @@ export default async function AcceptTokenPage({
               <span>Asset &amp; Treasury Mechanics</span>
             </div>
             <h2 className="text-xl font-bold text-white">
-              Why Global Merchants Choose {entry.symbol} ({entry.name})
+              Why Global Merchants Choose {coinLabel(entry)}
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
               {entry.pegAndVolatilityProfile}
@@ -201,7 +214,9 @@ export default async function AcceptTokenPage({
         {COIN_LANES[entry.slug] && (
           <RevealOnScroll as="section" className="space-y-6">
             <div className="max-w-3xl space-y-3">
-              <h2 className="text-2xl font-bold text-white">Where a {entry.symbol} payment goes</h2>
+              <h2 className="text-2xl font-bold text-white">
+                Where {articleFor(entry.symbol)} {entry.symbol} payment goes
+              </h2>
               <p className="text-sm sm:text-base text-slate-300 leading-relaxed">{COIN_LANES[entry.slug]!.text}</p>
             </div>
             <div className={`pv-lane ${COIN_LANES[entry.slug]!.kind === "direct" ? "pv-lane-direct" : "pv-lane-split"}`}>
@@ -220,7 +235,7 @@ export default async function AcceptTokenPage({
               Supported Blockchain Networks for {entry.symbol} Settlement
             </h2>
             <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              Canonical contract and UTXO verification with Multi-RPC failover across EVM Layer-2 rollups, Solana, and Bitcoin.
+              Every payment is checked on-chain, on the network listed here, before the invoice is marked paid.
             </p>
           </div>
 
@@ -289,7 +304,7 @@ export default async function AcceptTokenPage({
               <span>Three Ways to Integrate</span>
             </div>
             <h2 className="text-xl font-bold text-white">
-              Accept {entry.symbol} via Payment Links, WooCommerce, or REST API
+              Accept {entry.symbol} via Payment Links, Store Plugins, or REST API
             </h2>
             <div className="space-y-4">
               <div className="flex items-start gap-3.5">
@@ -325,17 +340,24 @@ export default async function AcceptTokenPage({
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-white">
-                    2. Single-File WooCommerce Gateway Plugin
+                    2. Store Plugins for WooCommerce and More
                   </h3>
                   <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
-                    Download <code className="font-mono">payvify-woocommerce.php</code> at{" "}
+                    Install the free plugin for your shop software from{" "}
+                    <Link
+                      href="/integrations"
+                      className="text-emerald-400 underline"
+                    >
+                      Integrations
+                    </Link>
+                    , such as the{" "}
                     <Link
                       href="/docs/woocommerce"
                       className="text-emerald-400 underline"
                     >
-                      /docs/woocommerce
-                    </Link>{" "}
-                    for automated HMAC-verified WordPress order fulfillment.
+                      WooCommerce plugin
+                    </Link>
+                    . Orders are marked paid automatically once {entry.symbol} payments confirm.
                   </p>
                 </div>
               </div>

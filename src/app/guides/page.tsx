@@ -30,7 +30,7 @@ export function generateMetadata(): Metadata {
     title:
       "Operational Crypto Payment Guides & Playbooks (Beginner to Enterprise)",
     description:
-      "Step-by-step non-custodial crypto payment tutorials: setting up your first 0x EVM wallet, USDC/USDT/EURC mechanics, Layer-2 gas fees, WooCommerce setup, freelance invoicing, and tax CSV bookkeeping.",
+      "Step-by-step crypto payment guides: your first non-custodial wallet, USDC, USDT and EURC, Layer-2 fees, WooCommerce setup, invoicing and tax CSV exports.",
     path: "/guides",
     keywords: [
       "crypto payment guides",
@@ -137,6 +137,13 @@ export default async function GuidesHubPage() {
     };
   });
 
+  // Counts come from the live rows: a guide scheduled for later is not counted
+  // until it is published.
+  const guideCount = guideCards.length;
+  const trackCount = new Set(guideCards.map((g) => g.learning_track)).size;
+  const guidesLabel = `${guideCount} ${guideCount === 1 ? "guide" : "guides"}`;
+  const tracksLabel = `${trackCount} learning ${trackCount === 1 ? "track" : "tracks"}`;
+
   const track1Cards = guideCards.filter(
     (g) => g.learning_track === "fundamentals"
   );
@@ -156,14 +163,12 @@ export default async function GuidesHubPage() {
         webPage={{
           type: "CollectionPage",
           name: "Payvify Operational Crypto Payment Guides & Learning Hub",
-          description:
-            "20 structured operational playbooks spanning Beginner wallet fundamentals, Merchant e-commerce & invoicing, Advanced REST/Viem developer integrations, and Expert smart contract, Multi-RPC, anti-replay, and AML security architecture.",
+          description: `${guidesLabel} spanning Beginner wallet fundamentals, Merchant e-commerce & invoicing, Advanced REST/Viem developer integrations, and Expert smart contract, Multi-RPC, anti-replay, and AML security architecture.`,
           path: "/guides",
         }}
         itemList={{
           name: "Payvify Step-by-Step Crypto Payment Playbooks",
-          description:
-            "Complete 4-track, 20-guide curriculum from beginner wallet setup to enterprise Web3 security architecture.",
+          description: `A curriculum of ${guidesLabel} in ${tracksLabel}, from beginner wallet setup to enterprise Web3 security architecture.`,
           path: "/guides",
           items: guideCards.map((g) => ({
             name: g.title,
@@ -189,7 +194,7 @@ export default async function GuidesHubPage() {
               </span>
             </div>
             <span className="inline-flex items-center px-3 py-1.5 rounded-full bg-carbon-900 border border-white/[0.08] font-mono tabular-metric text-xs font-semibold text-slate-200">
-              {guideCards.length} Total Guides · 4 Learning Tracks
+              {guidesLabel} · {tracksLabel}
             </span>
           </div>
 

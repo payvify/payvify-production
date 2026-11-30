@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Payvify crypto payments for Magento 2.
+ * Copyright (c) 2026 Payvify. MIT License, see LICENSE.txt.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!-- Admin notice when Payvify is enabled but hidden at checkout. -->
+    <type name="Magento\Framework\Notification\MessageList">
+        <arguments>
+            <argument name="messages" xsi:type="array">
+                <item name="payvify_payment_configuration" xsi:type="string">Payvify\Payment\Model\System\Message\ConfigurationNotice</item>
+            </argument>
+        </arguments>
+    </type>
+</config>

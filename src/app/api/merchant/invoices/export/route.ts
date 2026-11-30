@@ -1,94 +1,76 @@
-import { getAuthenticatedUser } from "@/lib/auth-server";
-import { checkRateLimit, query, type InvoiceRow } from "@/lib/db";
-import { ALL_SUPPORTED_NETWORKS, getExplorerTxUrl } from "@/lib/chain-constants";
-import { toCsvCell } from "@/lib/csv";
+import { checkRateLimit } from "@/lib/db";
+import { getMerchantContext } from "@/lib/merchant-scope";
+import { toCsvRow } from "@/lib/csv";
+import {
+  EXPORT_CSV_HEADERS,
+  attachmentContentDisposition,
+  exportCsvValues,
+  ledgerExportFileNames,
+  loadExportRows,
+  parsePaymentFilters,
+  searchParamsToRecord,
+} from "@/lib/merchant-analytics";
 
 export const dynamic = "force-dynamic";
 
 /**
- * The merchant's whole payment history as CSV, built on the server so it is
- * complete (the dashboard lists only the latest invoices). Payments of the
- * merchant's own fee balance are not customer payments and are left out.
+ * The merchant's payment history as CSV, built on the server so it is complete
+ * (the dashboard lists one page at a time). It takes the same filters as
+ * /dashboard/payments (q, status, store, network, coin, from, to, sort) and
+ * covers only the merchant's own stores: a store id from the query counts only
+ * when the merchant owns it. Fee balance payments and Base Sepolia test
+ * invoices are not customer payments and are left out.
+ *
+ * Columns: the 17 historical columns keep their order and meaning; the store
+ * name, the stated currency and amount, the fee-balance accrual, the white-label
+ * surcharge, the total fees and the net follow. For paid invoices
+ * gross_amount_usd - total_fees_usd = net_usd. Every cell goes through the CSV
+ * formula-injection guard (csv.ts).
+ *
+ * The file is named after the username, which may hold letters of any script:
+ * the header carries an ASCII fallback name plus the UTF-8 name in filename*
+ * (a header value outside Latin-1 would make the response fail).
  */
 
 const MAX_ROWS = 50_000;
 
-const HEADERS = [
-  "invoice_id",
-  "created_at",
-  "paid_at",
-  "order_id",
-  "memo",
-  "network",
-  "currency",
-  "gross_amount_usd",
-  "fee_percent",
-  "platform_fee_usd",
-  "net_received_in_wallet_usd",
-  "status",
-  "merchant_wallet",
-  "payer_wallet",
-  "tx_hash",
-  "block_explorer_url",
-  "pay_amount",
-];
+function jsonError(status: number, error: string, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify({ error }), {
+    status,
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers },
+  });
+}
 
-export async function GET() {
-  const auth = await getAuthenticatedUser();
-  if (!auth) {
-    return new Response(JSON.stringify({ error: "Unauthorized" }), {
-      status: 401,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
-  const rl = await checkRateLimit(`invoice_export:${auth.user.id}`, 10, 10 * 60_000);
+export async function GET(request: Request) {
+  const ctx = await getMerchantContext();
+  if (!ctx) return jsonError(401, "Unauthorized");
+
+  const rl = await checkRateLimit(`invoice_export:${ctx.auth.user.id}`, 10, 10 * 60_000);
   if (!rl.allowed) {
-    return new Response(JSON.stringify({ error: "Too many exports. Try again in a few minutes." }), {
-      status: 429,
-      headers: { "Content-Type": "application/json" },
-    });
+    const retryAfter = Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000));
+    return jsonError(429, "Too many exports. Try again in a few minutes.", { "Retry-After": String(retryAfter) });
   }
 
-  const rows = await query<InvoiceRow>(
-    `SELECT i.* FROM invoices i
-     JOIN merchants m ON m.id = i.merchant_id
-     WHERE m.user_id = $1 AND COALESCE(i.kind, 'payment') <> 'fee_settlement'
-     ORDER BY i.created_at DESC
-     LIMIT $2`,
-    [auth.user.id, MAX_ROWS]
-  );
+  const url = new URL(request.url);
+  const parsed = parsePaymentFilters(searchParamsToRecord(url.searchParams));
+  const filters = { ...parsed, store: ctx.storeIds.includes(parsed.store) ? parsed.store : "" };
+  const scope = filters.store ? [filters.store] : ctx.storeIds;
 
-  const lines = rows.map((inv) =>
-    [
-      inv.id,
-      inv.created_at,
-      inv.paid_at || "",
-      inv.order_id,
-      inv.description || "",
-      inv.network ? ALL_SUPPORTED_NETWORKS[inv.network]?.name || inv.network : "Not chosen yet",
-      inv.currency ?? "",
-      Number(inv.base_amount).toFixed(2),
-      Number(inv.fee_percent).toFixed(2),
-      inv.fee_amount,
-      inv.merchant_amount,
-      inv.status,
-      inv.merchant_wallet,
-      inv.payer_wallet || "",
-      inv.tx_hash || "",
-      inv.tx_hash && inv.network ? getExplorerTxUrl(inv.network, inv.tx_hash) : "",
-      inv.network ? inv.pay_amount : "",
-    ]
-      .map(toCsvCell)
-      .join(",")
-  );
+  // One row more than the cap tells whether the file was cut.
+  const rows = await loadExportRows(scope, filters, MAX_ROWS + 1);
+  const truncated = rows.length > MAX_ROWS;
+  const lines = (truncated ? rows.slice(0, MAX_ROWS) : rows).map((row) => toCsvRow(exportCsvValues(row)));
 
   const date = new Date().toISOString().slice(0, 10);
-  const safeName = auth.user.username.replace(/[^\p{L}\p{N}_.-]/gu, "_");
-  return new Response("﻿" + [HEADERS.join(","), ...lines].join("\r\n"), {
+  // A byte order mark first, so spreadsheet apps read the file as UTF-8.
+  return new Response("﻿" + [EXPORT_CSV_HEADERS.join(","), ...lines].join("\r\n"), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="payvify-ledger-${safeName}-${date}.csv"`,
+      "Content-Disposition": attachmentContentDisposition(ledgerExportFileNames(ctx.auth.user.username, date)),
       "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "X-Payvify-Export-Rows": String(lines.length),
+      "X-Payvify-Export-Truncated": truncated ? "true" : "false",
     },
   });
 }

@@ -1,0 +1,36 @@
+{
+    "name": "payvify/module-payment",
+    "description": "Payvify crypto payments for Magento Open Source and Adobe Commerce 2.4: customers pay in USDC, USDT, Bitcoin, Ethereum, Solana and more, straight to the merchant's own wallet.",
+    "type": "magento2-module",
+    "version": "1.0.0",
+    "license": "MIT",
+    "homepage": "https://payvify.io/integrations/magento",
+    "authors": [
+        {
+            "name": "Payvify",
+            "homepage": "https://payvify.io"
+        }
+    ],
+    "require": {
+        "php": "^8.1",
+        "ext-curl": "*",
+        "ext-json": "*",
+        "magento/framework": "^103.0",
+        "magento/module-backend": "*",
+        "magento/module-checkout": "*",
+        "magento/module-config": "*",
+        "magento/module-directory": "*",
+        "magento/module-payment": "*",
+        "magento/module-quote": "*",
+        "magento/module-sales": "*",
+        "magento/module-store": "*"
+    },
+    "autoload": {
+        "files": [
+            "registration.php"
+        ],
+        "psr-4": {
+            "Payvify\\Payment\\": ""
+        }
+    }
+}

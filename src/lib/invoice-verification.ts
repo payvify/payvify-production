@@ -1,4 +1,4 @@
-import { query, type InvoiceRow } from "./db";
+import { execute, query, type InvoiceRow } from "./db";
 import { isRailLocked, type LockedInvoiceRow } from "./invoice-rail";
 import { getRuntimeConfig } from "./runtime-config";
 import { isEvmNetwork, isNativeEvmAsset, isUtxoNetwork, verifyInvoiceOnChain } from "./chains";
@@ -20,6 +20,34 @@ import {
   releaseRejectedTxHint,
   settleInvoiceAsPaid,
 } from "./invoice-settlement";
+import { requiresProvenOwnPayment } from "./fee-ledger";
+
+/**
+ * Whether the platform fee travelled on-chain with a matched payment, as
+ * `settleInvoiceAsPaid` expects it: `false` records the payment without an
+ * on-chain fee (it then goes on the fee balance), `undefined` keeps the
+ * invoice's settlement as it is.
+ *
+ * Bitcoin and Solana splits are checked by their verifiers. Litecoin,
+ * Dogecoin and TRON have no split form, so a row stored as a split (which
+ * current code never creates) is recorded without the fee rather than losing
+ * it. EVM router payments are proven by the router's own event.
+ */
+export function resolveFeeCollected(params: {
+  network: string;
+  settlementMode: "router_split" | "direct_p2p";
+  verifierFeeCollected?: boolean;
+}): boolean | undefined {
+  if (params.settlementMode !== "router_split") return undefined;
+  if (
+    params.network === "litecoin" ||
+    params.network === "dogecoin" ||
+    params.network === "tron"
+  ) {
+    return false;
+  }
+  return params.verifierFeeCollected;
+}
 
 const SEARCH_INTERVAL_MS = 15_000;
 const lastSearchAt = new Map<string, number>();
@@ -81,6 +109,10 @@ export async function verifyAndSettleInvoice(
       txHash,
       invoiceId,
     }));
+  // A fee balance payment shares the platform's address with every other
+  // merchant's: only a transaction bound to it, or for exactly its amount,
+  // may settle it (see requiresProvenOwnPayment).
+  const provenOnly = requiresProvenOwnPayment(invoice);
 
   if (invoice.network === "solana") {
     if (
@@ -121,15 +153,18 @@ export async function verifyAndSettleInvoice(
         treasurySolanaAddress: invoice.treasury_wallet,
         invoiceId: invoice.id,
         createdAtIso: invoice.created_at,
+        requireExactUnlessBound: provenOnly,
       });
 
       if (!solRes.matched || solRes.amlBlocked) {
-        // A transaction that failed on-chain, or that belongs to another
-        // invoice, will never pay this one: free the invoice for another try.
+        // A transaction that failed on-chain, that belongs to another invoice,
+        // or that pays another amount than this invoice's exact one will never
+        // pay this one: free the invoice for another try.
         if (
           signature === hintedSignature &&
           (solRes.reason === "TX_FAILED_ONCHAIN" ||
-            solRes.reason === "TX_BELONGS_TO_ANOTHER_INVOICE")
+            solRes.reason === "TX_BELONGS_TO_ANOTHER_INVOICE" ||
+            solRes.reason === "AMOUNT_MISMATCH")
         ) {
           const released = await releaseRejectedTxHint(invoice);
           if (!isRailLocked(released)) return released;
@@ -174,6 +209,7 @@ export async function verifyAndSettleInvoice(
       createdAtIso: invoice.created_at,
       invoiceId: invoice.id,
       isTxAvailable,
+      exactAmount: provenOnly,
     });
     if (!tronRes.matched || tronRes.amlBlocked || !tronRes.txHash) {
       // A submitted id that is final but does not pay this invoice is released.
@@ -182,7 +218,8 @@ export async function verifyAndSettleInvoice(
         (tronRes.reason === "TX_ALREADY_USED" ||
           tronRes.reason === "NOT_A_PAYMENT_TO_MERCHANT" ||
           tronRes.reason === "TX_PREDATES_INVOICE" ||
-          tronRes.reason === "MALFORMED_TXID")
+          tronRes.reason === "MALFORMED_TXID" ||
+          tronRes.reason === "AMOUNT_MISMATCH")
       ) {
         const released = await releaseRejectedTxHint(invoice);
         if (!isRailLocked(released)) return released;
@@ -203,6 +240,10 @@ export async function verifyAndSettleInvoice(
       payerWallet: tronRes.payerWallet ?? null,
       confirmations: 1,
       metadataJson: metaJson,
+      feeCollected: resolveFeeCollected({
+        network: invoice.network,
+        settlementMode: invoice.settlement_mode,
+      }),
     });
     return settlement.invoice;
   }
@@ -222,8 +263,9 @@ export async function verifyAndSettleInvoice(
       feePercent: Number(invoice.fee_percent),
       merchantBitcoinAddress: invoice.merchant_wallet,
       treasuryBitcoinAddress: invoice.treasury_wallet,
-      // The split-output mode is Bitcoin's; the other chains pay directly.
-      btcFeeMode: invoice.network === "bitcoin" ? runtime.btcFeeMode : "direct_merchant_verified",
+      // The fee mode this invoice was created with, never the live setting:
+      // a split invoice needs the treasury output to count as fee-paid.
+      settlementMode: invoice.settlement_mode,
       btcMinConfirmations: runtime.confirmationsRequired[invoice.network],
       createdAtIso: invoice.created_at,
       invoiceId: invoice.id,
@@ -255,6 +297,11 @@ export async function verifyAndSettleInvoice(
             payerWallet: btcRes.payerWallet ?? null,
             confirmations: btcRes.confirmations ?? 1,
             metadataJson: metaJson,
+            feeCollected: resolveFeeCollected({
+              network: invoice.network,
+              settlementMode: invoice.settlement_mode,
+              verifierFeeCollected: btcRes.feeCollected,
+            }),
           })
         : await markInvoiceConfirming({
             invoice,
@@ -354,29 +401,32 @@ export interface InvoiceSweepResult {
   confirming: number;
   errors: number;
   stoppedEarly: boolean;
+  /** False while invoices are taken in the older order (no `last_scanned_at` column). */
+  fairOrder: boolean;
 }
 
-/**
- * Re-checks invoices that may have been paid while nobody was watching: open
- * invoices, and recently expired ones that carry a submitted transaction hash
- * or can be looked up by their Solana reference key.
- *
- * Run from the maintenance cron. How quickly an unattended payment is noticed
- * is therefore the cron interval; the work per run is bounded by `maxInvoices`
- * and `deadlineMs`.
+/*
+ * The invoices the sweep looks at: open ones, and recently expired ones that
+ * carry a submitted hash or can be found by their Solana reference. `$1` is
+ * the start of the late-payment grace period. The two queries differ only in
+ * their order; both are written out in full so the SQL check can read them.
  */
-export async function sweepInvoicesAwaitingPayment(options?: {
-  maxInvoices?: number;
-  deadlineMs?: number;
-}): Promise<InvoiceSweepResult> {
-  const maxInvoices = Math.max(1, Math.min(200, options?.maxInvoices ?? 40));
-  const deadlineMs = options?.deadlineMs ?? Date.now() + 25_000;
-  const graceStartIso = new Date(
-    Date.now() - LATE_PAYMENT_GRACE_MS
-  ).toISOString();
+const SWEEP_CANDIDATES_FAIR_SQL = `SELECT * FROM invoices
+     WHERE allow_open_amount = 0
+       AND network IS NOT NULL
+       AND NOT (tx_hash IS NULL AND token_address IN ('native_eth', 'native_pol', 'native_bnb'))
+       AND (
+         status IN ('pending', 'confirming')
+         OR (
+           status = 'expired'
+           AND expires_at > $1
+           AND (tx_hash IS NOT NULL OR network = 'solana')
+         )
+       )
+     ORDER BY last_scanned_at ASC NULLS FIRST, created_at ASC
+     LIMIT $2`;
 
-  const rows = await query<InvoiceRow>(
-    `SELECT * FROM invoices
+const SWEEP_CANDIDATES_LEGACY_SQL = `SELECT * FROM invoices
      WHERE allow_open_amount = 0
        AND network IS NOT NULL
        AND NOT (tx_hash IS NULL AND token_address IN ('native_eth', 'native_pol', 'native_bnb'))
@@ -395,9 +445,87 @@ export async function sweepInvoicesAwaitingPayment(options?: {
          ELSE 2
        END,
        created_at DESC
-     LIMIT $2`,
-    [graceStartIso, maxInvoices]
+     LIMIT $2`;
+
+/** Postgres "undefined_column": `invoices.last_scanned_at` is not there yet. */
+function isUndefinedColumnError(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    (err as { code?: unknown }).code === "42703"
   );
+}
+
+/** Set when `last_scanned_at` was found missing; tried again after a while. */
+let scanStampMissingUntil = 0;
+const scanStampAvailable = () => Date.now() >= scanStampMissingUntil;
+const markScanStampMissing = () => {
+  scanStampMissingUntil = Date.now() + 10 * 60_000;
+};
+
+/**
+ * The invoices to check in this run. They are taken in turn: those never
+ * checked first, then those checked longest ago, so a backlog larger than one
+ * run cannot leave the same invoices unchecked run after run.
+ */
+async function selectSweepCandidates(
+  graceStartIso: string,
+  maxInvoices: number
+): Promise<InvoiceRow[]> {
+  if (scanStampAvailable()) {
+    try {
+      return await query<InvoiceRow>(SWEEP_CANDIDATES_FAIR_SQL, [graceStartIso, maxInvoices]);
+    } catch (err) {
+      if (!isUndefinedColumnError(err)) throw err;
+      markScanStampMissing();
+      console.error(
+        "[Payvify Sweep] invoices.last_scanned_at is missing; using the previous order until it exists."
+      );
+    }
+  }
+  return await query<InvoiceRow>(SWEEP_CANDIDATES_LEGACY_SQL, [graceStartIso, maxInvoices]);
+}
+
+/**
+ * Records that the sweep checked an invoice, before the check itself: an
+ * invoice whose check fails or hangs still moves to the back of the queue.
+ */
+async function stampInvoiceScanned(invoiceId: string): Promise<void> {
+  if (!scanStampAvailable()) return;
+  try {
+    await execute("UPDATE invoices SET last_scanned_at = $1 WHERE id = $2", [
+      new Date().toISOString(),
+      invoiceId,
+    ]);
+  } catch (err) {
+    if (isUndefinedColumnError(err)) {
+      markScanStampMissing();
+      return;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Re-checks invoices that may have been paid while nobody was watching: open
+ * invoices, and recently expired ones that carry a submitted transaction hash
+ * or can be looked up by their Solana reference key.
+ *
+ * Run by the payment sweep schedule (every 15 minutes) and by the daily
+ * maintenance. How quickly an unattended payment is noticed is therefore that
+ * interval; the work per run is bounded by `maxInvoices` and `deadlineMs`.
+ */
+export async function sweepInvoicesAwaitingPayment(options?: {
+  maxInvoices?: number;
+  deadlineMs?: number;
+}): Promise<InvoiceSweepResult> {
+  const maxInvoices = Math.max(1, Math.min(200, options?.maxInvoices ?? 40));
+  const deadlineMs = options?.deadlineMs ?? Date.now() + 25_000;
+  const graceStartIso = new Date(
+    Date.now() - LATE_PAYMENT_GRACE_MS
+  ).toISOString();
+
+  const rows = await selectSweepCandidates(graceStartIso, maxInvoices);
 
   const result: InvoiceSweepResult = {
     checked: 0,
@@ -405,6 +533,7 @@ export async function sweepInvoicesAwaitingPayment(options?: {
     confirming: 0,
     errors: 0,
     stoppedEarly: false,
+    fairOrder: scanStampAvailable(),
   };
 
   for (const row of rows) {
@@ -414,6 +543,7 @@ export async function sweepInvoicesAwaitingPayment(options?: {
     }
     result.checked++;
     try {
+      await stampInvoiceScanned(row.id);
       const updated = await verifyAndSettleInvoice(row);
       if (updated.status === "paid" && row.status !== "paid") {
         result.settled++;

@@ -1,11 +1,15 @@
 // The content calendar end to end, inside one database transaction that is
 // rolled back: the scheduled articles and guide are added once, stay hidden
 // until their date, appear after it, and are not added again once the marker
-// is recorded. The live rows are compared before and after.
+// is recorded.
+//
+// Articles, guides and settings are temporary copies of the live rows (see
+// _tx.ts): the calendar writes to the copies only, so no live content row is
+// locked or changed. The live rows are fingerprinted before and after.
 import "./_no-telegram";
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
-import { Client } from "pg";
+import { openTestTransaction } from "./_tx";
 
 let failed = 0;
 function check(ok: boolean, label: string) {
@@ -14,32 +18,19 @@ function check(ok: boolean, label: string) {
 }
 
 async function main() {
-  const client = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-  await client.connect();
+  const content = ["blog_posts", "guides", "system_settings"];
+  const tx = await openTestTransaction({ shadow: content, copyRows: content });
+  const client = tx.client;
+  // The live rows, named as public.<table> so the copies are not what is read.
   const fingerprint = async () =>
     (
       await client.query(
         `SELECT md5(string_agg(kind || slug || publish_status || COALESCE(scheduled_for, ''), '|' ORDER BY kind, slug)) AS f
-         FROM (SELECT 'g' AS kind, slug, publish_status, scheduled_for FROM guides
-               UNION ALL SELECT 'b', slug, publish_status, scheduled_for FROM blog_posts) x`
+         FROM (SELECT 'g' AS kind, slug, publish_status, scheduled_for FROM public.guides
+               UNION ALL SELECT 'b', slug, publish_status, scheduled_for FROM public.blog_posts) x`
       )
     ).rows[0].f as string;
   const before = await fingerprint();
-  await client.query("BEGIN");
-  await client.query("SET LOCAL statement_timeout = '60s'");
-  await client.query("SET LOCAL lock_timeout = '3s'");
-  let depth = 0;
-  const txClient = {
-    query: (sql: any, params?: any) => {
-      const text = typeof sql === "string" ? sql.trim().toUpperCase() : "";
-      if (text === "BEGIN") return client.query(`SAVEPOINT nested_${++depth}`);
-      if (text === "COMMIT") return client.query(`RELEASE SAVEPOINT nested_${depth--}`);
-      if (text === "ROLLBACK") return client.query(`ROLLBACK TO SAVEPOINT nested_${depth--}`);
-      return params === undefined ? client.query(sql) : client.query(sql, params);
-    },
-    release: () => undefined,
-  };
-  (globalThis as any).__payvifyPgPool = { query: txClient.query, connect: async () => txClient, on: () => undefined, end: async () => undefined };
 
   try {
     const db = await import("../../src/lib/db");
@@ -92,7 +83,7 @@ async function main() {
     const again = await db.applyContentVerticals();
     check(again.ok && again.inserted === 0, "with the marker recorded nothing is added, not even a post the operator deleted");
   } finally {
-    await client.query("ROLLBACK");
+    await tx.rollback();
     const after = await fingerprint();
     console.log(`rolled back — articles and guides unchanged: ${after === before}`);
     if (after !== before) failed++;

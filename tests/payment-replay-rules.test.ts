@@ -7,9 +7,14 @@ import {
 } from "../src/lib/payment-recency";
 import {
   doesUtxoMatchExpectedOutputs,
+  matchUtxoPayment,
+  utxoFeeModeForInvoice,
+  verifyBitcoinPayment,
+  type EsploraProviderAdapter,
   type EsploraTx,
 } from "../src/lib/bitcoin-verifier";
 import { normalizeTxHashForNetwork } from "../src/lib/invoice-settlement";
+import { resolveFeeCollected } from "../src/lib/invoice-verification";
 
 const CREATED_ISO = "2026-11-29T12:00:00.000Z";
 const CREATED_UNIX = Math.floor(Date.parse(CREATED_ISO) / 1000);
@@ -174,6 +179,130 @@ test("bitcoin: split mode requires the treasury output as well", () => {
     doesUtxoMatchExpectedOutputs({ tx: withoutFee, ...splitInvoice }),
     false
   );
+});
+
+const splitInvoice = {
+  totalSats: 1_000_000n,
+  feePercent: 0.5,
+  merchantAddress: MERCHANT_BTC,
+  treasuryAddress: TREASURY_BTC,
+  feeMode: "atomic_multi_output" as const,
+};
+
+test("bitcoin split invoice: the treasury output makes it fee-paid, the whole amount to the merchant makes it direct", () => {
+  const split = btcTx([
+    [MERCHANT_BTC, 995_000],
+    [TREASURY_BTC, 5_000],
+  ]);
+  const wholeToMerchant = btcTx([[MERCHANT_BTC, 1_000_000]]);
+  const wholePlusFee = btcTx([
+    [MERCHANT_BTC, 1_000_000],
+    [TREASURY_BTC, 5_000],
+  ]);
+  const shareOnly = btcTx([[MERCHANT_BTC, 995_000]]);
+  for (const exact of [false, true]) {
+    const opts = { ...splitInvoice, requireExactMerchantAmount: exact };
+    assert.equal(matchUtxoPayment({ tx: split, ...opts }), "split");
+    // A QR code or an exchange pays the merchant the whole amount: still paid,
+    // recorded without an on-chain fee so the fee goes on the balance.
+    assert.equal(matchUtxoPayment({ tx: wholeToMerchant, ...opts }), "direct");
+    assert.equal(matchUtxoPayment({ tx: wholePlusFee, ...opts }), "split");
+    assert.equal(matchUtxoPayment({ tx: shareOnly, ...opts }), null);
+  }
+  assert.equal(doesUtxoMatchExpectedOutputs({ tx: wholeToMerchant, ...splitInvoice }), true);
+});
+
+test("bitcoin direct invoice: only the whole amount to the merchant pays it", () => {
+  const tx = btcTx([[MERCHANT_BTC, 50_000]]);
+  assert.equal(matchUtxoPayment({ tx, ...directInvoice }), "direct");
+  assert.equal(matchUtxoPayment({ tx: btcTx([[MERCHANT_BTC, 49_999]]), ...directInvoice }), null);
+});
+
+test("the fee mode follows the invoice's stored settlement, never the live setting", () => {
+  assert.equal(utxoFeeModeForInvoice({ chain: "bitcoin", settlementMode: "router_split" }), "atomic_multi_output");
+  assert.equal(utxoFeeModeForInvoice({ chain: "bitcoin", settlementMode: "direct_p2p" }), "direct_merchant_verified");
+  assert.equal(utxoFeeModeForInvoice({ chain: "litecoin", settlementMode: "router_split" }), "direct_merchant_verified");
+  assert.equal(utxoFeeModeForInvoice({ chain: "dogecoin", settlementMode: "router_split" }), "direct_merchant_verified");
+});
+
+function adapterFor(tx: EsploraTx): EsploraProviderAdapter {
+  return {
+    getTx: async (txid) => (txid === tx.txid ? tx : null),
+    getTipHeight: async () => 900_000,
+    getAddressTxs: async () => [tx],
+  };
+}
+
+test("verification reports whether a split invoice's fee came with the payment", async () => {
+  const base = {
+    chain: "bitcoin" as const,
+    expectedTotalSats: 1_000_000n,
+    feePercent: 0.5,
+    merchantBitcoinAddress: MERCHANT_BTC,
+    treasuryBitcoinAddress: TREASURY_BTC,
+  };
+  const split = btcTx([
+    [MERCHANT_BTC, 995_000],
+    [TREASURY_BTC, 5_000],
+  ]);
+  const whole = btcTx([[MERCHANT_BTC, 1_000_000]]);
+
+  const paidWithFee = await verifyBitcoinPayment({
+    ...base,
+    settlementMode: "router_split",
+    txid: split.txid,
+    esploraAdapter: adapterFor(split),
+  });
+  assert.equal(paidWithFee.matched, true);
+  assert.equal(paidWithFee.feeCollected, true);
+
+  const paidWithoutFee = await verifyBitcoinPayment({
+    ...base,
+    settlementMode: "router_split",
+    txid: whole.txid,
+    esploraAdapter: adapterFor(whole),
+  });
+  assert.equal(paidWithoutFee.matched, true);
+  assert.equal(paidWithoutFee.feeCollected, false);
+
+  // Found by the address scan, without a txid.
+  const scanned = await verifyBitcoinPayment({
+    ...base,
+    settlementMode: "router_split",
+    esploraAdapter: adapterFor(whole),
+  });
+  assert.equal(scanned.matched, true);
+  assert.equal(scanned.feeCollected, false);
+
+  // A live mode switched to split does not change a direct invoice: the
+  // stored settlement decides, and nothing is reported about a fee.
+  const direct = await verifyBitcoinPayment({
+    ...base,
+    feePercent: 0,
+    treasuryBitcoinAddress: "",
+    settlementMode: "direct_p2p",
+    btcFeeMode: "atomic_multi_output",
+    txid: whole.txid,
+    esploraAdapter: adapterFor(whole),
+  });
+  assert.equal(direct.matched, true);
+  assert.equal(direct.feeCollected, undefined);
+});
+
+test("how the fee is recorded per network when an invoice was stored as a split", () => {
+  // Direct invoices keep their settlement; the ledger accrues the fee.
+  for (const network of ["bitcoin", "solana", "base", "litecoin", "tron"]) {
+    assert.equal(resolveFeeCollected({ network, settlementMode: "direct_p2p", verifierFeeCollected: false }), undefined);
+  }
+  assert.equal(resolveFeeCollected({ network: "bitcoin", settlementMode: "router_split", verifierFeeCollected: true }), true);
+  assert.equal(resolveFeeCollected({ network: "bitcoin", settlementMode: "router_split", verifierFeeCollected: false }), false);
+  assert.equal(resolveFeeCollected({ network: "solana", settlementMode: "router_split", verifierFeeCollected: false }), false);
+  // No split form exists on these: a split row is recorded without the fee.
+  for (const network of ["litecoin", "dogecoin", "tron"]) {
+    assert.equal(resolveFeeCollected({ network, settlementMode: "router_split", verifierFeeCollected: true }), false);
+  }
+  // EVM router payments are proven by the router event.
+  assert.equal(resolveFeeCollected({ network: "base", settlementMode: "router_split" }), undefined);
 });
 
 test("tx hash normalisation: hex is case-insensitive, Solana signatures are not", () => {

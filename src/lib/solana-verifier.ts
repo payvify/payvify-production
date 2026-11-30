@@ -16,6 +16,7 @@ import {
   classifySolanaReceipts,
   deriveSolanaReference,
   evaluateSolanaInvoiceBinding,
+  type SolanaBindingVerdict,
 } from "./solana-binding";
 
 /**
@@ -351,6 +352,15 @@ export async function verifySolanaPayment(params: {
   invoiceId?: string | null;
   /** Invoice creation time; a transaction confirmed before it is rejected. */
   createdAtIso?: string | null;
+  /**
+   * Set for an invoice paid into an address that other merchants' payments
+   * also reach (a fee-balance payment into the platform's address, see
+   * requiresProvenOwnPayment in fee-ledger.ts). A transaction then pays it
+   * only when it carries this invoice's reference key or memo, or, without
+   * them, when it pays exactly the invoice's amount (unique among the open
+   * invoices on that address). Otherwise it is refused with `AMOUNT_MISMATCH`.
+   */
+  requireExactUnlessBound?: boolean;
   rpcCaller?: (
     signature: string
   ) => Promise<SolanaRpcTransactionResult | null>;
@@ -443,8 +453,9 @@ export async function verifySolanaPayment(params: {
 
   // 2b. A transaction the checkout built for a different invoice is never this
   // invoice's payment, whoever submits its signature.
+  let binding: SolanaBindingVerdict = "unbound";
   if (params.invoiceId) {
-    const binding = evaluateSolanaInvoiceBinding({
+    binding = evaluateSolanaInvoiceBinding({
       accountKeys: pubkeyList,
       memos: collectMemos(tx),
       invoiceId: params.invoiceId,
@@ -551,6 +562,9 @@ export async function verifySolanaPayment(params: {
     }
   }
 
+  // An unbound transfer into a shared address is this invoice's payment only
+  // at exactly its unique amount (see requireExactUnlessBound).
+  const exact = Boolean(params.requireExactUnlessBound) && binding !== "bound";
   const receipts = classifySolanaReceipts({
     merchantDelta,
     treasuryDelta,
@@ -558,6 +572,7 @@ export async function verifySolanaPayment(params: {
     merchantUnits: expectedMerchantUnits,
     feeUnits: expectedFeeUnits,
     splitConfigured,
+    exact,
   });
 
   if (!receipts.matched) {
@@ -565,9 +580,11 @@ export async function verifySolanaPayment(params: {
       matched: false,
       status: "pending",
       reason:
-        params.currency === "SOL"
-          ? "INSUFFICIENT_MERCHANT_LAMPORTS"
-          : "INSUFFICIENT_OR_SPOOFED_SPL_MINT",
+        exact && merchantDelta > 0n
+          ? "AMOUNT_MISMATCH"
+          : params.currency === "SOL"
+            ? "INSUFFICIENT_MERCHANT_LAMPORTS"
+            : "INSUFFICIENT_OR_SPOOFED_SPL_MINT",
     };
   }
 

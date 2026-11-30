@@ -6,6 +6,7 @@ import { ACCEPT_TOKEN_LIST } from "@/lib/commercial/accept-data";
 import { NETWORKS_COMMERCIAL_LIST } from "@/lib/commercial/networks-data";
 import { SOLUTIONS_INDUSTRY_LIST } from "@/lib/commercial/solutions-data";
 import { COMPARE_PAGES_LIST } from "@/lib/commercial/compare-data";
+import { integrationSitemapEntries } from "@/lib/integrations";
 
 export const dynamic = "force-dynamic";
 
@@ -99,7 +100,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "/", changeFrequency: "daily", priority: 1.0 },
     { path: "/guides", changeFrequency: "weekly", priority: 0.8 },
     { path: "/docs", changeFrequency: "weekly", priority: 0.8 },
-    { path: "/docs/woocommerce", changeFrequency: "weekly", priority: 0.8 },
     { path: "/no-kyc-compliance", changeFrequency: "weekly", priority: 0.8 },
     { path: "/security", changeFrequency: "monthly", priority: 0.8 },
     { path: "/affiliates", changeFrequency: "weekly", priority: 0.8 },
@@ -151,6 +151,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: item.priority,
   }));
 
+  // The integrations hub and every integration page (/docs/woocommerce
+  // included), dated by the content of each entry.
+  const integrationRoutes: MetadataRoute.Sitemap = integrationSitemapEntries().map((item) => ({
+    url: `${SITE_BASE_URL}${item.path}`,
+    lastModified: safeLastModified(`${item.lastModified}T00:00:00.000Z`, SITE_PAGES_REVISED_AT),
+    changeFrequency: "monthly",
+    priority: item.path === "/integrations" ? 0.9 : 0.8,
+  }));
+
   const guideRoutes: MetadataRoute.Sitemap = guides.map((g) => {
     const guidePath = `/guides/${g.slug}`;
     return {
@@ -171,5 +180,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     };
   });
 
-  return [...staticRoutes, ...guideRoutes, ...blogRoutes];
+  return [...staticRoutes, ...integrationRoutes, ...guideRoutes, ...blogRoutes];
 }

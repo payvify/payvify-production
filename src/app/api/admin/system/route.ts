@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
-  execute,
+  checkRateLimit,
   getEnabledChainKeysFromSettings,
   getSystemSettingsMap,
   logAdminAudit,
@@ -14,6 +14,9 @@ import {
   invalidateRuntimeConfigCache,
 } from "@/lib/runtime-config";
 import { extractClientIp } from "@/lib/security";
+import { ALL_CHAIN_KEYS } from "@/lib/chain-toggles";
+import type { NetworkKey } from "@/lib/chain-constants";
+import { planSystemSettingsPatch } from "@/lib/admin-networks-view";
 
 const ALL_CHAINS = [
   "base",
@@ -50,13 +53,6 @@ const SystemSettingsPatchSchema = z.object({
   invoice_expiry_minutes: z.number().int().min(5).max(1440).optional(),
   min_invoice_usd: z.number().min(0.1).max(100000).optional(),
   max_invoice_usd: z.number().min(1).max(10000000).optional(),
-  confirmations_base: z.number().int().min(1).max(64).optional(),
-  confirmations_polygon: z.number().int().min(1).max(128).optional(),
-  confirmations_arbitrum: z.number().int().min(1).max(64).optional(),
-  confirmations_bsc: z.number().int().min(1).max(64).optional(),
-  confirmations_solana: z.number().int().min(1).max(32).optional(),
-  confirmations_bitcoin: z.number().int().min(1).max(12).optional(),
-  confirmations_base_sepolia: z.number().int().min(1).max(12).optional(),
   terms_version: z.string().min(1).max(20).optional(),
   privacy_version: z.string().min(1).max(20).optional(),
   cookie_policy_version: z.string().min(1).max(20).optional(),
@@ -88,6 +84,16 @@ export async function GET() {
   });
 }
 
+/**
+ * PATCH: maintenance pause, network kill switches, invoice expiry and limits,
+ * policy versions. No step-up (these are the emergency switches), so nothing
+ * that decides how payments are verified or what they cost is accepted here:
+ * the platform fee needs PUT /api/admin/settings and confirmations need
+ * PATCH /api/admin/networks, both with step-up verification.
+ *
+ * Only values that differ from the stored ones are written, and the audit
+ * lists each changed key with its old and new value.
+ */
 export async function PATCH(request: Request) {
   const guard = await verifySuperAdminRequest();
   if (!guard.authorized) return guard.response;
@@ -97,6 +103,25 @@ export async function PATCH(request: Request) {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+
+  // Confirmations moved to PATCH /api/admin/networks, which requires step-up.
+  // Refuse them loudly instead of silently dropping them.
+  if (body && typeof body === "object" && !Array.isArray(body)) {
+    const confirmationKeys = Object.keys(body as Record<string, unknown>).filter(
+      (k) => k.startsWith("confirmations_") || k === "btc_min_confirmations"
+    );
+    if (confirmationKeys.length > 0) {
+      return NextResponse.json(
+        {
+          error:
+            "Confirmations are no longer changed here. Set them in Networks & Coins, which requires step-up verification.",
+          code: "CONFIRMATIONS_MOVED",
+          keys: confirmationKeys.slice(0, 12),
+        },
+        { status: 400 }
+      );
+    }
   }
 
   const parsed = SystemSettingsPatchSchema.safeParse(body);
@@ -133,169 +158,90 @@ export async function PATCH(request: Request) {
     );
   }
 
+  const limit = await checkRateLimit(`admin_system_patch:${guard.auth.user.id}`, 60, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: "Too many changes in a short time. Wait a minute and try again." },
+      { status: 429 }
+    );
+  }
+
   const ip = extractClientIp(request.headers);
   const userAgent = request.headers.get("user-agent");
-  const changedKeys: string[] = [];
 
-  if (parsed.data.maintenance_mode !== undefined) {
-    await setSystemSetting(
-      "maintenance_mode",
-      parsed.data.maintenance_mode ? "true" : "false"
-    );
-    changedKeys.push("maintenance_mode");
-  }
-
-  if (parsed.data.maintenance_checkout_paused !== undefined) {
-    await setSystemSetting(
-      "maintenance_checkout_paused",
-      parsed.data.maintenance_checkout_paused ? "true" : "false"
-    );
-    changedKeys.push("maintenance_checkout_paused");
-  }
-
-  if (parsed.data.maintenance_message !== undefined) {
-    await setSystemSetting(
-      "maintenance_message",
-      parsed.data.maintenance_message.trim()
-    );
-    changedKeys.push("maintenance_message");
-  }
-
-  if (parsed.data.enabled_chains !== undefined) {
-    const uniqueChains = Array.from(new Set(parsed.data.enabled_chains));
-    await setSystemSetting(
-      "enabled_chains_json",
-      JSON.stringify(uniqueChains)
-    );
-    for (const c of ALL_CHAINS) {
-      await setSystemSetting(
-        `chain_enabled_${c}`,
-        uniqueChains.includes(c) ? "true" : "false"
-      );
-    }
-    changedKeys.push("enabled_chains_json");
-  }
-
+  const chainToggles: Partial<Record<NetworkKey, boolean>> = {};
   let anyExplicitChainToggle = false;
-  for (const c of ALL_CHAINS) {
-    const field = `chain_enabled_${c}` as const;
-    if (parsed.data[field] !== undefined) {
-      await setSystemSetting(field, parsed.data[field] ? "true" : "false");
-      changedKeys.push(field);
+  for (const c of ALL_CHAIN_KEYS) {
+    const value = parsed.data[`chain_enabled_${c}` as `chain_enabled_${(typeof ALL_CHAINS)[number]}`];
+    if (value !== undefined) {
+      chainToggles[c] = value;
       anyExplicitChainToggle = true;
     }
   }
 
-  if (anyExplicitChainToggle && parsed.data.enabled_chains === undefined) {
-    const mapAfter = await getSystemSettingsMap();
-    let baseList: string[] = [...ALL_CHAINS];
-    try {
-      const p = JSON.parse(mapAfter.enabled_chains_json || "[]");
-      if (Array.isArray(p)) baseList = p;
-    } catch {
-      baseList = [...ALL_CHAINS];
-    }
-    const syncedSet = new Set(baseList);
-    for (const c of ALL_CHAINS) {
-      if (mapAfter[`chain_enabled_${c}`] === "false") {
-        syncedSet.delete(c);
-      } else if (mapAfter[`chain_enabled_${c}`] === "true") {
-        syncedSet.add(c);
-      }
-    }
-    await setSystemSetting(
-      "enabled_chains_json",
-      JSON.stringify(Array.from(syncedSet))
-    );
-  }
-
-
-  const numericKeys = [
-    "invoice_expiry_minutes",
-    "min_invoice_usd",
-    "max_invoice_usd",
-    "confirmations_base",
-    "confirmations_polygon",
-    "confirmations_arbitrum",
-    "confirmations_bsc",
-    "confirmations_solana",
-    "confirmations_bitcoin",
-    "confirmations_base_sepolia",
-  ] as const;
-
-  for (const nk of numericKeys) {
-    if (parsed.data[nk] !== undefined) {
-      await setSystemSetting(nk, String(parsed.data[nk]));
-      if (nk === "confirmations_bitcoin") {
-        await setSystemSetting(
-          "btc_min_confirmations",
-          String(parsed.data[nk])
-        );
-      }
-      changedKeys.push(nk);
-    }
-  }
-
-  if (parsed.data.terms_version !== undefined) {
-    await setSystemSetting("terms_version", parsed.data.terms_version.trim());
-    changedKeys.push("terms_version");
-  }
-
-  if (parsed.data.privacy_version !== undefined) {
-    await setSystemSetting(
-      "privacy_version",
-      parsed.data.privacy_version.trim()
-    );
-    changedKeys.push("privacy_version");
-  }
-
-  if (parsed.data.cookie_policy_version !== undefined) {
-    await setSystemSetting(
-      "cookie_policy_version",
-      parsed.data.cookie_policy_version.trim()
-    );
-    changedKeys.push("cookie_policy_version");
-  }
-
-  invalidateRuntimeConfigCache();
-
-  const isKillSwitch =
-    parsed.data.maintenance_mode !== undefined ||
-    parsed.data.maintenance_checkout_paused !== undefined ||
-    parsed.data.enabled_chains !== undefined ||
-    anyExplicitChainToggle;
-
-  const action = isKillSwitch
-    ? "TOGGLE_KILL_SWITCH"
-    : parsed.data.platform_fee_bps !== undefined
-      ? "UPDATE_FEE_POLICY"
-      : "UPDATE_SYSTEM_SETTINGS";
-
-  await logAdminAudit({
-    adminUserId: guard.auth.user.id,
-    adminUsername: guard.auth.user.username,
-    action,
-    target: "system_settings",
-    details: {
-      changed_keys: changedKeys,
+  // Current values are read fresh here; the request only says what to change.
+  const [currentMap, currentRuntime] = await Promise.all([
+    getSystemSettingsMap(),
+    getRuntimeConfig({ bypassCache: true }),
+  ]);
+  const plan = planSystemSettingsPatch(
+    currentMap,
+    {
+      maintenanceMessage: currentRuntime.maintenanceMessage,
+      invoiceExpiryMinutes: currentRuntime.invoiceExpiryMinutes,
+      minInvoiceUsd: currentRuntime.minInvoiceUsd,
+      maxInvoiceUsd: currentRuntime.maxInvoiceUsd,
+    },
+    {
       maintenance_mode: parsed.data.maintenance_mode,
       maintenance_checkout_paused: parsed.data.maintenance_checkout_paused,
+      maintenance_message: parsed.data.maintenance_message,
       enabled_chains: parsed.data.enabled_chains,
-      platform_fee_bps: parsed.data.platform_fee_bps,
+      chain_toggles: anyExplicitChainToggle ? chainToggles : undefined,
       invoice_expiry_minutes: parsed.data.invoice_expiry_minutes,
-    },
-    ipAddress: ip,
-    userAgent,
-  });
+      min_invoice_usd: parsed.data.min_invoice_usd,
+      max_invoice_usd: parsed.data.max_invoice_usd,
+      terms_version: parsed.data.terms_version,
+      privacy_version: parsed.data.privacy_version,
+      cookie_policy_version: parsed.data.cookie_policy_version,
+    }
+  );
+  if (!plan.ok) {
+    return NextResponse.json({ error: plan.error }, { status: 400 });
+  }
 
-  await logSecurityEvent({
-    userId: guard.auth.user.id,
-    eventType: `ADMIN_${action}`,
-    ipAddress: ip,
-    userAgent,
-    severity: isKillSwitch ? "warning" : "info",
-    details: `Updated operational settings (${changedKeys.join(", ")}).`,
-  });
+  for (const write of plan.writes) {
+    await setSystemSetting(write.key, write.value);
+  }
+  if (plan.writes.length > 0) invalidateRuntimeConfigCache();
+
+  const changedKeys = Object.keys(plan.changes);
+  if (changedKeys.length > 0) {
+    const action = plan.killSwitch ? "TOGGLE_KILL_SWITCH" : "UPDATE_SYSTEM_SETTINGS";
+    await logAdminAudit({
+      adminUserId: guard.auth.user.id,
+      adminUsername: guard.auth.user.username,
+      action,
+      target: "system_settings",
+      details: {
+        changed_keys: changedKeys,
+        changes: plan.changes,
+      },
+      ipAddress: ip,
+      userAgent,
+    });
+
+    await logSecurityEvent({
+      userId: guard.auth.user.id,
+      eventType: `ADMIN_${action}`,
+      ipAddress: ip,
+      userAgent,
+      severity: plan.killSwitch ? "warning" : "info",
+      details: `Updated operational settings: ${changedKeys
+        .map((k) => `${k} ${String(plan.changes[k].from).slice(0, 40)} -> ${String(plan.changes[k].to).slice(0, 40)}`)
+        .join(", ")}.`.slice(0, 1000),
+    });
+  }
 
   const [updatedMap, enabled_chains, runtime] = await Promise.all([
     getSystemSettingsMap(),
@@ -305,6 +251,8 @@ export async function PATCH(request: Request) {
 
   return NextResponse.json({
     updated: true,
+    changed_keys: changedKeys,
+    changes: plan.changes,
     maintenance_mode: updatedMap.maintenance_mode === "true",
     maintenance_checkout_paused: runtime.maintenanceCheckoutPaused,
     maintenance_message: runtime.maintenanceMessage,

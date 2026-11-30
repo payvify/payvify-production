@@ -138,6 +138,10 @@ export function GuidedTour({ area, initiallyDismissed }: { area: TourArea; initi
       const t = setTimeout(() => goToPage(resume!.page), 350);
       return () => clearTimeout(t);
     }
+    // Opens by itself only on a page the tour covers. Elsewhere (a payment's
+    // detail page, a merchant profile) it would navigate away from what the
+    // visitor opened; the button still offers the tour from any page.
+    if (!pages.some((p) => p.path === pathname)) return undefined;
     let locallyDismissed = false;
     let seen = false;
     try {

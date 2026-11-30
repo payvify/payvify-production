@@ -20,6 +20,30 @@ import type {
 } from "@/lib/runtime-config";
 import { AdminTelegramHubPanel } from "./AdminTelegramHubPanel";
 
+/**
+ * Titles and hints of the optional blockchain keys. The list itself comes
+ * from the server (VAULT_KEY_DEFINITIONS), so a key added there shows here
+ * even before it has an entry in this map.
+ */
+const BLOCKCHAIN_KEY_META: Partial<Record<VaultSecretKey, { title: string; placeholder: string }>> = {
+  coingecko_api_key: {
+    title: "COINGECKO_API_KEY",
+    placeholder: "CG-... (Optional SOL/BTC price fallback)",
+  },
+  etherscan_api_key: {
+    title: "ETHERSCAN_API_KEY (Unified V2)",
+    placeholder: "Covers Base, Polygon, Arbitrum & BSC",
+  },
+  external_aml_api_key: {
+    title: "EXTERNAL_AML_API_KEY",
+    placeholder: "Optional sanctions screening provider key",
+  },
+  trongrid_api_key: {
+    title: "TRONGRID_API_KEY",
+    placeholder: "Raises TronGrid's rate limit for TRON payment checks",
+  },
+};
+
 export function AdminIntegrationsClient({
   initialIntegrations,
 }: {
@@ -29,15 +53,11 @@ export function AdminIntegrationsClient({
   const [view, setView] =
     useState<SafeAdminIntegrationsView>(initialIntegrations);
 
+  // Only keys the admin typed are kept (and sent); every key starts empty.
   const [secretInputs, setSecretInputs] = useState<
-    Record<VaultSecretKey, string>
-  >({
-    resend_api_key: "",
-    telegram_bot_token: "",
-    coingecko_api_key: "",
-    etherscan_api_key: "",
-    external_aml_api_key: "",
-  });
+    Partial<Record<VaultSecretKey, string>>
+  >({});
+  const blockchainSecrets = view.secrets.filter((s) => s.category === "blockchain");
 
   const [clearQueue, setClearQueue] = useState<Set<VaultSecretKey>>(new Set());
 
@@ -101,9 +121,9 @@ export function AdminIntegrationsClient({
     try {
       const secretsPayload: Partial<Record<VaultSecretKey, string | null>> = {};
       for (const [k, v] of Object.entries(secretInputs) as Array<
-        [VaultSecretKey, string]
+        [VaultSecretKey, string | undefined]
       >) {
-        if (v.trim()) {
+        if (v && v.trim()) {
           secretsPayload[k] = v.trim();
         }
       }
@@ -142,13 +162,7 @@ export function AdminIntegrationsClient({
       }
 
       setView(data.integrations);
-      setSecretInputs({
-        resend_api_key: "",
-        telegram_bot_token: "",
-        coingecko_api_key: "",
-        etherscan_api_key: "",
-        external_aml_api_key: "",
-      });
+      setSecretInputs({});
       setClearQueue(new Set());
       setStepUpPin("");
       setStepUpCode("");
@@ -342,7 +356,7 @@ export function AdminIntegrationsClient({
               type="password"
               autoComplete="off"
               spellCheck={false}
-              value={secretInputs.resend_api_key}
+              value={secretInputs.resend_api_key ?? ""}
               onChange={(e) =>
                 setSecretInputs((p) => ({
                   ...p,
@@ -442,7 +456,7 @@ export function AdminIntegrationsClient({
               type="password"
               autoComplete="off"
               spellCheck={false}
-              value={secretInputs.telegram_bot_token}
+              value={secretInputs.telegram_bot_token ?? ""}
               onChange={(e) =>
                 setSecretInputs((p) => ({
                   ...p,
@@ -582,10 +596,10 @@ export function AdminIntegrationsClient({
             <Database className="w-5 h-5 text-emerald-400" />
             <div>
               <h2 className="text-base font-bold text-white">
-                Price Feed, Block Explorer &amp; AML API Keys (Optional)
+                Price Feed, Block Explorer, TronGrid &amp; AML API Keys (Optional)
               </h2>
               <p className="text-xs text-slate-400">
-                Optional encrypted credentials for CoinGecko spot rate failover, Etherscan V2 contract verification, and external AML providers.
+                Optional encrypted credentials for CoinGecko spot rate failover, Etherscan V2 contract verification, TronGrid (TRON payment checks and the TRON fee wallet balance; without a key TronGrid allows about one request a second), and external AML providers.
               </p>
             </div>
           </div>
@@ -621,62 +635,50 @@ export function AdminIntegrationsClient({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {(
-            [
-              {
-                key: "coingecko_api_key",
-                title: "COINGECKO_API_KEY",
-                placeholder: "CG-... (Optional SOL/BTC price fallback)",
-              },
-              {
-                key: "etherscan_api_key",
-                title: "ETHERSCAN_API_KEY (Unified V2)",
-                placeholder: "Covers Base, Polygon, Arbitrum & BSC",
-              },
-              {
-                key: "external_aml_api_key",
-                title: "EXTERNAL_AML_API_KEY",
-                placeholder: "Optional sanctions screening provider key",
-              },
-            ] as const
-          ).map((item) => (
-            <div
-              key={item.key}
-              className="p-4 rounded-xl bg-carbon-950 border border-slate-800 space-y-2"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-xs font-semibold text-slate-300">
-                  {item.title}
-                </label>
-                {renderSecretStatus(item.key)}
-              </div>
-              <input
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                value={secretInputs[item.key]}
-                onChange={(e) =>
-                  setSecretInputs((p) => ({
-                    ...p,
-                    [item.key]: e.target.value,
-                  }))
-                }
-                placeholder={item.placeholder}
-                className="w-full px-3 py-2 rounded-lg bg-carbon-900 border border-slate-800 text-xs font-mono text-emerald-300"
-              />
-              <label className="inline-flex items-center gap-1.5 text-[11px] text-rose-300 cursor-pointer">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {blockchainSecrets.map((secret) => {
+            const meta = BLOCKCHAIN_KEY_META[secret.key];
+            const inputId = `vault-secret-${secret.key}`;
+            return (
+              <div
+                key={secret.key}
+                data-tour={secret.key === "trongrid_api_key" ? "vault-trongrid-key" : undefined}
+                className="p-4 rounded-xl bg-carbon-950 border border-slate-800 space-y-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor={inputId} className="text-xs font-semibold text-slate-300">
+                    {meta?.title ?? secret.label}
+                  </label>
+                  {renderSecretStatus(secret.key)}
+                </div>
                 <input
-                  type="checkbox"
-                  checked={clearQueue.has(item.key)}
-                  onChange={() => toggleClearSecret(item.key)}
-                  className="accent-rose-500"
+                  id={inputId}
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={secretInputs[secret.key] ?? ""}
+                  onChange={(e) =>
+                    setSecretInputs((p) => ({
+                      ...p,
+                      [secret.key]: e.target.value,
+                    }))
+                  }
+                  placeholder={meta?.placeholder ?? `${secret.label} (Leave blank to keep current)`}
+                  className="w-full px-3 py-2 rounded-lg bg-carbon-900 border border-slate-800 text-xs font-mono text-emerald-300"
                 />
-                <Trash2 className="w-3 h-3" />
-                <span>Clear stored DB key on save</span>
-              </label>
-            </div>
-          ))}
+                <label className="inline-flex items-center gap-1.5 text-[11px] text-rose-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={clearQueue.has(secret.key)}
+                    onChange={() => toggleClearSecret(secret.key)}
+                    className="accent-rose-500"
+                  />
+                  <Trash2 className="w-3 h-3" />
+                  <span>Clear stored DB key on save</span>
+                </label>
+              </div>
+            );
+          })}
         </div>
       </section>
 

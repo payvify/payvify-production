@@ -63,6 +63,19 @@ function markedMigrations() {
   return out;
 }
 
+/**
+ * SQL written for another database, such as the example queries in merchant
+ * integration guides: "?" placeholders and no "$1" parameter. (No query of
+ * this application uses a "?" operator, so outside string literals a "?" is a
+ * placeholder.)
+ */
+function isForeignPlaceholderSql(sql) {
+  // WordPress plugin samples (MySQL): table names come from $wpdb, e.g. {$wpdb->prefix}.
+  if (sql.includes("$wpdb->")) return true;
+  const withoutStrings = sql.replace(/'(?:[^']|'')*'/g, "''");
+  return withoutStrings.includes("?") && !/\$\d/.test(withoutStrings);
+}
+
 /** Tables a schema change alters or indexes. */
 function tablesTouchedBy(sql) {
   const tables = new Set();
@@ -83,6 +96,7 @@ async function main() {
   let ok = 0;
   let inconclusive = 0;
   let skipped = 0;
+  let foreign = 0;
   const problems = [];
   try {
     // A prepared statement outlives a rollback and, behind a connection pooler,
@@ -137,19 +151,26 @@ async function main() {
         // or a statement with several commands.
         const sql = item.sql.trim().replace(/;\s*$/, "");
         if (!/\b(FROM|INTO|SET|VALUES)\b/i.test(sql) || sql.includes(";")) continue;
+        // An example for another database (an integration guide), not a query of this application.
+        if (isForeignPlaceholderSql(sql)) {
+          foreign++;
+          continue;
+        }
         total++;
         const line = source.slice(0, item.index).split("\n").length;
         n++;
+        // The savepoint is set on its own: a statement that does not even parse
+        // fails the whole string it is sent in, and must not take the savepoint
+        // with it, or every later check would only see an aborted transaction.
+        await c.query("SAVEPOINT s");
         try {
           const name = run + "_" + n;
-          // One round trip: both commands run in a single implicit transaction, so
-          // a statement that fails to prepare leaves nothing behind.
-          // One round trip when it succeeds; the savepoint keeps a failure from
-          // aborting the transaction.
-          await c.query("SAVEPOINT s; PREPARE " + name + " AS " + sql + "; DEALLOCATE " + name + "; RELEASE SAVEPOINT s");
+          await c.query("PREPARE " + name + " AS " + sql + "; DEALLOCATE " + name);
+          await c.query("RELEASE SAVEPOINT s");
           ok++;
         } catch (e) {
           await c.query("ROLLBACK TO SAVEPOINT s").catch(() => {});
+          await c.query("RELEASE SAVEPOINT s").catch(() => {});
           await c.query("DEALLOCATE ALL").catch(() => {});
           const code = e.code || "";
           // Parameter whose type cannot be inferred without a value: says nothing about the schema.
@@ -166,7 +187,7 @@ async function main() {
     c.release();
     await pool.end();
   }
-  console.log("files scanned: " + files.length + " | statements checked: " + total + " | valid: " + ok + " | type could not be inferred (inconclusive): " + inconclusive + " | built at run time, not checked: " + skipped);
+  console.log("files scanned: " + files.length + " | statements checked: " + total + " | valid: " + ok + " | type could not be inferred (inconclusive): " + inconclusive + " | built at run time, not checked: " + skipped + " | examples for other databases, not checked: " + foreign);
   console.log("problems: " + problems.length);
   if (problems.length > 0) exitCode = 1;
   for (const p of problems) {

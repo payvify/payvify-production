@@ -411,7 +411,7 @@ On Layer-2 networks like Base, Polygon, and Arbitrum, **both** modes cost less t
       {
         step_number: 5,
         title: "Recommend the Optimal Default Network for Your Average Order Size",
-        body_markdown: `While Payvify supports all four production mainnets simultaneously, choosing a smart default in your [Freelancer Link Generator](/solutions/freelancers) or [WooCommerce settings](/solutions/woocommerce) boosts checkout completion:
+        body_markdown: `While Payvify accepts payments on all nine of its networks at the same time, choosing a smart default in your [Freelancer Link Generator](/solutions/freelancers) or [WooCommerce settings](/solutions/woocommerce) boosts checkout completion:
 - **Orders under \$25 (Tips, Micro-SaaS, Digital Downloads):** Default to **Base** or **Polygon** (<\$0.005–\$0.01 gas).
 - **Emerging-Market Retail (\$25 – \$500):** Offer **BNB Smart Chain USDT** and **Polygon USDT**.
 - **High-Ticket B2B & DeFi Clients (\$1,000+):** Offer **Arbitrum One** and **Base USDC**.`,
@@ -541,7 +541,7 @@ Copy and store \`pvf_user_...\` inside an encrypted password manager (such as Bi
         step_number: 3,
         title: "Select 'Freelancer (No-Code)' Mode in the Top Workspace Switcher",
         body_markdown: `At the top of \`/dashboard\`, locate the Dual-Mode Switcher (**Freelancer (No-Code)** vs. **Developer & Stores**). Ensure **Freelancer (No-Code)** is active. This declutters technical developer settings (HMAC secrets, raw JSON webhook logs, and REST headers) and surfaces three streamlined workspaces:
-1. **10-Second Payment Link & PDF QR Generator**
+1. **Invoice link and QR code** card
 2. **Public \`/@username\` Freelancer Profile**
 3. **Net Income & CSV Accounting Ledger**
 
@@ -552,11 +552,11 @@ Notice the **Merchant Quick Start Checklist** at the top of your dashboard—Ste
       {
         step_number: 4,
         title: "Generate a Test Invoice Link on Base Sepolia First",
-        body_markdown: `Inside the **10-Second Payment Link Generator** card:
+        body_markdown: `Inside the **Invoice link and QR code** card:
 - Select **Fixed Price** (or **Client Enters Amount** if testing an open retainer link).
 - Enter \`50.00\`, choose \`USDC\`, and select **Base Sepolia (Testnet)** from the Network dropdown.
-- Add an optional Service Memo such as \`UI Design Milestone #1 (Sandbox Test)\`.
-- Click **Create Payment Link & QR**.
+- Add an optional Service Memo such as \`UI Design Milestone #1 (Test Payment)\`.
+- Click **Create invoice link**.
 
 Payvify instantly generates a unique \`/pay/[invoice_id]\` URL and renders a crisp 360x360 black-on-white QR code engineered for embedding inside PDF invoices.`,
         verification:
@@ -564,7 +564,7 @@ Payvify instantly generates a unique \`/pay/[invoice_id]\` URL and renders a cri
       },
       {
         step_number: 5,
-        title: "Simulate On-Chain Finality and Inspect the 3-Stage Verification Bar",
+        title: "Pay the $1 Invoice and Watch the 3-Stage Verification Bar",
         body_markdown: `On your open \`/pay/[invoice_id]\` checkout page, inspect what your real clients will see: your display name, invoice memo, countdown timer, 3-stage verification stepper (**1. Awaiting Payment -> 2. Verifying On-Chain -> 3. Confirmed & Settled**), 1-Click Web3 Wallet tab, and EIP-681 QR Transfer tab.
 
 Because this first test uses **Base Sepolia**, scroll to the amber **Base Sepolia Local Sandbox Active** bar and click **Simulate Testnet Payment**. Watch the progress bar transition to \`Confirmed & Settled\` immediately!`,

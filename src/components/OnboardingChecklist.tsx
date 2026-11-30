@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
@@ -8,12 +9,12 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  Link2,
   Loader2,
   ShieldCheck,
   X,
 } from "lucide-react";
 import type { InvoiceRow, MerchantRow } from "@/lib/db";
-import { DEFAULT_INVOICE_NETWORK } from "@/lib/testnet";
 import type { TranslationDictionary } from "@/i18n/en";
 import {
   UI_PREFS_STORAGE_KEY,
@@ -25,6 +26,9 @@ type SafeStore = Omit<
   "api_key_hash" | "api_key_encrypted" | "webhook_secret_encrypted"
 >;
 
+/** The description of the $1 invoice the checklist creates; also how it is found again. */
+export const TEST_PAYMENT_DESCRIPTION = "Test payment ($1, real)";
+
 interface OnboardingChecklistProps {
   dict: TranslationDictionary;
   user: {
@@ -35,6 +39,10 @@ interface OnboardingChecklistProps {
   };
   stores: SafeStore[];
   invoices: InvoiceRow[];
+  /** From the server's totals over the whole history; the invoice list holds the latest only. */
+  hasPaidInvoice?: boolean;
+  /** The store the $1 test invoice is created for (the store selected on the page). */
+  testStoreId?: string;
 }
 
 export function OnboardingChecklist({
@@ -42,6 +50,8 @@ export function OnboardingChecklist({
   user,
   stores,
   invoices,
+  hasPaidInvoice,
+  testStoreId,
 }: OnboardingChecklistProps) {
   const router = useRouter();
   const { consent } = useCookieConsent();
@@ -62,7 +72,7 @@ export function OnboardingChecklist({
     Boolean(user.bio && user.bio.trim().length > 0) ||
     stores.length > 1 ||
     stores.some((s) => Boolean(s.callback_url?.trim() || s.website_url?.trim()));
-  const step4Done = invoices.some((inv) => inv.status === "paid");
+  const step4Done = hasPaidInvoice ?? invoices.some((inv) => inv.status === "paid");
 
   const steps = [
     {
@@ -86,8 +96,9 @@ export function OnboardingChecklist({
     {
       num: 4,
       done: step4Done,
-      title: dict.onboardingChecklist.step4Title,
-      desc: dict.onboardingChecklist.step4Desc,
+      // Plain English on purpose: there is no test mode, and this step must say so.
+      title: "First payment received",
+      desc: "There is no test mode: every payment is real and goes straight to your wallet. Share a payment link, or pay a $1 invoice yourself to see what your customers see. USDC on Base or Solana costs the least in network fees.",
     },
   ];
 
@@ -97,6 +108,18 @@ export function OnboardingChecklist({
   const [collapsed, setCollapsed] = useState<boolean>(allComplete);
   const [dismissed, setDismissed] = useState<boolean>(false);
   const [creatingTest, setCreatingTest] = useState<boolean>(false);
+  const [testError, setTestError] = useState<string | null>(null);
+  const [createdTestId, setCreatedTestId] = useState<string | null>(null);
+
+  // An unpaid $1 test invoice is reused instead of creating another. The page
+  // expires overdue invoices before rendering, so "pending" can still be paid.
+  const openTestInvoice = invoices.find(
+    (inv) =>
+      inv.description === TEST_PAYMENT_DESCRIPTION &&
+      (inv.status === "pending" || inv.status === "confirming")
+  );
+  const testInvoiceId = createdTestId ?? openTestInvoice?.id ?? null;
+  const testStore = stores.find((s) => s.id === testStoreId) ?? stores[0];
 
   useEffect(() => {
     if (allComplete) {
@@ -139,37 +162,37 @@ export function OnboardingChecklist({
     }
   };
 
-  const handleOpenOrCreateTestCheckout = async () => {
-    const existingPending = invoices.find(
-      (inv) => inv.status === "pending" || inv.status === "confirming"
-    );
-    if (existingPending) {
-      window.open(`/pay/${existingPending.id}`, "_blank", "noopener,noreferrer");
+  const handleCreateTestPayment = async () => {
+    if (!testStore) {
+      setTestError("Create a store first: your payout wallet is set on the store.");
       return;
     }
-
-    const primaryStore = stores[0];
-    if (!primaryStore) return;
-
+    setTestError(null);
     setCreatingTest(true);
     try {
+      // No network and no coin: the checkout lets you pick any coin this store accepts.
       const res = await fetch("/api/merchant/invoices", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          merchant_id: primaryStore.id,
-          amount: 10,
-          currency: "USDC",
-          network: DEFAULT_INVOICE_NETWORK,
-          order_id: `QUICKSTART-${Date.now().toString().slice(-5)}`,
-          description: "Example checkout (no payment needed)",
+          merchant_id: testStore.id,
+          amount: 1,
+          amount_currency: "USD",
+          order_id: `TEST-${Date.now().toString(36).toUpperCase()}`,
+          description: TEST_PAYMENT_DESCRIPTION,
         }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.invoice_id) {
-        router.refresh();
-        window.open(`/pay/${data.invoice_id}`, "_blank", "noopener,noreferrer");
+      const data = (await res.json().catch(() => ({}))) as { invoice_id?: string; error?: string };
+      if (!res.ok || !data.invoice_id) {
+        setTestError(
+          data.error || `The test invoice could not be created (HTTP ${res.status}). Try again in a minute.`
+        );
+        return;
       }
+      setCreatedTestId(data.invoice_id);
+      router.refresh();
+    } catch {
+      setTestError("The test invoice could not be created: check your connection and try again.");
     } finally {
       setCreatingTest(false);
     }
@@ -244,6 +267,7 @@ export function OnboardingChecklist({
         <div className="flex items-center gap-2">
           <button
             type="button"
+            aria-expanded={!collapsed}
             onClick={() => {
               const next = !collapsed;
               setCollapsed(next);
@@ -278,7 +302,14 @@ export function OnboardingChecklist({
       </div>
 
       {/* Progress Bar */}
-      <div className="w-full h-1.5 rounded-full bg-carbon-950 overflow-hidden">
+      <div
+        className="w-full h-1.5 rounded-full bg-carbon-950 overflow-hidden"
+        role="progressbar"
+        aria-label={dict.onboardingChecklist.heading}
+        aria-valuemin={0}
+        aria-valuemax={4}
+        aria-valuenow={completedCount}
+      >
         <div
           className="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-300"
           style={{ width: `${progressPct}%` }}
@@ -290,6 +321,7 @@ export function OnboardingChecklist({
           {steps.map((step) => (
             <div
               key={step.num}
+              data-tour={step.num === 4 ? "dash-first-payment" : undefined}
               className={`p-4 rounded-xl border flex flex-col justify-between gap-3 ${
                 step.done
                   ? "bg-emerald-950/20 border-emerald-500/35"
@@ -302,10 +334,11 @@ export function OnboardingChecklist({
                     0{step.num}
                   </span>
                   {step.done ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
                   ) : (
-                    <Circle className="w-4 h-4 text-slate-600 shrink-0" />
+                    <Circle className="w-4 h-4 text-slate-600 shrink-0" aria-hidden="true" />
                   )}
+                  <span className="sr-only">{step.done ? "Done" : "Not done yet"}</span>
                 </div>
                 <div className="text-xs font-bold text-white leading-snug">
                   {step.title}
@@ -316,19 +349,53 @@ export function OnboardingChecklist({
               </div>
 
               {step.num === 4 && !step.done && (
-                <button
-                  type="button"
-                  disabled={creatingTest}
-                  onClick={handleOpenOrCreateTestCheckout}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-60"
-                >
-                  {creatingTest ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <div className="space-y-2">
+                  <Link
+                    href="/dashboard/links"
+                    className="inline-flex w-full items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+                  >
+                    <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Create your first payment link</span>
+                  </Link>
+
+                  {testInvoiceId ? (
+                    <a
+                      href={`/pay/${encodeURIComponent(testInvoiceId)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex w-full items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-carbon-900 border border-emerald-500/40 text-emerald-200 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Open your $1 test checkout</span>
+                    </a>
                   ) : (
-                    <ExternalLink className="w-3.5 h-3.5" />
+                    <button
+                      type="button"
+                      disabled={creatingTest || !testStore}
+                      onClick={handleCreateTestPayment}
+                      className="inline-flex w-full items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-carbon-900 border border-slate-700 text-slate-200 hover:text-white disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+                    >
+                      {creatingTest ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                      <span>{TEST_PAYMENT_DESCRIPTION}</span>
+                    </button>
                   )}
-                  <span>{dict.onboardingChecklist.step4Cta}</span>
-                </button>
+
+                  {testInvoiceId && (
+                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                      A real $1 invoice for {testStore?.name ?? "your store"}. Paying it sends the money to your own
+                      wallet; the usual platform fee applies.
+                    </p>
+                  )}
+                  {testError && (
+                    <p role="alert" className="text-[11px] text-rose-300 leading-relaxed">
+                      {testError}
+                    </p>
+                  )}
+                </div>
               )}
             </div>
           ))}

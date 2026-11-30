@@ -1,0 +1,7 @@
+# Plugin sources are zipped by scripts/build-plugins.mjs; keep them LF so the
+# zips (and their SHA-256 shown on the site) are the same on every machine.
+plugins/** text=auto eol=lf
+*.zip binary
+*.png binary
+*.webp binary
+*.woff2 binary

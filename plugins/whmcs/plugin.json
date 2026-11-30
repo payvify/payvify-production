@@ -1,0 +1,29 @@
+{
+  "slug": "whmcs",
+  "platform": "WHMCS",
+  "name": "Payvify for WHMCS",
+  "version": "1.0.0",
+  "fileName": "payvify-whmcs.zip",
+  "releasedAt": "2026-11-30",
+  "requires": [
+    "WHMCS 8.0 or newer",
+    "PHP 7.4 or newer with cURL",
+    "HTTPS on the WHMCS System URL, so Payvify can reach the webhook",
+    "The WHMCS cron running every 5 minutes (for the status check fallback)"
+  ],
+  "testedUpTo": [
+    "WHMCS 8 gateway module API 1.1 (stub harness, no licensed WHMCS runtime)",
+    "PHP 7.4 and 8.3"
+  ],
+  "changelog": [
+    "First release of the Payvify payment gateway module for WHMCS 8",
+    "Clients choose the coin on the Payvify payment page, or the module offers one of the 22 network and coin pairs",
+    "USD and EUR invoices are sent as they are; other currencies are converted with the rates in Configuration > System Settings > Currencies and recorded in the invoice currency",
+    "Signed webhooks (HMAC-SHA256, 15-minute window) with an amount check, plus a status check on return, after each cron run and from the admin invoice page",
+    "A Payvify invoice is created only when the client clicks Pay now, and an open one is reused for the same balance"
+  ],
+  "minPhp": "7.4",
+  "phpGuard": "defined\\('WHMCS'\\)|require_once __DIR__ \\. '/\\.\\./\\.\\./\\.\\./init\\.php';|header\\('Location: \\.\\./",
+  "phpGuardExempt": [],
+  "packageRoot": "package"
+}

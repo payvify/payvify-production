@@ -107,7 +107,9 @@ async function main() {
   await network.provider.send("hardhat_mine", ["0x1"]);
 
   const deployedAddress = (process.env.ROUTER_ADDRESS || "").trim();
-  let router;
+  // Typed loosely: the contract methods come from the compiled ABI at run time.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let router: any;
   if (deployedAddress) {
     router = await ethers.getContractAt("PayvifyRouter", deployedAddress);
     console.log(`[${net}] testing the deployed router ${deployedAddress}`);
@@ -174,7 +176,7 @@ async function main() {
 
     // What the server concludes from the logs of those two transactions.
     const toRawLogs = (receipt: typeof payReceipt) =>
-      (receipt?.logs ?? []).map((log) => ({
+      (receipt?.logs ?? []).map((log: { address: string; topics: readonly string[]; data: string }) => ({
         address: log.address,
         topics: [...log.topics],
         data: log.data,

@@ -1,0 +1,93 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Payvify crypto payments for Magento 2.
+ * Copyright (c) 2026 Payvify. MIT License, see LICENSE.txt.
+ *
+ * Stores > Configuration > Sales > Payment Methods > Payvify crypto payments.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
+    <system>
+        <section id="payment">
+            <group id="payvify" translate="label comment" type="text" sortOrder="200" showInDefault="1" showInWebsite="1" showInStore="1">
+                <label>Payvify crypto payments</label>
+                <comment><![CDATA[Customers pay in USDC, USDT, Bitcoin, Ethereum, Solana and more, and the payment goes straight to your own wallet. Copy the API key and the webhook secret from your Payvify dashboard, under Developers.]]></comment>
+                <field id="active" translate="label" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Enabled</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="title" translate="label" type="text" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Title shown at checkout</label>
+                    <backend_model>Payvify\Payment\Model\Config\Backend\PlainText</backend_model>
+                    <validate>validate-length maximum-length-128</validate>
+                </field>
+                <field id="description" translate="label comment" type="textarea" sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Description</label>
+                    <comment>Shown under the title when the customer selects this payment method. Plain text.</comment>
+                    <backend_model>Payvify\Payment\Model\Config\Backend\PlainText</backend_model>
+                </field>
+                <field id="api_key" translate="label comment" type="obscure" sortOrder="40" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>API key</label>
+                    <comment><![CDATA[Payvify dashboard > Developers. It starts with pvf_live_ and is stored encrypted.]]></comment>
+                    <backend_model>Payvify\Payment\Model\Config\Backend\ApiKey</backend_model>
+                </field>
+                <field id="webhook_secret" translate="label comment" type="obscure" sortOrder="50" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Webhook secret</label>
+                    <comment><![CDATA[Payvify dashboard > Developers. It starts with whsec_ and is stored encrypted. It proves that a payment notification really comes from Payvify.]]></comment>
+                    <backend_model>Payvify\Payment\Model\Config\Backend\WebhookSecret</backend_model>
+                </field>
+                <field id="api_base" translate="label comment" type="text" sortOrder="60" showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Payvify URL</label>
+                    <comment>Leave https://payvify.io unless Payvify support asks you to change it.</comment>
+                    <backend_model>Payvify\Payment\Model\Config\Backend\ApiBase</backend_model>
+                </field>
+                <field id="coins" translate="label comment" type="select" sortOrder="70" showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Coins offered</label>
+                    <comment><![CDATA[Recommended: the customer chooses on the Payvify payment page among every coin you enabled in Dashboard > Payment methods. Pick one coin only if every order must be paid that way.]]></comment>
+                    <source_model>Payvify\Payment\Model\Config\Source\Coins</source_model>
+                    <backend_model>Payvify\Payment\Model\Config\Backend\Coins</backend_model>
+                </field>
+                <field id="test_connection" translate="label" type="button" sortOrder="80" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Test connection</label>
+                    <frontend_model>Payvify\Payment\Block\Adminhtml\System\Config\TestConnection</frontend_model>
+                </field>
+                <field id="webhook_url" translate="label comment" type="label" sortOrder="90" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Webhook URL</label>
+                    <comment>Payvify sends payment notifications to this address. The module sends it with every invoice, so there is nothing to paste into Payvify. If a firewall or a Cloudflare rule blocks POST requests from outside, allow this address.</comment>
+                    <frontend_model>Payvify\Payment\Block\Adminhtml\System\Config\WebhookUrl</frontend_model>
+                </field>
+                <field id="debug" translate="label comment" type="select" sortOrder="100" showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Debug log</label>
+                    <comment>Writes each request and result to var/log/payvify.log. The API key and the webhook secret are never written. Problems are logged even when this is off.</comment>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="allowspecific" translate="label" type="allowspecific" sortOrder="110" showInDefault="1" showInWebsite="1" canRestore="1">
+                    <label>Payment from applicable countries</label>
+                    <source_model>Magento\Payment\Model\Config\Source\Allspecificcountries</source_model>
+                </field>
+                <field id="specificcountry" translate="label" type="multiselect" sortOrder="120" showInDefault="1" showInWebsite="1">
+                    <label>Payment from specific countries</label>
+                    <source_model>Magento\Directory\Model\Config\Source\Country</source_model>
+                    <can_be_empty>1</can_be_empty>
+                    <depends>
+                        <field id="allowspecific">1</field>
+                    </depends>
+                </field>
+                <field id="min_order_total" translate="label comment" type="text" sortOrder="130" showInDefault="1" showInWebsite="1">
+                    <label>Minimum order total</label>
+                    <comment>In the base currency. Payvify does not accept invoices below 0.50 USD by default.</comment>
+                    <validate>validate-number validate-zero-or-greater</validate>
+                </field>
+                <field id="max_order_total" translate="label" type="text" sortOrder="140" showInDefault="1" showInWebsite="1">
+                    <label>Maximum order total</label>
+                    <validate>validate-number validate-zero-or-greater</validate>
+                </field>
+                <field id="sort_order" translate="label" type="text" sortOrder="150" showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Sort order</label>
+                    <frontend_class>validate-number</frontend_class>
+                </field>
+            </group>
+        </section>
+    </system>
+</config>

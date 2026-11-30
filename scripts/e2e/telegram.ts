@@ -1,10 +1,15 @@
 // The Telegram hub end to end, through the application's real code, inside one
 // database transaction that is rolled back. Calls to api.telegram.org are
-// intercepted and recorded; nothing is sent to Telegram.
+// intercepted and recorded; nothing is sent to Telegram, and email is answered
+// locally too (_no-telegram.ts).
+//
+// Every table the hub writes is a temporary copy (see _tx.ts): settings are
+// copied in, the operator's account is copied in, and expiring invoices runs
+// on the copy of the invoices table, so no live row is written or locked.
+import "./_no-telegram";
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
-import { readFileSync } from "node:fs";
-import { Client } from "pg";
+import { ACCOUNT_TABLES, insertRow, openTestTransaction, testStoreFrom, testUserFrom } from "./_tx";
 
 let failed = 0;
 function check(ok: boolean, label: string) {
@@ -39,20 +44,14 @@ const messagesTo = (chatId: string) =>
   sent.filter((s) => s.method === "sendMessage" && String(s.body.chat_id) === chatId).map((s) => String(s.body.text));
 const lastTo = (chatId: string) => messagesTo(chatId).slice(-1)[0] || "";
 
-function between(source: string, start: string, end: string): string {
-  const a = source.indexOf(start);
-  const b = source.indexOf(end, a + start.length);
-  if (a < 0 || b < 0) throw new Error("marker not found: " + start.slice(0, 30));
-  return source.slice(a + start.length, b);
-}
-
 async function main() {
-  const client = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-  await client.connect();
-  await client.query("BEGIN");
-  await client.query("SET LOCAL statement_timeout = '60s'");
-  const q = (sql: any, params?: any) => (params === undefined ? client.query(sql) : client.query(sql, params));
-  (globalThis as any).__payvifyPgPool = { query: q, connect: async () => ({ query: q, release: () => undefined }), on: () => undefined };
+  const tx = await openTestTransaction({
+    shadow: [...ACCOUNT_TABLES, "system_settings", "telegram_link_tokens", "telegram_chats", "admin_2fa_settings"],
+    copyRows: ["system_settings"],
+  });
+  const client = tx.client;
+  // The operator's account, which the admin-chat steps link (copied, never changed).
+  await tx.q("INSERT INTO users SELECT * FROM public.users WHERE role = 'super_admin' ORDER BY created_at ASC LIMIT 1");
 
   try {
     // The hub's tables are part of the live schema. The application's start-up
@@ -97,13 +96,14 @@ async function main() {
 
     // ---------- a merchant without 2FA ----------
     const tag = Date.now().toString(36);
-    const tmplUser = await db.queryOne<any>("SELECT * FROM users ORDER BY created_at ASC LIMIT 1");
-    const tmplStore = await db.queryOne<any>("SELECT * FROM merchants ORDER BY created_at ASC LIMIT 1");
-    const user = { ...tmplUser, id: `usr_e2e_${tag}`, username: `e2e_${tag}`, role: "merchant", two_fa_enabled: 0, telegram_chat_id: null, telegram_prefs: null, referral_code: null, referred_by_user_id: null };
-    const store = { ...tmplStore, id: `mrc_e2e_${tag}`, user_id: user.id, name: "E2E Telegram Store", api_key_hash: `e2e_${tag}`, callback_url: null };
+    // Column templates from the live tables; every personal or secret field is replaced.
+    const tmplUser = await db.queryOne<any>("SELECT * FROM public.users ORDER BY created_at ASC LIMIT 1");
+    const tmplStore = await db.queryOne<any>("SELECT * FROM public.merchants ORDER BY created_at ASC LIMIT 1");
+    const user: any = testUserFrom(tmplUser, { id: `usr_e2e_${tag}`, username: `e2e_${tag}` });
+    const store = testStoreFrom(tmplStore, { id: `mrc_e2e_${tag}`, user_id: user.id, name: "E2E Telegram Store", api_key_hash: `e2e_${tag}` });
     for (const [table, row] of [["users", user], ["merchants", store]] as const) {
-      const cols = Object.keys(row).filter((k) => !["telegram_username", "telegram_pending_chat_id", "telegram_pending_username", "telegram_pending_at"].includes(k));
-      await db.execute(`INSERT INTO ${table} (${cols.join(", ")}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")})`, cols.map((k) => (row as any)[k]));
+      const ins = insertRow(table, row);
+      await db.execute(ins.text, ins.values);
     }
     const reload = () => db.queryOne<any>("SELECT * FROM users WHERE id = $1", [user.id]);
 
@@ -165,9 +165,10 @@ async function main() {
 
     // ---------- notifications ----------
     console.log("[notifications]");
-    const template = await db.queryOne<any>("SELECT * FROM invoices ORDER BY created_at DESC LIMIT 1");
+    // A column template from the live table; the rows are written to the temporary copy.
+    const template = await db.queryOne<any>("SELECT * FROM public.invoices ORDER BY created_at DESC LIMIT 1");
     const makeInvoice = async (over: Record<string, unknown>) => {
-      const row = { ...template, id: `inv_e2etg${Math.random().toString(16).slice(2, 14)}`, merchant_id: store.id, order_id: "E2E-TG", invoice_bytes32: "0x" + Math.random().toString(16).slice(2).padEnd(64, "0").slice(0, 64), kind: "payment", tx_hash: null, paid_at: null, tx_verified_at: null, ...over };
+      const row = { ...template, id: `inv_e2etg${Math.random().toString(16).slice(2, 14)}`, merchant_id: store.id, order_id: "E2E-TG", invoice_bytes32: "0x" + Math.random().toString(16).slice(2).padEnd(64, "0").slice(0, 64), kind: "payment", tx_hash: null, paid_at: null, tx_verified_at: null, callback_url: null, success_url: null, metadata_json: null, payer_wallet: null, ...over };
       const cols = Object.keys(row);
       await db.execute(`INSERT INTO invoices (${cols.join(", ")}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")})`, cols.map((k) => (row as any)[k]));
       return row.id as string;
@@ -190,6 +191,7 @@ async function main() {
 
     await db.execute("UPDATE users SET telegram_prefs = $1 WHERE id = $2", [JSON.stringify({ invoice_expired: true }), user.id]);
     const expiredId = await makeInvoice({ status: "pending", expires_at: new Date(Date.now() - 60_000).toISOString() });
+    // Runs on the temporary copy of invoices: no live invoice is touched or locked.
     const count = await db.expireOverdueInvoices();
     await drain();
     n = messagesTo("111").length;
@@ -227,9 +229,9 @@ async function main() {
     check((await notify.isNewLoginIp(user.id, "172.70.1.1")) === false, "a Cloudflare address is never reported as the visitor");
   } finally {
     await drain();
-    await client.query("ROLLBACK");
-    const left = await client.query("SELECT to_regclass('public.telegram_link_tokens') IS NOT NULL AS tokens_table, (SELECT COUNT(*)::int FROM users WHERE username LIKE 'e2e\\_%') AS users, (SELECT value FROM system_settings WHERE key = 'telegram_webhook_registered_at') AS webhook");
-    console.log(`rolled back — tables kept: ${left.rows[0].tokens_table} | test users left: ${left.rows[0].users} | webhook setting left: ${left.rows[0].webhook ? "yes" : "no"}`);
+    await tx.rollback();
+    const left = await client.query("SELECT to_regclass('public.telegram_link_tokens') IS NOT NULL AS tokens_table, (SELECT COUNT(*)::int FROM users WHERE username LIKE 'e2e\\_%') AS users");
+    console.log(`rolled back — tables kept: ${left.rows[0].tokens_table} | test users left: ${left.rows[0].users} (the webhook registration was written to the temporary settings only)`);
     console.log(`Telegram API calls intercepted: ${sent.length} (none left this machine)`);
     await client.end();
   }

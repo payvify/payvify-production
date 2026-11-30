@@ -54,6 +54,34 @@ export interface DocsSchemaInput {
   description: string;
   path: string;
   dateModified?: string;
+  /** TechArticle proficiencyLevel: who the page is written for. */
+  proficiencyLevel?: "Beginner" | "Expert";
+}
+
+/**
+ * A downloadable package offered on a page (a store plugin), described as a
+ * SoftwareApplication with its download, version and size.
+ */
+export interface SoftwareDownloadSchemaInput {
+  /** e.g. "Payvify for WooCommerce". */
+  name: string;
+  description: string;
+  /** The page that offers the download, e.g. "/docs/woocommerce". */
+  path: string;
+  /** Public path of the file, e.g. "/downloads/payvify-woocommerce.zip". */
+  downloadPath: string;
+  version: string;
+  fileSizeBytes: number;
+  /** YYYY-MM-DD. */
+  datePublished?: string;
+  /** The platform it runs on, e.g. "WordPress with WooCommerce". */
+  operatingSystem?: string;
+  /** e.g. ["WordPress 6.0+", "PHP 7.4+"]. */
+  softwareRequirements?: string[];
+  /** e.g. "Payment gateway plugin". */
+  applicationSubCategory?: string;
+  /** URL of the license. */
+  license?: string;
 }
 
 export interface WebPageSchemaInput {
@@ -110,6 +138,15 @@ export interface SchemaGraphOptions {
   };
   includeSoftwareApp?: boolean;
   feePercent?: number;
+  /** A free downloadable plugin offered on the page. */
+  softwareDownload?: SoftwareDownloadSchemaInput;
+}
+
+/** schema.org fileSize: a number with its unit, e.g. "48 KB". */
+function schemaFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "";
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 /**
@@ -261,6 +298,7 @@ export function buildSchemaGraph(options: SchemaGraphOptions = {}): {
     definedTermSet,
     includeSoftwareApp = false,
     feePercent = 0.5,
+    softwareDownload,
   } = options;
 
   const orgId = `${SITE_BASE_URL}/#organization`;
@@ -279,15 +317,16 @@ export function buildSchemaGraph(options: SchemaGraphOptions = {}): {
         contentUrl: `${SITE_BASE_URL}/logo.svg`,
       },
       description:
-        "Non-custodial multi-chain crypto payment processor and atomic settlement router enabling instant USDC, USDT, SOL, and BTC merchant checkout across Base, Solana, Bitcoin, Polygon, Arbitrum One, and BNB Smart Chain.",
+        "Non-custodial crypto payment gateway: customers pay USDC, USDT, EURC, ETH, POL, BNB, SOL, BTC, LTC, DOGE or TRX straight into the merchant's own wallet on Base, Polygon, Arbitrum One, BNB Smart Chain, Solana, Bitcoin, Litecoin, Dogecoin and TRON.",
       knowsAbout: [
         "Non-Custodial Crypto Payment Processing",
         "Solidity Smart Contract Payment Routers",
         "Solana SPL Token and Native SOL Settlement",
-        "Bitcoin SegWit and Taproot UTXO Settlement",
-        "USDC and USDT Layer-2 Settlement",
+        "Bitcoin, Litecoin and Dogecoin UTXO Payments",
+        "USDC, USDT and EURC Stablecoin Settlement",
+        "USDT TRC-20 and TRX Payments on TRON",
         "HMAC-SHA256 Webhook Cryptography",
-        "WooCommerce Multi-Chain Crypto Integration",
+        "E-commerce Plugins for WooCommerce, PrestaShop, OpenCart, Magento and WHMCS",
       ],
       contactPoint: {
         "@type": "ContactPoint",
@@ -331,12 +370,13 @@ export function buildSchemaGraph(options: SchemaGraphOptions = {}): {
       operatingSystem: "Web",
       provider: { "@id": orgId },
       featureList: [
-        "Atomic Smart Contract Payment Splitting (PayvifyRouter.sol on EVM)",
-        "Native Solana SPL USDC, USDT & SOL Atomic Transfers (~0.4s Block Time)",
-        "Native Bitcoin SegWit & Taproot BIP-21 UTXO Settlement",
-        "Multi-RPC & Esplora Failover Pool across Base, Solana, Bitcoin, Polygon, Arbitrum One, and BNB Smart Chain",
+        "11 coins on 9 networks: USDC, USDT, EURC, ETH, POL, BNB, SOL, BTC, LTC, DOGE and TRX on Base, Polygon, Arbitrum One, BNB Smart Chain, Solana, Bitcoin, Litecoin, Dogecoin and TRON",
+        "Fee split inside the payment for USDC and USDT on EVM networks (PayvifyRouter contract), for EURC on Base only when the router lists it, and for every Solana coin",
+        "Bitcoin, Litecoin, Dogecoin and TRON paid straight to the merchant's address, with the fee on a fee balance",
+        "Multi-provider RPC failover across Base, Polygon, Arbitrum One, BNB Smart Chain, Solana, Bitcoin, Litecoin, Dogecoin and TRON",
         "HMAC-SHA256 Signed Merchant Webhooks",
-        "Single-File WordPress WooCommerce Multi-Chain Gateway Plugin",
+        "Free plugins for WooCommerce, Easy Digital Downloads, PrestaShop, OpenCart, Magento 2 and WHMCS",
+        "Payment links, payment buttons and QR codes for sites without a plugin",
         "AES-256-GCM Encrypted Key Vault & Dual 2FA Security",
       ],
       offers: {
@@ -395,9 +435,51 @@ export function buildSchemaGraph(options: SchemaGraphOptions = {}): {
       author: { "@id": orgId },
       publisher: { "@id": orgId },
       isPartOf: { "@id": websiteId },
+      inLanguage: "en",
       ...(docsArticle.dateModified
         ? { dateModified: docsArticle.dateModified }
         : {}),
+      ...(docsArticle.proficiencyLevel
+        ? { proficiencyLevel: docsArticle.proficiencyLevel }
+        : {}),
+    });
+  }
+
+  if (softwareDownload) {
+    const pagePath = softwareDownload.path.startsWith("/") ? softwareDownload.path : `/${softwareDownload.path}`;
+    const pageUrl = `${SITE_BASE_URL}${pagePath === "/" ? "" : pagePath}`;
+    const downloadUrl = /^https?:\/\//.test(softwareDownload.downloadPath)
+      ? softwareDownload.downloadPath
+      : `${SITE_BASE_URL}${softwareDownload.downloadPath.startsWith("/") ? "" : "/"}${softwareDownload.downloadPath}`;
+    const fileSize = schemaFileSize(softwareDownload.fileSizeBytes);
+    graph.push({
+      "@type": "SoftwareApplication",
+      "@id": `${pageUrl}#software`,
+      name: softwareDownload.name,
+      description: softwareDownload.description,
+      url: pageUrl,
+      applicationCategory: "BusinessApplication",
+      ...(softwareDownload.applicationSubCategory
+        ? { applicationSubCategory: softwareDownload.applicationSubCategory }
+        : {}),
+      ...(softwareDownload.operatingSystem ? { operatingSystem: softwareDownload.operatingSystem } : {}),
+      softwareVersion: softwareDownload.version,
+      downloadUrl,
+      ...(fileSize ? { fileSize } : {}),
+      ...(softwareDownload.datePublished ? { datePublished: softwareDownload.datePublished } : {}),
+      ...(softwareDownload.softwareRequirements?.length
+        ? { softwareRequirements: softwareDownload.softwareRequirements.join(", ") }
+        : {}),
+      ...(softwareDownload.license ? { license: softwareDownload.license } : {}),
+      isAccessibleForFree: true,
+      author: { "@id": orgId },
+      publisher: { "@id": orgId },
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "USD",
+        url: pageUrl,
+      },
     });
   }
 

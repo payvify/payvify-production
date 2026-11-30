@@ -119,12 +119,90 @@ export function findRouterPaymentLog(
 }
 
 /**
+ * The Payvify router addresses to treat as such: valid EVM addresses only,
+ * lowercased, without duplicates. Empty and malformed entries are dropped.
+ */
+export function normalizeRouterAddresses(
+  addresses: ReadonlyArray<string | null | undefined>
+): string[] {
+  const out = new Set<string>();
+  for (const raw of addresses) {
+    const clean = (raw || "").trim().toLowerCase();
+    if (/^0x[0-9a-f]{40}$/.test(clean) && clean !== `0x${"0".repeat(40)}`) {
+      out.add(clean);
+    }
+  }
+  return [...out];
+}
+
+/** Whether a transfer was sent by a Payvify router contract itself. */
+export function isTransferFromRouter(
+  from: string,
+  routerAddresses: readonly string[]
+): boolean {
+  const sender = (from || "").toLowerCase();
+  return Boolean(sender) && routerAddresses.some((r) => r.toLowerCase() === sender);
+}
+
+/**
+ * Whether an ERC-20 transfer is one leg of a payment routed by a Payvify
+ * router: the same transaction carries the router's `PaymentRouted` event for
+ * that token and payer, and the transfer moves the event's merchant share to
+ * its merchant or its fee amount.
+ *
+ * The router pays out with `transferFrom(payer, merchant, merchantAmount)` and
+ * `transferFrom(payer, treasury, feeAmount)`, so neither transfer names the
+ * router: it is recognised by the event next to it. Such a transfer settles
+ * the routed invoice only, never a direct invoice that happens to have the
+ * same amount (a fee leg to the treasury looks exactly like a fee balance
+ * payment; a merchant leg like a direct payment to that merchant).
+ */
+export function isRouterPaymentLeg(
+  logs: readonly RawEvmLog[],
+  transfer: { tokenAddress: string; from: string; to: string; value: bigint },
+  routerAddresses: readonly string[]
+): boolean {
+  if (routerAddresses.length === 0) return false;
+  const routers = new Set(routerAddresses.map((r) => r.toLowerCase()));
+  const token = transfer.tokenAddress.toLowerCase();
+  const from = transfer.from.toLowerCase();
+  const to = transfer.to.toLowerCase();
+
+  for (const log of logs) {
+    if (!routers.has(log.address.toLowerCase())) continue;
+    if (log.topics[0]?.toLowerCase() !== PAYMENT_ROUTED_TOPIC0) continue;
+    let args: { merchant: string; payer: string; token: string; merchantAmount: bigint; feeAmount: bigint };
+    try {
+      args = decodeEventLog({
+        abi: [PAYMENT_ROUTED_EVENT],
+        eventName: "PaymentRouted",
+        data: log.data as Hex,
+        topics: log.topics as [Hex, ...Hex[]],
+        strict: true,
+      }).args;
+    } catch {
+      continue;
+    }
+    if (args.token.toLowerCase() !== token) continue;
+    if (args.payer.toLowerCase() !== from) continue;
+    const merchantLeg = to === args.merchant.toLowerCase() && transfer.value === args.merchantAmount;
+    const feeLeg = transfer.value === args.feeAmount && args.feeAmount > 0n;
+    if (merchantLeg || feeLeg) return true;
+  }
+  return false;
+}
+
+/**
  * Finds an ERC-20 `Transfer` emitted by the invoiced token contract that moves
  * exactly the invoiced units to the merchant payout wallet.
  *
  * The event signature is checked explicitly: `Approval(owner, spender, value)` has
  * the same topic layout, so an `approve(merchant, amount)` call would otherwise
  * look like a payment without moving any funds.
+ *
+ * With `routerAddresses`, transfers sent by a Payvify router and the legs of a
+ * payment it routed in the same transaction (see `isRouterPaymentLeg`) are
+ * never taken for a direct payment.
  */
 export function findDirectTransferLog(
   logs: readonly RawEvmLog[],
@@ -132,10 +210,12 @@ export function findDirectTransferLog(
     tokenAddress: string;
     merchantWallet: string;
     exactUnits: bigint;
+    routerAddresses?: readonly string[];
   }
 ): DirectTransferMatch | null {
   const token = expected.tokenAddress.toLowerCase();
   const merchant = expected.merchantWallet.toLowerCase();
+  const routers = expected.routerAddresses ?? [];
 
   if (expected.exactUnits <= 0n) return null;
 
@@ -158,6 +238,16 @@ export function findDirectTransferLog(
 
     if (args.to.toLowerCase() !== merchant) continue;
     if (args.value !== expected.exactUnits) continue;
+    if (isTransferFromRouter(args.from, routers)) continue;
+    if (
+      isRouterPaymentLeg(
+        logs,
+        { tokenAddress: token, from: args.from, to: args.to, value: args.value },
+        routers
+      )
+    ) {
+      continue;
+    }
 
     return { from: args.from, value: args.value };
   }

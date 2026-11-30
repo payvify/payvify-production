@@ -1,0 +1,107 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Payvify crypto payments for Magento 2.
+ * Copyright (c) 2026 Payvify. MIT License, see LICENSE.txt.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!-- The payment method: Magento's gateway adapter, configured below. -->
+    <virtualType name="PayvifyPaymentFacade" type="Magento\Payment\Model\Method\Adapter">
+        <arguments>
+            <argument name="code" xsi:type="string">payvify</argument>
+            <argument name="formBlockType" xsi:type="string">Magento\Payment\Block\Form</argument>
+            <argument name="infoBlockType" xsi:type="string">Payvify\Payment\Block\Info</argument>
+            <argument name="valueHandlerPool" xsi:type="object">PayvifyPaymentValueHandlerPool</argument>
+            <argument name="validatorPool" xsi:type="object">PayvifyPaymentValidatorPool</argument>
+            <argument name="commandPool" xsi:type="object">PayvifyPaymentCommandPool</argument>
+        </arguments>
+    </virtualType>
+
+    <!-- Settings: payment/payvify/* -->
+    <virtualType name="PayvifyPaymentGatewayConfig" type="Magento\Payment\Gateway\Config\Config">
+        <arguments>
+            <argument name="methodCode" xsi:type="string">payvify</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="PayvifyPaymentConfigValueHandler" type="Magento\Payment\Gateway\Config\ConfigValueHandler">
+        <arguments>
+            <argument name="configInterface" xsi:type="object">PayvifyPaymentGatewayConfig</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="PayvifyPaymentValueHandlerPool" type="Magento\Payment\Gateway\Config\ValueHandlerPool">
+        <arguments>
+            <argument name="handlers" xsi:type="array">
+                <item name="default" xsi:type="string">PayvifyPaymentConfigValueHandler</item>
+            </argument>
+        </arguments>
+    </virtualType>
+
+    <!-- "Payment from applicable countries" -->
+    <virtualType name="PayvifyPaymentCountryValidator" type="Magento\Payment\Gateway\Validator\CountryValidator">
+        <arguments>
+            <argument name="config" xsi:type="object">PayvifyPaymentGatewayConfig</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="PayvifyPaymentValidatorPool" type="Magento\Payment\Gateway\Validator\ValidatorPool">
+        <arguments>
+            <argument name="validators" xsi:type="array">
+                <item name="country" xsi:type="string">PayvifyPaymentCountryValidator</item>
+            </argument>
+        </arguments>
+    </virtualType>
+
+    <!-- Placing the order only runs "initialize" (order left in Pending Payment). -->
+    <virtualType name="PayvifyPaymentCommandPool" type="Magento\Payment\Gateway\Command\CommandPool">
+        <arguments>
+            <argument name="commands" xsi:type="array">
+                <item name="initialize" xsi:type="string">Payvify\Payment\Gateway\Command\InitializeCommand</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <type name="Payvify\Payment\Gateway\Command\InitializeCommand">
+        <arguments>
+            <argument name="config" xsi:type="object">PayvifyPaymentGatewayConfig</argument>
+        </arguments>
+    </type>
+
+    <!-- Magento's "Pending Payment Order Lifetime" cleanup (cron sales_clean_orders) does not
+         cancel a Payvify order while its invoice can still be paid or its payment is confirming
+         (Model/PendingOrderGuard). Other cancellations are not affected. -->
+    <type name="Magento\Sales\Model\CronJob\CleanExpiredOrders">
+        <plugin name="payvify_pending_order_cleanup" type="Payvify\Payment\Plugin\CleanExpiredOrdersPlugin"/>
+    </type>
+    <type name="Magento\Sales\Api\OrderManagementInterface">
+        <plugin name="payvify_pending_order_cancel" type="Payvify\Payment\Plugin\OrderCancelPlugin"/>
+    </type>
+
+    <!-- var/log/payvify.log -->
+    <virtualType name="PayvifyPaymentLogHandler" type="Magento\Framework\Logger\Handler\Base">
+        <arguments>
+            <argument name="fileName" xsi:type="string">/var/log/payvify.log</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="PayvifyPaymentMonolog" type="Magento\Framework\Logger\Monolog">
+        <arguments>
+            <argument name="name" xsi:type="string">payvify</argument>
+            <argument name="handlers" xsi:type="array">
+                <item name="system" xsi:type="object">PayvifyPaymentLogHandler</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <type name="Payvify\Payment\Model\Logger">
+        <arguments>
+            <argument name="logger" xsi:type="object">PayvifyPaymentMonolog</argument>
+        </arguments>
+    </type>
+
+    <!-- Keeps the key and the secret out of bin/magento app:config:dump (app/etc/config.php). -->
+    <type name="Magento\Config\Model\Config\TypePool">
+        <arguments>
+            <argument name="sensitive" xsi:type="array">
+                <item name="payment/payvify/api_key" xsi:type="string">1</item>
+                <item name="payment/payvify/webhook_secret" xsi:type="string">1</item>
+            </argument>
+        </arguments>
+    </type>
+</config>

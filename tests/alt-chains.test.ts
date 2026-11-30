@@ -21,9 +21,12 @@ import {
   isValidUtxoAddress,
 } from "../src/lib/chain-constants";
 import { quoteUnits } from "../src/lib/price-feed";
-import { decimalCoinToUnits } from "../src/lib/bitcoin-verifier";
-import { TRON_USDT_HEX20, trxReceivedInTransaction, usdtReceivedInInfo } from "../src/lib/tron-verifier";
+import { decimalCoinToUnits, selectDogechainCandidates } from "../src/lib/bitcoin-verifier";
+import { TRON_USDT_HEX20, trxReceivedInTransaction, usdtReceivedInInfo, verifyTronPayment } from "../src/lib/tron-verifier";
 import { feeBalanceDueMessage, isFeeUncollectableRail, isSameWallet } from "../src/lib/fee-ledger";
+import { isTronGridUrl, parseTipHeightResponse, tronApiHeaders } from "../src/lib/rpc-manager";
+import { formatPaymentDetectedLines } from "../src/lib/telegram-notify";
+import type { InvoiceRow } from "../src/lib/db";
 
 test("checksums: one wrong character is refused on every chain", () => {
   assert.equal(isValidBitcoinAddress("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"), true);
@@ -92,8 +95,96 @@ test("networks: families, coins and confirmations", () => {
 test("the fee on these rails always goes on the fee balance", () => {
   assert.equal(isFeeUncollectableRail({ network: "tron", family: "tron", resolvedMode: "direct_p2p" }), true);
   assert.equal(isFeeUncollectableRail({ network: "litecoin", family: "bitcoin", resolvedMode: "direct_p2p" }), true);
+  // A split mode never exempts a UTXO coin: Litecoin and Dogecoin have none,
+  // and Bitcoin's fee output is not enforced (a QR payment carries none).
+  assert.equal(isFeeUncollectableRail({ network: "litecoin", family: "bitcoin", resolvedMode: "router_split" }), true);
+  assert.equal(isFeeUncollectableRail({ network: "dogecoin", family: "bitcoin", resolvedMode: "router_split" }), true);
+  assert.equal(isFeeUncollectableRail({ network: "bitcoin", family: "bitcoin", resolvedMode: "router_split" }), true);
   assert.match(feeBalanceDueMessage({ network: "tron", balanceUsd: 5.2 }), /^TRON payments are paused/);
   assert.match(feeBalanceDueMessage({ network: "dogecoin", balanceUsd: 5 }), /^Dogecoin payments are paused/);
+});
+
+test("Dogecoin scan: the transactions carrying the invoiced amount are fetched first", () => {
+  const h = (c: string) => c.repeat(64);
+  const since = 1_800_000_000;
+  const entries = [
+    { hash: h("a"), valueUnits: 5_00000000n, time: since + 500 },
+    { hash: h("b"), valueUnits: 41_666_666_667n, time: since + 100 }, // the invoiced amount
+    { hash: h("c"), valueUnits: 0n, time: since + 900 }, // outgoing
+    { hash: h("d"), valueUnits: 7_00000000n, time: since - 10 }, // before the invoice
+    { hash: h("e"), valueUnits: 3_00000000n, time: null }, // not yet in a block
+    { hash: h("A"), valueUnits: 5_00000000n, time: since + 500 }, // same hash, other case
+    { hash: "not-a-hash", valueUnits: 1n, time: since + 5 },
+  ];
+  assert.deepEqual(
+    selectDogechainCandidates(entries, { sinceUnixSeconds: since, expectedUnits: [41_666_666_667n], max: 10 }),
+    [h("b"), h("e"), h("a")]
+  );
+  // Without an amount to look for: newest first, unconfirmed first of all.
+  assert.deepEqual(selectDogechainCandidates(entries, { sinceUnixSeconds: since, max: 10 }), [h("e"), h("a"), h("b")]);
+  assert.deepEqual(selectDogechainCandidates(entries, { sinceUnixSeconds: since, max: 1 }), [h("e")]);
+  assert.deepEqual(selectDogechainCandidates([], { sinceUnixSeconds: since, max: 5 }), []);
+});
+
+test("tip heights are read from each API's own answer", () => {
+  assert.equal(parseTipHeightResponse("litecoin", "2891234\n"), 2_891_234n);
+  assert.equal(parseTipHeightResponse("bitcoin", "871000"), 871_000n);
+  assert.equal(parseTipHeightResponse("dogecoin", { success: 1, data: { info: { block_count: 5_600_123 } } }), 5_600_123n);
+  assert.equal(parseTipHeightResponse("dogecoin", { data: { info: { block_count: "5600124" } } }), 5_600_124n);
+  assert.equal(
+    parseTipHeightResponse("tron", { blockID: "00", block_header: { raw_data: { number: 88_441_232, timestamp: 1 } } }),
+    88_441_232n
+  );
+  for (const [chain, body] of [
+    ["litecoin", "<html>busy</html>"],
+    ["dogecoin", { data: {} }],
+    ["tron", {}],
+    ["tron", { block_header: { raw_data: { number: -5 } } }],
+    ["dogecoin", null],
+  ] as const) {
+    assert.throws(() => parseTipHeightResponse(chain, body), /tip height/);
+  }
+});
+
+test("the TronGrid key goes to TronGrid hosts only", () => {
+  assert.equal(isTronGridUrl("https://api.trongrid.io/wallet/getnowblock"), true);
+  assert.equal(isTronGridUrl("https://nile.trongrid.io"), true);
+  assert.equal(isTronGridUrl("https://tron-rpc.publicnode.com/wallet/getnowblock"), false);
+  assert.equal(isTronGridUrl("https://api.trongrid.io.example.com/x"), false);
+  assert.equal(isTronGridUrl("https://example.com/?u=api.trongrid.io"), false);
+  assert.equal(isTronGridUrl("not a url"), false);
+
+  const base = { Accept: "application/json" };
+  assert.deepEqual(tronApiHeaders("https://api.trongrid.io/v1/accounts/T", "key-123", base), {
+    Accept: "application/json",
+    "TRON-PRO-API-KEY": "key-123",
+  });
+  assert.deepEqual(tronApiHeaders("https://tron-rpc.publicnode.com/wallet/x", "key-123", base), base);
+  assert.deepEqual(tronApiHeaders("https://api.trongrid.io/v1/x", "  ", base), base);
+  assert.deepEqual(tronApiHeaders("https://api.trongrid.io/v1/x", null), {});
+  assert.equal("TRON-PRO-API-KEY" in base, false, "the base headers are not changed");
+});
+
+test("a Litecoin or Dogecoin payment seen before its confirmations is reported by name", () => {
+  const invoice = {
+    id: "inv_0123456789abcdef0123",
+    order_id: "A-7",
+    network: "litecoin",
+    currency: "LTC",
+    pay_amount: "0.3125",
+    base_amount: 25,
+    tx_hash: "b".repeat(64),
+  } as InvoiceRow;
+  const ltc = formatPaymentDetectedLines(invoice, "Shop", 2).join("\n");
+  assert.match(ltc, /^Payvify: Litecoin payment detected/);
+  assert.match(ltc, /waiting for 2 block confirmations/);
+  const doge = formatPaymentDetectedLines({ ...invoice, network: "dogecoin", currency: "DOGE" } as InvoiceRow, "Shop", 1).join("\n");
+  assert.match(doge, /^Payvify: Dogecoin payment detected/);
+  assert.match(doge, /waiting for 1 block confirmation\./);
+  const btc = formatPaymentDetectedLines({ ...invoice, network: "bitcoin", currency: "BTC" } as InvoiceRow, "Shop").join("\n");
+  assert.match(btc, /^Payvify: Bitcoin payment detected/);
+  assert.match(btc, /waiting for block confirmations\./);
+  assert.doesNotMatch(ltc + doge + btc, /undefined|NaN|null/);
 });
 
 test("price quotes: whole base units, never below the minimum", () => {
@@ -145,6 +236,64 @@ test("USDT is read from the receipt's Transfer log", () => {
   // A log of another token at the same topics is not USDT.
   const fake = { ...receipt, log: [{ ...receipt.log[0], address: "41".padEnd(40, "1") }] };
   assert.equal(usdtReceivedInInfo(fake, to).amount, 0n);
+});
+
+test("TRON: a submitted transaction pays a fee payment only at its exact amount", async () => {
+  const { buildResolvedConfig } = await import("../src/lib/runtime-config");
+  const saved = globalThis.__payvifyRuntimeConfigCache;
+  // Screening off: the verifier would otherwise look the sender up in the database.
+  globalThis.__payvifyRuntimeConfigCache = {
+    expiresAt: Date.now() + 60_000,
+    data: buildResolvedConfig(
+      {
+        id: 1,
+        fee_percent: 0.5,
+        promo_zero_fee: 0,
+        treasury_base: "",
+        treasury_polygon: "",
+        treasury_arbitrum: "",
+        treasury_bsc: "",
+        treasury_base_sepolia: "",
+        router_base: "",
+        router_polygon: "",
+        router_arbitrum: "",
+        router_bsc: "",
+        router_base_sepolia: "",
+        updated_at: "2026-11-30T00:00:00.000Z",
+      },
+      { aml_enforcement_mode: "disabled" }
+    ),
+  };
+  try {
+    // The receipt above: 61 USDT to the platform's address, in a final block.
+    const platform = tronAddressFromHex("4147dee6ce38511a382ad65dae3f9e13baf3eca5")!;
+    const base = {
+      currency: "USDT" as const,
+      txid: receipt.id,
+      merchantAddress: platform,
+      createdAtIso: new Date(receipt.blockTimeStamp - 600_000).toISOString(),
+      invoiceId: "inv_0123456789abcdef0123",
+      adapter: { getSolidInfo: async () => receipt, getSolidTransaction: async () => null },
+    };
+    // A store's own invoice for 60.90 USDT still accepts the overpayment.
+    assert.equal((await verifyTronPayment({ ...base, expectedUnits: 60_900_000n })).matched, true);
+    // A fee payment of 60.90 USDT does not: the transaction may be another
+    // merchant's fee payment into the same address.
+    const claimed = await verifyTronPayment({ ...base, expectedUnits: 60_900_000n, exactAmount: true });
+    assert.equal(claimed.matched, false);
+    assert.equal(claimed.reason, "AMOUNT_MISMATCH");
+    const short = await verifyTronPayment({ ...base, expectedUnits: 61_000_001n, exactAmount: true });
+    assert.equal(short.reason, "AMOUNT_MISMATCH");
+    // Its own exact amount is accepted.
+    const own = await verifyTronPayment({ ...base, expectedUnits: 61_000_000n, exactAmount: true });
+    assert.equal(own.matched, true);
+    assert.equal(own.status, "paid");
+    assert.equal(own.txHash, receipt.id);
+    // An underpayment of a store's invoice keeps its own reason.
+    assert.equal((await verifyTronPayment({ ...base, expectedUnits: 61_000_001n })).reason, "INSUFFICIENT_AMOUNT");
+  } finally {
+    globalThis.__payvifyRuntimeConfigCache = saved;
+  }
 });
 
 test("TRX is read from a successful transfer contract to the merchant", () => {

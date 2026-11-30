@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { logAdminAudit } from "@/lib/db";
+import { checkRateLimit, logAdminAudit } from "@/lib/db";
 import {
   listSafeAdminRpcEndpoints,
   testAllRpcEndpoints,
@@ -21,6 +21,9 @@ const TestRpcSchema = z.object({
       "bsc",
       "solana",
       "bitcoin",
+      "litecoin",
+      "dogecoin",
+      "tron",
       "base_sepolia",
     ])
     .optional(),
@@ -45,6 +48,15 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "Invalid RPC test parameters." },
       { status: 400 }
+    );
+  }
+
+  // Each test calls the provider; a sweep calls every endpoint.
+  const limit = await checkRateLimit(`admin_rpc_test:${guard.auth.user.id}`, 30, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: "Too many endpoint tests in a short time. Wait a minute and try again." },
+      { status: 429 }
     );
   }
 

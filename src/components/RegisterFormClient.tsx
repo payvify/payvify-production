@@ -216,7 +216,7 @@ export function RegisterFormClient({
               htmlFor="new-password"
               className="block text-xs font-semibold text-slate-300"
             >
-              {dict.auth.passwordLabel} (Min. 10 characters) *
+              {dict.auth.passwordLabel} (Min. 12 characters) *
             </label>
             <button
               type="button"
@@ -241,13 +241,13 @@ export function RegisterFormClient({
             name="new-password"
             type={showPassword ? "text" : "password"}
             required
-            minLength={10}
+            minLength={12}
             maxLength={128}
             autoComplete="new-password"
             enterKeyHint="next"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="At least 10 characters"
+            placeholder="At least 12 characters"
             className="w-full px-3.5 py-2.5 rounded-xl bg-carbon-950 border border-slate-800 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
           />
         </div>

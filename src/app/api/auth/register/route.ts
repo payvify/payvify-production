@@ -40,7 +40,7 @@ const RegisterSchema = z.object({
     ),
   password: z
     .string()
-    .min(10, "Password must be at least 10 characters")
+    .min(12, "Password must be at least 12 characters")
     .max(128, "Password must be at most 128 characters"),
   email: z.string().email("Invalid email format").optional().or(z.literal("")),
   payout_wallet: z

@@ -23,6 +23,9 @@ import type { NetworkKey } from "@/lib/chains";
 
 const MAX_ENDPOINTS_PER_CHAIN = 5;
 
+// Every network has a failover pool. Litecoin is an Esplora REST API (like
+// Bitcoin), Dogecoin a dogechain.com-compatible API, TRON a TRON HTTP API
+// (wallet / walletsolidity).
 const ChainKeySchema = z.enum([
   "base",
   "polygon",
@@ -30,6 +33,9 @@ const ChainKeySchema = z.enum([
   "bsc",
   "solana",
   "bitcoin",
+  "litecoin",
+  "dogecoin",
+  "tron",
   "base_sepolia",
 ]);
 

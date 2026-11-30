@@ -11,10 +11,24 @@ import {
   ALL_SUPPORTED_NETWORKS,
   SEED_PLACEHOLDER_EVM_TREASURY,
   isValidBitcoinAddress,
+  isValidDogecoinAddress,
   isValidEvmAddress,
+  isValidLitecoinAddress,
   isValidSolanaAddress,
+  isValidTronAddress,
   type NetworkKey,
 } from "./chain-constants";
+import { resolveChainToggles } from "./chain-toggles";
+import {
+  effectiveRailLimits,
+  isRailEnabled,
+  parseDisabledRails,
+  parseRailLimits,
+  railKey,
+  DISABLED_RAILS_SETTING_KEY,
+  RAIL_LIMITS_SETTING_KEY,
+  type RailLimit,
+} from "./rail-controls";
 
 export { SEED_PLACEHOLDER_EVM_TREASURY };
 
@@ -25,7 +39,8 @@ export type VaultSecretKey =
   | "telegram_bot_token"
   | "coingecko_api_key"
   | "etherscan_api_key"
-  | "external_aml_api_key";
+  | "external_aml_api_key"
+  | "trongrid_api_key";
 
 export interface VaultKeyDefinition {
   key: VaultSecretKey;
@@ -77,6 +92,13 @@ export const VAULT_KEY_DEFINITIONS: VaultKeyDefinition[] = [
     label: "External Sanctions / AML Screening API Key",
     category: "blockchain",
   },
+  {
+    key: "trongrid_api_key",
+    dbKey: "vault_trongrid_api_key_enc",
+    envKeys: ["TRONGRID_API_KEY"],
+    label: "TronGrid API Key",
+    category: "blockchain",
+  },
 ];
 
 export interface ResolvedRuntimeConfig {
@@ -109,10 +131,20 @@ export interface ResolvedRuntimeConfig {
   whitelabelFreeThresholdUsd: number;
   etherscanApiKey: string;
   externalAmlApiKey: string;
+  /** TronGrid API key (vault, else env TRONGRID_API_KEY); "" when not set. */
+  trongridApiKey: string;
   maintenanceCheckoutPaused: boolean;
   maintenanceMessage: string;
   chainEnabled: Record<NetworkKey, boolean>;
   enabledChainKeys: NetworkKey[];
+  /**
+   * Network/coin pairs ("network:CURRENCY") the super admin switched off,
+   * sorted. A rail is usable only when its network is on and it is not here:
+   * use isRailEnabledInConfig.
+   */
+  disabledRails: string[];
+  /** Per-rail USD limits on top of the global ones: use railLimitsInConfig. */
+  railLimits: Record<string, RailLimit>;
   platformFeeBps: number;
   /** The configured fee in bps, also while a zero-fee promotion is on. */
   baseFeeBps: number;
@@ -130,6 +162,12 @@ export interface ResolvedRuntimeConfig {
     base_sepolia: string;
     solana: string;
     bitcoin: string;
+    /** Platform Litecoin address, "" unless set and valid. */
+    litecoin: string;
+    /** Platform Dogecoin address, "" unless set and valid. */
+    dogecoin: string;
+    /** Platform TRON address (base58, T...), "" unless set and valid. */
+    tron: string;
   };
   deployerWalletAddress: string;
   /** Public Solana address the operator keeps SOL in for fees; never the treasury. */
@@ -252,7 +290,59 @@ function resolveEvmTreasury(
   return SEED_PLACEHOLDER_EVM_TREASURY;
 }
 
-function buildResolvedConfig(
+/**
+ * A platform address for a chain without a seed placeholder (Litecoin,
+ * Dogecoin, TRON): the first VALID one of the system setting and the env
+ * fallback, else "". An invalid saved value never hides a valid env value.
+ */
+function resolveValidTreasury(
+  dbValue: string | undefined,
+  envKey: string,
+  isValid: (addr: string) => boolean
+): string {
+  const dbClean = (dbValue || "").trim();
+  if (dbClean && isValid(dbClean)) return dbClean;
+  const envClean = (process.env[envKey] || "").trim();
+  if (envClean && isValid(envClean)) return envClean;
+  return "";
+}
+
+/** True when the network is on and the network/coin pair is not switched off. */
+export function isRailEnabledInConfig(
+  cfg: Pick<ResolvedRuntimeConfig, "chainEnabled"> &
+    Partial<Pick<ResolvedRuntimeConfig, "disabledRails">>,
+  network: string,
+  currency: string
+): boolean {
+  return isRailEnabled(
+    { chainEnabled: cfg.chainEnabled, disabledRails: cfg.disabledRails ?? [] },
+    network,
+    currency
+  );
+}
+
+/**
+ * The USD range an invoice on this rail must fall in: the stricter of the
+ * global min/max invoice amounts and the rail's own limits.
+ */
+export function railLimitsInConfig(
+  cfg: Pick<ResolvedRuntimeConfig, "minInvoiceUsd" | "maxInvoiceUsd"> &
+    Partial<Pick<ResolvedRuntimeConfig, "railLimits">>,
+  network: string,
+  currency: string
+): { minUsd: number; maxUsd: number } {
+  return effectiveRailLimits({
+    globalMinUsd: cfg.minInvoiceUsd,
+    globalMaxUsd: cfg.maxInvoiceUsd,
+    limit: cfg.railLimits?.[railKey(network, currency)],
+  });
+}
+
+/**
+ * Builds the runtime configuration from the platform row and the system
+ * settings. Pure apart from reading environment fallbacks; exported for tests.
+ */
+export function buildResolvedConfig(
   platform: PlatformSettingsRow,
   sysMap: Record<string, string>
 ): ResolvedRuntimeConfig {
@@ -307,6 +397,11 @@ function buildResolvedConfig(
     "vault_external_aml_api_key_enc",
     ["EXTERNAL_AML_API_KEY"]
   );
+  const trongridApiKey = resolveSecretPriority(
+    sysMap,
+    "vault_trongrid_api_key_enc",
+    ["TRONGRID_API_KEY"]
+  );
 
   const maintenanceCheckoutPaused =
     sysMap.maintenance_checkout_paused === "true" ||
@@ -316,62 +411,11 @@ function buildResolvedConfig(
     (sysMap.maintenance_message || "").trim() ||
     "New checkout invoice generation is temporarily paused for scheduled maintenance. Existing payments and receipts remain unaffected.";
 
-  let jsonEnabledSet = new Set<string>([
-    "base",
-    "polygon",
-    "arbitrum",
-    "bsc",
-    "solana",
-    "bitcoin",
-    "base_sepolia",
-  ]);
-  if (sysMap.enabled_chains_json) {
-    try {
-      const parsed = JSON.parse(sysMap.enabled_chains_json);
-      if (Array.isArray(parsed)) {
-        jsonEnabledSet = new Set(
-          parsed.filter((v): v is string => typeof v === "string")
-        );
-      }
-    } catch {
-      // Keep default set
-    }
-  }
-
-  const allChains: NetworkKey[] = [
-    "base",
-    "polygon",
-    "arbitrum",
-    "bsc",
-    "solana",
-    "bitcoin",
-    "litecoin",
-    "dogecoin",
-    "tron",
-    "base_sepolia",
-  ];
-  // Networks added after the saved list of enabled networks was written are
-  // on until the admin turns them off (which writes chain_enabled_<key>).
-  const ADDED_LATER = new Set<NetworkKey>(["litecoin", "dogecoin", "tron"]);
-  for (const chain of ADDED_LATER) {
-    if (sysMap[`chain_enabled_${chain}`] === undefined) jsonEnabledSet.add(chain);
-  }
-
-  const chainEnabled = {} as Record<NetworkKey, boolean>;
-  const enabledChainKeys: NetworkKey[] = [];
-  for (const chain of allChains) {
-    const toggleVal = sysMap[`chain_enabled_${chain}`];
-    const isOn =
-      toggleVal === "false"
-        ? false
-        : toggleVal === "true"
-          ? jsonEnabledSet.has(chain)
-          : jsonEnabledSet.has(chain);
-    chainEnabled[chain] = isOn;
-    if (isOn) {
-      enabledChainKeys.push(chain);
-    }
-  }
+  // chain_enabled_<net> "true" turns a network on, "false" off; otherwise the
+  // saved list decides (rules and tests in chain-toggles.ts).
+  const { chainEnabled, enabledChainKeys } = resolveChainToggles(sysMap);
+  const disabledRails = [...parseDisabledRails(sysMap[DISABLED_RAILS_SETTING_KEY])].sort();
+  const railLimits = parseRailLimits(sysMap[RAIL_LIMITS_SETTING_KEY]);
 
   const promoZeroFee = Number(platform.promo_zero_fee) === 1;
   const fallbackBps = Math.round(
@@ -458,6 +502,21 @@ function buildResolvedConfig(
     ["TREASURY_WALLET_BITCOIN"],
     ""
   );
+  const litecoinTreasury = resolveValidTreasury(
+    sysMap.treasury_litecoin_address,
+    "TREASURY_WALLET_LITECOIN",
+    isValidLitecoinAddress
+  );
+  const dogecoinTreasury = resolveValidTreasury(
+    sysMap.treasury_dogecoin_address,
+    "TREASURY_WALLET_DOGECOIN",
+    isValidDogecoinAddress
+  );
+  const tronTreasury = resolveValidTreasury(
+    sysMap.treasury_tron_address,
+    "TREASURY_WALLET_TRON",
+    isValidTronAddress
+  );
   const deployerWalletRaw = resolvePlainPriority(
     sysMap,
     "deployer_wallet_address",
@@ -508,10 +567,13 @@ function buildResolvedConfig(
     whitelabelFreeThresholdUsd: clampNumber(sysMap.whitelabel_free_threshold_usd, 20000, 0, 10000000),
     etherscanApiKey,
     externalAmlApiKey,
+    trongridApiKey,
     maintenanceCheckoutPaused,
     maintenanceMessage,
     chainEnabled,
     enabledChainKeys,
+    disabledRails,
+    railLimits,
     platformFeeBps,
     baseFeeBps: Math.round(rawFeeBps),
     effectiveFeePercent,
@@ -537,6 +599,9 @@ function buildResolvedConfig(
       ),
       solana: isValidSolanaAddress(solTreasuryRaw) ? solTreasuryRaw : "",
       bitcoin: isValidBitcoinAddress(btcTreasuryRaw) ? btcTreasuryRaw : "",
+      litecoin: litecoinTreasury,
+      dogecoin: dogecoinTreasury,
+      tron: tronTreasury,
     },
     deployerWalletAddress,
     solanaGasWalletAddress,
@@ -701,6 +766,13 @@ export interface TreasuryMisconfigurationWarning {
   hasWarnings: boolean;
   placeholderEvmChains: string[];
   emptyNonEvmChains: string[];
+  /**
+   * Litecoin, Dogecoin and TRON networks whose platform fee wallet is empty
+   * or invalid, among the ones the caller passed. Informational: those rails
+   * keep working (their fee goes on the fee balance), so it does not set
+   * hasWarnings. Without a TRON wallet the fee balance cannot be paid on TRON.
+   */
+  missingFeeWalletChains?: string[];
 }
 
 export function detectTreasuryWarnings(config: {
@@ -710,6 +782,9 @@ export function detectTreasuryWarnings(config: {
   treasury_bsc: string;
   treasury_solana_address: string;
   treasury_bitcoin_address: string;
+  treasury_litecoin_address?: string;
+  treasury_dogecoin_address?: string;
+  treasury_tron_address?: string;
 }): TreasuryMisconfigurationWarning {
   const placeholderLower = SEED_PLACEHOLDER_EVM_TREASURY.toLowerCase();
   const placeholderEvmChains: string[] = [];
@@ -734,11 +809,26 @@ export function detectTreasuryWarnings(config: {
     emptyNonEvmChains.push("Bitcoin Mainnet");
   }
 
+  const feeWalletChecks: Array<[string, string | undefined, (addr: string) => boolean]> = [
+    ["Litecoin", config.treasury_litecoin_address, isValidLitecoinAddress],
+    ["Dogecoin", config.treasury_dogecoin_address, isValidDogecoinAddress],
+    ["TRON", config.treasury_tron_address, isValidTronAddress],
+  ];
+  const missingFeeWalletChains: string[] = [];
+  let anyFeeWalletInput = false;
+  for (const [label, addr, isValid] of feeWalletChecks) {
+    if (addr === undefined) continue;
+    anyFeeWalletInput = true;
+    const clean = addr.trim();
+    if (!clean || !isValid(clean)) missingFeeWalletChains.push(label);
+  }
+
   return {
     hasWarnings:
       placeholderEvmChains.length > 0 || emptyNonEvmChains.length > 0,
     placeholderEvmChains,
     emptyNonEvmChains,
+    ...(anyFeeWalletInput ? { missingFeeWalletChains } : {}),
   };
 }
 

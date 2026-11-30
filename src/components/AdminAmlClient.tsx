@@ -349,13 +349,16 @@ export function AdminAmlClient({
                 }
                 className="w-full px-3 py-2.5 rounded-xl bg-carbon-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-500"
               >
-                <option value="all">All Supported Chains (EVM + Solana + BTC)</option>
+                <option value="all">All supported networks</option>
                 <option value="base">Base Mainnet</option>
-                <option value="solana">Solana Mainnet</option>
-                <option value="bitcoin">Bitcoin Mainnet</option>
                 <option value="polygon">Polygon Mainnet</option>
                 <option value="arbitrum">Arbitrum One</option>
                 <option value="bsc">BNB Smart Chain</option>
+                <option value="solana">Solana Mainnet</option>
+                <option value="bitcoin">Bitcoin Mainnet</option>
+                <option value="litecoin">Litecoin Mainnet</option>
+                <option value="dogecoin">Dogecoin Mainnet</option>
+                <option value="tron">TRON Mainnet</option>
                 <option value="base_sepolia">Base Sepolia</option>
               </select>
             </div>
