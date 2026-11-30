@@ -13,6 +13,12 @@ import { getAuthenticatedUser } from "@/lib/auth-server";
 import { AdminUnlockGate } from "@/components/AdminUnlockGate";
 import { PayvifyLogo } from "@/components/PayvifyLogo";
 import { JsonLd } from "@/components/JsonLd";
+import { GuidedTour } from "@/components/GuidedTour";
+import { MasterControlCenterButton, type ControlCenterStatus } from "@/components/MasterControlCenterButton";
+import { getRuntimeConfig } from "@/lib/runtime-config";
+import { queryOne } from "@/lib/db";
+import { FEE_BALANCE_LIMIT_USD } from "@/lib/fee-ledger";
+import { isTourDismissed } from "@/lib/tour-state";
 
 export const dynamic = "force-dynamic";
 
@@ -79,6 +85,28 @@ export default async function AdminLayout({
     );
   }
 
+  // The live summary behind the Master Control Center title.
+  const runtime = await getRuntimeConfig();
+  const counts = await queryOne<{ open_invoices: number; paid_today: number; balances_due: number }>(
+    `SELECT
+       (SELECT COUNT(*)::int FROM invoices WHERE status IN ('pending', 'confirming')) AS open_invoices,
+       (SELECT COUNT(*)::int FROM invoices WHERE status = 'paid' AND paid_at >= $1) AS paid_today,
+       (SELECT COUNT(*)::int FROM (SELECT user_id FROM fee_ledger GROUP BY user_id HAVING SUM(amount_usd) >= $2) d) AS balances_due`,
+    [new Date(new Date().setUTCHours(0, 0, 0, 0)).toISOString(), FEE_BALANCE_LIMIT_USD]
+  );
+  const controlStatus: ControlCenterStatus = {
+    checkoutPaused: runtime.maintenanceCheckoutPaused,
+    enabledNetworks: runtime.enabledChainKeys.filter((k) => k !== "base_sepolia").length,
+    totalNetworks: Object.keys(runtime.chainEnabled).filter((k) => k !== "base_sepolia").length,
+    feePercent: runtime.baseFeeBps / 100,
+    promoZeroFee: runtime.promoZeroFee,
+    telegramConfigured: Boolean(runtime.telegramBotToken),
+    emailConfigured: Boolean(runtime.resendApiKey),
+    openInvoices: Number(counts?.open_invoices ?? 0),
+    paidToday: Number(counts?.paid_today ?? 0),
+    feeBalancesDue: Number(counts?.balances_due ?? 0),
+  };
+
   const adminNav = [
     {
       href: "/admin",
@@ -106,19 +134,11 @@ export default async function AdminLayout({
     <>
       <JsonLd />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        <div className="p-5 rounded-2xl bg-carbon-900 border border-amber-500/35 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div data-tour="admin-header" className="p-5 rounded-2xl bg-carbon-900 border border-amber-500/35 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <PayvifyLogo variant="mark" size="md" />
-            <div>
-              <h1 className="text-base font-extrabold text-white">
-                Payvify Enterprise Super Admin Control Center
-              </h1>
-              <div className="text-xs text-slate-400">
-                Authenticated Operator:{" "}
-                <strong className="text-amber-300">{auth.user.username}</strong>{" "}
-                &middot; 2FA + Master PIN + Sanitized Audit Logging Active
-              </div>
-            </div>
+            <h1 className="sr-only">Payvify Master Control Center</h1>
+            <MasterControlCenterButton status={controlStatus} operator={auth.user.username} />
           </div>
 
           <nav
@@ -138,6 +158,7 @@ export default async function AdminLayout({
                 </Link>
               );
             })}
+            <GuidedTour area="admin" initiallyDismissed={isTourDismissed(auth.user.guided_tour_state, "admin")} />
           </nav>
         </div>
 

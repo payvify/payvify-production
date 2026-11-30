@@ -74,6 +74,15 @@ export function DeveloperWorkspace({
   const [devTab, setDevTab] = useState<
     "stores" | "webhooks" | "invoices" | "security"
   >("stores");
+  // The guided tour switches tabs on this page (components/GuidedTour.tsx).
+  useEffect(() => {
+    const onActivate = (e: Event) => {
+      const value = (e as CustomEvent<Record<string, string>>).detail?.devTab;
+      if (value && ["stores", "webhooks", "invoices", "security"].includes(value)) setDevTab(value as never);
+    };
+    window.addEventListener("payvify:tour-activate", onActivate);
+    return () => window.removeEventListener("payvify:tour-activate", onActivate);
+  }, []);
   useEffect(() => {
     const open = () => {
       setDevTab("stores");
@@ -568,6 +577,7 @@ export function DeveloperWorkspace({
       <div
         role="tablist"
         aria-label="Developer Integration Sections"
+        data-tour="dev-tabs"
         className="payvify-tablist gap-2 border-b border-slate-800"
       >
         {[
@@ -612,7 +622,7 @@ export function DeveloperWorkspace({
 
       {/* DEV TAB 1: MULTI-STORE MANAGER & API/WEBHOOK SECRETS */}
       {devTab === "stores" && selectedStore && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div data-tour="dev-stores" className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           <div className="lg:col-span-4 space-y-5">
             <div className="p-5 rounded-2xl bg-carbon-900 border border-slate-800 space-y-3">
               <h3 className="text-sm font-bold text-white">
@@ -674,7 +684,7 @@ export function DeveloperWorkspace({
           </div>
 
           <div className="lg:col-span-8 space-y-6">
-            <div className="p-6 rounded-2xl bg-carbon-900 border border-slate-800 space-y-4">
+            <div data-tour="dev-api-keys" className="p-6 rounded-2xl bg-carbon-900 border border-slate-800 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
                   <KeyRound className="w-4 h-4 text-emerald-400" />
@@ -1113,7 +1123,7 @@ export function DeveloperWorkspace({
 
       {/* DEV TAB 2: HTTP WEBHOOK DELIVERY LOGS + JSON PAYLOAD INSPECTOR */}
       {devTab === "webhooks" && (
-        <div className="space-y-6">
+        <div data-tour="dev-webhooks" className="space-y-6">
           {inspectedLog && (
             <div className="p-6 rounded-2xl bg-carbon-900 border border-emerald-500/45 space-y-4">
               <div className="flex items-center justify-between">
@@ -1245,7 +1255,7 @@ export function DeveloperWorkspace({
 
       {/* DEV TAB 3: API SANDBOX INVOICE CREATOR & FULL LEDGER */}
       {devTab === "invoices" && (
-        <div className="space-y-6">
+        <div data-tour="dev-invoices" className="space-y-6">
           <form
             onSubmit={handleCreateSandboxInvoice}
             className="p-6 rounded-2xl bg-carbon-900 border border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end"
@@ -1482,7 +1492,7 @@ export function DeveloperWorkspace({
         </div>
       )}
       {devTab === "security" && (
-        <div className="max-w-2xl p-6 sm:p-7 rounded-2xl bg-carbon-900 border border-slate-800 space-y-6">
+        <div data-tour="dev-security" className="max-w-2xl p-6 sm:p-7 rounded-2xl bg-carbon-900 border border-slate-800 space-y-6">
           <div>
             <h3 className="text-lg font-bold text-white">
               Two-Factor Authentication & Payout Wallet Locks

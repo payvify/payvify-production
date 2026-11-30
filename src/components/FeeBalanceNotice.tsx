@@ -124,13 +124,14 @@ export function FeeBalanceNotice() {
     return (
       <div
         role="alert"
+        data-tour="fee-balance"
         className="mb-6 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 sm:p-5"
       >
         <div className="flex items-start gap-3">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-white">
-              Bitcoin payments are paused
+              Bitcoin and other direct payments are paused
             </h2>
             <p className="mt-1 text-xs sm:text-sm leading-relaxed text-amber-100">
               To use BTC payments you have to pay your Payvify fee balance. A
@@ -138,13 +139,14 @@ export function FeeBalanceNotice() {
               platform fee cannot be taken from it automatically; it is added to
               a fee balance instead. Your balance is{" "}
               <strong className="text-white">{balance}</strong> and the limit is{" "}
-              {limit}. Pay it in USDC or USDT and Bitcoin payments turn back on
-              as soon as the payment is confirmed.
+              {limit}. Pay it in USDC or USDT and Bitcoin, Litecoin, Dogecoin,
+              TRON and native-coin payments turn back on as soon as the payment
+              is confirmed.
             </p>
             <p className="mt-2 text-xs leading-relaxed text-amber-200/80">
               Payments in USDC and USDT are not affected: their fee is taken
-              on-chain at the moment of payment. Customers who try to pay in
-              Bitcoin are told it is unavailable.
+              on-chain at the moment of payment. Customers who try to pay with
+              a paused method are told it is unavailable.
             </p>
             {payControls}
             {error && <p className="mt-2 text-xs text-red-300">{error}</p>}
@@ -155,16 +157,17 @@ export function FeeBalanceNotice() {
   }
 
   return (
-    <div className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-4">
+    <div data-tour="fee-balance" className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-4">
       <div className="flex items-start gap-3">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
         <div className="min-w-0">
           <p className="text-xs sm:text-sm leading-relaxed text-slate-200">
             <strong className="text-white">Fee balance: {balance}</strong> of{" "}
             {limit}. The {feeText} platform fee on payments that go straight to
-            your wallet (Bitcoin, for example) cannot be taken on-chain, so it
-            is added here. When the balance reaches {limit}, Bitcoin payments
-            pause until you pay it.
+            your wallet (Bitcoin, Litecoin, Dogecoin, TRON and native coins)
+            cannot be taken on-chain, so it is added here, together with any
+            white-label surcharge. When the balance reaches {limit}, those
+            payment methods pause until you pay it.
           </p>
           {payControls}
           {error && <p className="mt-2 text-xs text-red-300">{error}</p>}

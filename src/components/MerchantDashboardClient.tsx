@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   Briefcase,
@@ -21,6 +21,7 @@ import { AffiliateDashboardPanel } from "./AffiliateDashboardPanel";
 import { OnboardingChecklist } from "./OnboardingChecklist";
 import { PaymentMethodsPanel } from "./PaymentMethodsPanel";
 import { WhiteLabelCard } from "./WhiteLabelCard";
+import { GuidedTour } from "./GuidedTour";
 import type { WhiteLabelStatus } from "@/lib/whitelabel";
 import type { PaymentMethod } from "@/lib/payment-methods";
 
@@ -43,6 +44,8 @@ interface MerchantDashboardProps {
     dashboard_mode: "freelancer" | "developer";
     bio: string | null;
     mode_onboarded: boolean;
+    /** The guided tour was turned off ("Don't show again"). */
+    tour_dismissed: boolean;
   };
   stores: SafeStore[];
   invoices: InvoiceRow[];
@@ -81,6 +84,15 @@ export function MerchantDashboardClient({
   const [mode, setMode] = useState<"freelancer" | "developer" | "affiliates">(
     initialTab || user.dashboard_mode || "freelancer"
   );
+  // The guided tour switches tabs on this page (components/GuidedTour.tsx).
+  useEffect(() => {
+    const onActivate = (e: Event) => {
+      const value = (e as CustomEvent<Record<string, string>>).detail?.tab;
+      if (value && ["freelancer", "developer", "affiliates"].includes(value)) setMode(value as never);
+    };
+    window.addEventListener("payvify:tour-activate", onActivate);
+    return () => window.removeEventListener("payvify:tour-activate", onActivate);
+  }, []);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(
     !user.mode_onboarded
   );
@@ -125,7 +137,10 @@ export function MerchantDashboardClient({
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
       {/* TOP BAR: Unified Identity + Dual-Mode Segmented Switcher */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 pb-6 border-b border-slate-800">
+      <div className="flex justify-end -mb-4">
+        <GuidedTour area="dashboard" initiallyDismissed={user.tour_dismissed} />
+      </div>
+      <div data-tour="dash-header" className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 pb-6 border-b border-slate-800">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">

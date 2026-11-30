@@ -614,7 +614,7 @@ export function FreelancerWorkspace({
       {/* Main Two-Column Freelancer Grid: 10-Sec Generator + Public @username Profile */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* LEFT: 10-Second Payment Link & PDF QR Generator */}
-        <div className="lg:col-span-7 p-6 sm:p-7 rounded-2xl bg-carbon-900 border border-slate-800 space-y-6">
+        <div data-tour="fl-quick-invoice" className="lg:col-span-7 p-6 sm:p-7 rounded-2xl bg-carbon-900 border border-slate-800 space-y-6">
           <div>
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-semibold mb-2">
               <Zap className="w-3.5 h-3.5" />
@@ -940,7 +940,7 @@ export function FreelancerWorkspace({
         </div>
 
         {/* RIGHT: Public Freelancer Profile (https://payvify.io/@username) */}
-        <div className="lg:col-span-5 p-6 sm:p-7 rounded-2xl bg-carbon-900 border border-slate-800 space-y-5">
+        <div data-tour="fl-public-profile" className="lg:col-span-5 p-6 sm:p-7 rounded-2xl bg-carbon-900 border border-slate-800 space-y-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-400 mb-1">
@@ -1023,7 +1023,7 @@ export function FreelancerWorkspace({
       </div>
 
       {/* NET INCOME & ACCOUNTING LEDGER WITH 1-CLICK EXPORT CSV */}
-      <section className="space-y-4">
+      <section data-tour="fl-ledger" className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-bold text-white">

@@ -18,6 +18,7 @@ import { decryptAesGcm } from "@/lib/security";
 import { getRuntimeConfig } from "@/lib/runtime-config";
 import { describeStorePaymentMethods } from "@/lib/payment-methods";
 import { getWhiteLabelStatus } from "@/lib/whitelabel";
+import { isTourDismissed } from "@/lib/tour-state";
 import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
 import { JsonLd } from "@/components/JsonLd";
 import { MerchantDashboardClient } from "@/components/MerchantDashboardClient";
@@ -158,6 +159,7 @@ export default async function MerchantDashboardPage({
             auth.user.dashboard_mode === "developer" ? "developer" : "freelancer",
           bio: auth.user.bio ?? null,
           mode_onboarded: auth.user.mode_onboarded === 1,
+          tour_dismissed: isTourDismissed(auth.user.guided_tour_state, "dashboard"),
         }}
         stores={safeStores}
         invoices={invoices}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   AlertTriangle,
   BarChart3,
@@ -170,6 +170,15 @@ export function AdminCommandCenterClient({
   adminAutoDripLabels?: Partial<AdminAutoDripLabels>;
 }) {
   const [activeTab, setActiveTab] = useState<AdminTabId>(initialTab);
+  // The guided tour switches tabs on this page (components/GuidedTour.tsx).
+  useEffect(() => {
+    const onActivate = (e: Event) => {
+      const value = (e as CustomEvent<Record<string, string>>).detail?.tab;
+      if (value && ADMIN_TABS.map((t) => t.id as string).includes(value)) setActiveTab(value as never);
+    };
+    window.addEventListener("payvify:tour-activate", onActivate);
+    return () => window.removeEventListener("payvify:tour-activate", onActivate);
+  }, []);
   const [unreadCount, setUnreadCount] = useState<number>(initialUnreadCount);
 
   const handleTabKeyDown = (

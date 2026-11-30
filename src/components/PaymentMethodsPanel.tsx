@@ -64,6 +64,7 @@ export function PaymentMethodsPanel({
 
   return (
     <section
+      data-tour="payment-methods"
       aria-labelledby="payment-methods-heading"
       className="p-5 sm:p-6 rounded-2xl bg-carbon-900 border border-slate-800 space-y-4"
     >

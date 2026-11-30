@@ -158,7 +158,7 @@ export function AffiliateDashboardPanel({
   return (
     <div className="space-y-8">
       {/* Top Referral Links & Program Overview */}
-      <section className="p-6 sm:p-7 rounded-3xl surface-bento space-y-6">
+      <section data-tour="aff-links" className="p-6 sm:p-7 rounded-3xl surface-bento space-y-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl">
             <div className="eyebrow-pill">
@@ -319,7 +319,7 @@ export function AffiliateDashboardPanel({
       </section>
 
       {/* Preferred Non-Custodial Payout Configuration */}
-      <section className="p-6 sm:p-7 rounded-3xl surface-card space-y-5">
+      <section data-tour="aff-payout" className="p-6 sm:p-7 rounded-3xl surface-card space-y-5">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
             <Wallet className="w-4 h-4 text-emerald-400" aria-hidden="true" />
@@ -490,7 +490,7 @@ export function AffiliateDashboardPanel({
       </section>
 
       {/* Commission Ledger & Payout History */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+      <div data-tour="aff-ledger" className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <section className="space-y-3">
           <h3
             id="aff-commission-ledger-heading"

@@ -1,0 +1,53 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { TOUR_PAGES } from "../src/lib/tour-content";
+import { isTourDismissed, parseTourState } from "../src/lib/tour-state";
+
+function allSources(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) allSources(p, out);
+    else if (/\.(tsx|ts)$/.test(name)) out.push(readFileSync(p, "utf8"));
+  }
+  return out;
+}
+const SOURCE = allSources("src").join("\n");
+
+test("every tour section points at something that exists in the app", () => {
+  for (const [area, pages] of Object.entries(TOUR_PAGES)) {
+    const keys = new Set<string>();
+    for (const page of pages) {
+      assert.ok(!keys.has(page.key), `${area}: duplicate page ${page.key}`);
+      keys.add(page.key);
+      assert.ok(page.sections.length > 0, `${area}/${page.key} has no sections`);
+      for (const s of page.sections) {
+        assert.ok(s.title.length > 3 && s.body.length > 30, `${area}/${page.key}: thin text`);
+        assert.ok(!/[\u{1F300}-\u{1FAFF}]/u.test(s.title + s.body), "no emoji");
+        const dataTour = /^\[data-tour="([^"]+)"\]$/.exec(s.target);
+        const byId = /^#([\w-]+)$/.exec(s.target);
+        const adminTab = /^\[aria-labelledby="(admin-tab-[\w-]+)"\]$/.exec(s.target);
+        if (dataTour) assert.ok(SOURCE.includes(`data-tour="${dataTour[1]}"`), `missing data-tour="${dataTour[1]}"`);
+        else if (byId) assert.ok(SOURCE.includes(`id="${byId[1]}"`), `missing id="${byId[1]}"`);
+        else if (adminTab) assert.ok(SOURCE.includes(`aria-labelledby="${adminTab[1]}"`), `missing ${adminTab[1]}`);
+        else assert.equal(s.target, "main", `unexpected target ${s.target}`);
+      }
+    }
+  }
+});
+
+test("the admin tour visits every admin tab", () => {
+  const tabs = ["overview", "rpc", "integrations", "wallets", "security", "operations", "aml", "affiliates", "inbox", "ads", "blog", "audit"];
+  const visited = new Set(TOUR_PAGES.admin.map((p) => p.tab).filter(Boolean));
+  for (const t of tabs) assert.ok(visited.has(t), `admin tab ${t} is not in the tour`);
+});
+
+test("the saved tour state is read defensively", () => {
+  assert.deepEqual(parseTourState(null), {});
+  assert.deepEqual(parseTourState("not json"), {});
+  assert.deepEqual(parseTourState('["dismissed"]'), {});
+  assert.deepEqual(parseTourState('{"dashboard":"dismissed","admin":"weird","x":"dismissed"}'), { dashboard: "dismissed" });
+  assert.equal(isTourDismissed('{"admin":"dismissed"}', "admin"), true);
+  assert.equal(isTourDismissed('{"admin":"active"}', "admin"), false);
+});
