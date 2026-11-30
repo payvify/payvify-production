@@ -9,6 +9,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import type { ContactMessageCategory } from "@/lib/db";
+import { withProtectedEmails } from "@/components/ProtectedEmail";
 
 export interface ContactFormLabels {
   formTitle: string;
@@ -330,7 +331,7 @@ export function ContactFormClient({
             id="contact-email-hint"
             className="block text-[11px] text-slate-400"
           >
-            {labels.emailHint}
+            {withProtectedEmails(labels.emailHint, undefined, false)}
           </span>
           <input
             id="contact-email"
@@ -354,7 +355,7 @@ export function ContactFormClient({
             className="payvify-field-error items-center gap-1.5 text-xs text-rose-300 pt-1"
           >
             <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>{labels.errorInvalidEmail}</span>
+            <span>{withProtectedEmails(labels.errorInvalidEmail, undefined, false)}</span>
           </div>
         </div>
       </div>

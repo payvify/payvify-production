@@ -12,10 +12,13 @@ const plusJakarta = localFont({
 
 const jetbrainsMono = localFont({
   src: "./fonts/JetBrainsMono-Latin.woff2",
-  display: "swap",
-  // Used for figures and code, not for the text a page opens with: it loads
-  // after the main font instead of competing with it.
+  // Used for figures and code, not for the text a page opens with. It loads
+  // after the main font instead of competing with it, and "optional" means a
+  // late arrival is not swapped in mid-view: the system monospace stays for
+  // that view, so nothing on the page moves (CLS).
+  display: "optional",
   preload: false,
+  fallback: ["ui-monospace", "SFMono-Regular", "Menlo", "Consolas", "monospace"],
   variable: "--font-mono",
   weight: "400 700",
 });

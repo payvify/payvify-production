@@ -451,19 +451,32 @@ export function buildSchemaGraph(options: SchemaGraphOptions = {}): {
       ? article.speakableSelectors
       : ["#executive-summary", "#article-takeaways"];
 
+    // Review details belong to the page (schema.org defines lastReviewed and
+    // reviewedBy on WebPage, not on Article); the article is its main entity.
+    graph.push({
+      "@type": "WebPage",
+      "@id": `${articleUrl}#webpage`,
+      url: articleUrl,
+      name: article.headline,
+      inLanguage: "en",
+      isPartOf: { "@id": websiteId },
+      mainEntity: { "@id": `${articleUrl}#article` },
+      ...(article.lastReviewedAt ? { lastReviewed: article.lastReviewedAt } : {}),
+      reviewedBy: { "@id": reviewerId },
+    });
+
     graph.push({
       "@type": primaryType,
       "@id": `${articleUrl}#article`,
       headline: article.headline,
       description: article.description,
       url: articleUrl,
-      mainEntityOfPage: articleUrl,
+      mainEntityOfPage: { "@id": `${articleUrl}#webpage` },
+      image: `${SITE_BASE_URL}${buildOgImagePath(article.headline, relativePath)}`,
+      inLanguage: "en",
       datePublished: article.datePublished,
       dateModified: article.dateModified,
-      ...(article.lastReviewedAt
-        ? { lastReviewed: article.lastReviewedAt }
-        : {}),
-      ...(article.proficiencyLevel
+      ...(article.proficiencyLevel && primaryType === "TechArticle"
         ? { proficiencyLevel: article.proficiencyLevel }
         : {}),
       articleSection: article.articleSection,
@@ -472,7 +485,6 @@ export function buildSchemaGraph(options: SchemaGraphOptions = {}): {
         : article.keywords,
       ...(article.wordCount ? { wordCount: article.wordCount } : {}),
       author: { "@id": authorId },
-      reviewedBy: { "@id": reviewerId },
       publisher: { "@id": orgId },
       isPartOf: { "@id": websiteId },
       speakable: {
