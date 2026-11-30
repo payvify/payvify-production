@@ -281,7 +281,7 @@ That complexity creates a subtle trap for poorly written log parsers—and highl
     id: "blog_36_b2b_saas_annual_contracts_usdc",
     slug: "non-custodial-payments-for-b2b-saas-annual-contracts",
     title:
-      "Closing $10,000+ B2B SaaS Annual Contracts With 0.5% USDC Invoicing Instead of 3.5% Card Fees",
+      "Closing $10,000+ B2B SaaS Annual Contracts With {{fee_percent}} USDC Invoicing Instead of 3.5% Card Fees",
     excerpt:
       "On a $24,000 enterprise annual SaaS contract, corporate Amex/Visa processing and cross-border FX markups silently deduct $750 to $1,300 in pure margin—or stall deal velocity for 5 days in international wire procurement queues.",
     meta_title:
@@ -300,7 +300,7 @@ That complexity creates a subtle trap for poorly written log parsers—and highl
     key_takeaways: [
       "Corporate commercial/rewards credit cards used for B2B software procurement carry elevated interchange tiers that push domestic + cross-border acquirer deductions to 3.4%–5.6% ($816–$1,344 lost on a single $24,000 ACV deal).",
       "Corporate card daily spend limits ($5,000–$15,000) frequently decline $15,000+ annual SaaS checkouts on Quarter-End close day, forcing deals into 5-to-14-day AP vendor-onboarding and SWIFT wire queues.",
-      "Settling $24,000 ACV contracts via Payvify's 0.50% non-custodial USDC or EURC invoice link costs a flat $120, settles 99.5% ($23,880) into your Safe multisig in ~2 seconds, and eliminates 120-day executive-turnover chargeback risk.",
+      "Settling $24,000 ACV contracts via Payvify's {{fee_percent,dp2}} non-custodial USDC or EURC invoice link costs a flat {{fee_of:24000}}, settles {{net_percent}} ({{net_of:24000}}) into your Safe multisig in ~2 seconds, and eliminates 120-day executive-turnover chargeback risk.",
       "Offering enterprise buyers a 'Pay via USDC / EURC (Instant Activation + 1.5% Annual Plan Credit)' option accelerates quarter-end deal closes while expanding net SaaS gross margin by 150–360 bps.",
     ],
     faqs: [
@@ -360,7 +360,7 @@ Your account executive sends a traditional hosted card-invoice link. Ten minutes
 1. **Scenario A — The Corporate Card Ceiling Decline:** The buyer's corporate Visa or American Express card has a \`$10,000\` single-charge limit or cross-border MCC block. The \`$24,000\` charge declines twice. Now the buyer's Accounts Payable department demands W-8BEN/W-9 tax forms, bank-letter verification, and a 10-business-day vendor onboarding workflow to send an international SWIFT wire—pushing cash collection into next quarter.
 2. **Scenario B — The Silent \`$1,176\` Margin Tax:** The buyer's international corporate rewards card *does* clear—and your card processor immediately deducts \`2.90%\` base + \`1.50%\` international surcharge + \`0.50%\` invoicing module (\`4.90% = $1,176.00\` in fees, rising above \`$1,500\` if currency conversion applies!), then holds \`10%\` (\`$2,400\`) in a high-ticket rolling reserve because \`$24,000\` is \`40x\` your self-serve \`$49/mo\` average ticket.
 
-Giving enterprise and mid-market buyers a **\`0.50%\` non-custodial [USDC](/accept/usdc) / [EURC](/accept/eurc) annual-contract settlement option** solves both failure modes in under two minutes.
+Giving enterprise and mid-market buyers a **\`{{fee_percent,dp2}}\` non-custodial [USDC](/accept/usdc) / [EURC](/accept/eurc) annual-contract settlement option** solves both failure modes in under two minutes.
 
 ## Unit-Economics Benchmark: \`$24,000\` Cross-Border B2B SaaS Annual Contract
 
@@ -400,9 +400,9 @@ As walked through in our [SaaS Recurring Crypto Billing & Renewal Invoices Playb
 
 When presenting non-custodial stablecoin invoicing to your SaaS company's CFO, external CPA firm, or Chief Information Security Officer (\`CISO\`), three institutional governance advantages immediately stand out:
 
-1. **Identical \`ASC 606\` / \`IFRS 15\` Revenue-Recognition Mechanics:** Accepting \`24,000.00 USDC\` on [Base](/networks/base) or [Arbitrum One](/networks/arbitrum) for a 12-month SaaS license follows the exact same GAAP/IFRS deferred-revenue schedule as an upfront wire transfer: debit Digital Cash Asset (\`$23,880.00\`) + Payment Routing Expense (\`$120.00\`), credit Deferred Revenue (\`$24,000.00\`), and recognize \`$2,000.00/month\` ratably over 12 months. Because 1:1 USD-pegged [USDC](/accept/usdc) (or Euro-pegged [EURC](/accept/eurc) for European entities) settles at par, finance teams avoid volatile crypto fair-value swings between contract signature and bank off-ramping.
+1. **Identical \`ASC 606\` / \`IFRS 15\` Revenue-Recognition Mechanics:** Accepting \`24,000.00 USDC\` on [Base](/networks/base) or [Arbitrum One](/networks/arbitrum) for a 12-month SaaS license follows the exact same GAAP/IFRS deferred-revenue schedule as an upfront wire transfer: debit Digital Cash Asset (\`{{net_of:24000,dp2}}\`) + Payment Routing Expense (\`{{fee_of:24000,dp2}}\`), credit Deferred Revenue (\`$24,000.00\`), and recognize \`$2,000.00/month\` ratably over 12 months. Because 1:1 USD-pegged [USDC](/accept/usdc) (or Euro-pegged [EURC](/accept/eurc) for European entities) settles at par, finance teams avoid volatile crypto fair-value swings between contract signature and bank off-ramping.
 2. **Zero \`PCI-DSS\` Scope Expansion & Zero Stored Buyer Secrets:** Every enterprise security questionnaire asks how your platform stores customer payment credentials. With Payvify, neither your SaaS database nor Payvify ever sees, transmits, or stores a reusable card number, bank routing credential, or wallet private key—shrinking compliance audit scope while protecting your enterprise customers from credential-stuffing breaches.
-3. **Immutable Cryptographic Audit Trail for External Auditors:** During annual financial statement audits or Series A/B diligence, auditors often spend days matching redacted Stripe payout batches and wire remittance PDFs against customer contracts. Every settled Payvify enterprise invoice binds your internal \`PO / Contract ID\` directly to an immutable blockchain transaction hash, UTC block timestamp, payer \`0x\` address, and exact \`99.5%\` treasury credit exportable in one click via our [CPA-Ready CSV Bookkeeping workflow](/guides/crypto-bookkeeping-csv-ledgers-tax-readiness).
+3. **Immutable Cryptographic Audit Trail for External Auditors:** During annual financial statement audits or Series A/B diligence, auditors often spend days matching redacted Stripe payout batches and wire remittance PDFs against customer contracts. Every settled Payvify enterprise invoice binds your internal \`PO / Contract ID\` directly to an immutable blockchain transaction hash, UTC block timestamp, payer \`0x\` address, and exact \`{{net_percent}}\` treasury credit exportable in one click via our [CPA-Ready CSV Bookkeeping workflow](/guides/crypto-bookkeeping-csv-ledgers-tax-readiness).
 4. **Multi-Year Upfront Contract Margin Protection:** Enterprise buyers locking in 24-month or 36-month multi-year SaaS price locks (\`$48,000 to $120,000\` total contract value) amplify percentage-based card fees dramatically—turning a single \`$72,000\` three-year international card transaction into a \`$3,528\` processor windfall! Settling multi-year agreements via Payvify caps your routing cost at \`0.50%\` (\`$360\`), preserving \`$3,168\` in immediate R&D runway on a single signature without waiting a week for correspondent wire desks to clear. Compare [crypto vs. cards and wires](/compare/crypto-vs-cards-and-wires) to model your exact annual ARR margin lift.\`,`,
   },
   {
@@ -411,7 +411,7 @@ When presenting non-custodial stablecoin invoicing to your SaaS company's CFO, e
     title:
       "Zero-Chargeback Crypto Checkout for Hosting, VPN, APIs, and Digital License Vendors",
     excerpt:
-      "Cloud VPS providers, bare-metal hosts, privacy VPNs, proxy/API platforms, and instant digital-license vendors suffer disproportionate stolen-card testing and friendly-fraud chargebacks—making irreversible 0.5% stablecoin settlement an essential margin shield.",
+      "Cloud VPS providers, bare-metal hosts, privacy VPNs, proxy/API platforms, and instant digital-license vendors suffer disproportionate stolen-card testing and friendly-fraud chargebacks—making irreversible {{fee_percent}} stablecoin settlement an essential margin shield.",
     meta_title:
       "Zero-Chargeback Crypto Checkout for Hosting, VPN, APIs & Licenses",
     meta_description:
@@ -517,7 +517,7 @@ Blockchain transactions on [Base](/networks/base), [Polygon](/networks/polygon),
 
 Leading developer-infrastructure and digital-license platforms maximize conversion and security using four proven workflows:
 
-1. **Prepaid Credit Wallet Top-Ups (\`$10\` to \`$5,000\`):** Allow developers and enterprise teams to top up prepaid account credits in USDC or USDT via Payvify's [REST API v1](/guides/rest-api-invoice-lifecycle-idempotent-checkout). Because Payvify charges **\`$0.00\` fixed per-transaction fee** (only \`0.50%\`), even a \`$10.00\` developer API top-up nets **\`$9.95\`**—whereas a \`$10.00\` international card top-up loses \`$0.74\` (\`7.4%\`).
+1. **Prepaid Credit Wallet Top-Ups (\`$10\` to \`$5,000\`):** Allow developers and enterprise teams to top up prepaid account credits in USDC or USDT via Payvify's [REST API v1](/guides/rest-api-invoice-lifecycle-idempotent-checkout). Because Payvify charges **\`$0.00\` fixed per-transaction fee** (only \`{{fee_percent,dp2}}\`), even a \`$10.00\` developer API top-up nets **\`{{net_of:10}}\`**—whereas a \`$10.00\` international card top-up loses \`$0.74\` (\`7.4%\`).
 2. **Tiered Verification Rules on Instant Bare-Metal / GPU Provisioning:** Let credit-card signups pass strict manual/KYC holds if needed, while granting **instant zero-wait VM/API provisioning** to customers who pay via irreversible on-chain USDC/USDT—turning crypto checkout into your fastest, VIP developer onboarding lane!
 3. **Drop-In WooCommerce & Custom Cart Plugins:** Digital-license storefronts running WordPress deploy \`payvify-woocommerce.php\` in 5 minutes via our [WooCommerce Setup Playbook](/guides/woocommerce-non-custodial-crypto-checkout-setup), or wire headless Next.js storefronts via our [Headless E-Commerce Integration Guide](/guides/headless-ecommerce-custom-cart-crypto-checkout).
 4. **Fair, Merchant-Controlled Voluntary Refunds:** Publish a clear, customer-friendly refund SLA following our [Chargeback-Free Digital Goods Refund Policy](/guides/chargeback-free-digital-goods-refund-policy). Honest customers get fast support-desk refunds directly to their wallet; automated carding rings and friendly-fraud abusers get nothing.
@@ -537,6 +537,6 @@ The answer lies in **engineering-layer resource controls paired with on-chain sa
 
 Consider a fast-growing developer API startup selling prepaid compute tokens in \`$25\`, \`$100\`, and \`$1,000\` packs to engineers across 90 countries. On traditional card rails, international developer cards suffer a **\`14% to 22%\` false-positive \`3DS\` decline rate** across Asia, Latin America, and Eastern Europe—forcing legitimate developers to open support tickets just to pay you—while a single weekend card-testing bot attack can push dispute ratios past \`0.90%\` and freeze your entire Stripe balance for 120 days.
 
-Adding Payvify's hosted checkout alongside or in place of legacy cards unlocks instant global conversion across Base, Arbitrum, Polygon, and BNB Smart Chain, keeps \`99.5%\` of every top-up directly in your corporate Safe multisig, and lets your engineering team focus 100% on cluster latency rather than fighting chargeback representment PDFs. Explore our [Digital Products solution](/solutions/digital-products) and [API Reference](/docs) to launch zero-chargeback billing today.\`,`,
+Adding Payvify's hosted checkout alongside or in place of legacy cards unlocks instant global conversion across Base, Arbitrum, Polygon, and BNB Smart Chain, keeps \`{{net_percent}}\` of every top-up directly in your corporate Safe multisig, and lets your engineering team focus 100% on cluster latency rather than fighting chargeback representment PDFs. Explore our [Digital Products solution](/solutions/digital-products) and [API Reference](/docs) to launch zero-chargeback billing today.\`,`,
   },
 ];

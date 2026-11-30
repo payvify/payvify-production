@@ -4,16 +4,29 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Calculator } from "lucide-react";
 import type { TranslationDictionary } from "@/i18n/en";
+import { formatUsdForText } from "@/lib/settings-text";
+import { useSettingsText } from "./SettingsTextProvider";
 
+/**
+ * Partner earnings estimator. The share, the fee and the minimum payout are
+ * the ones set in the super admin: from the props when the page passes them,
+ * otherwise from the root layout's SettingsTextProvider.
+ */
 export function AffiliateEarningsCalculator({
   dict,
-  defaultSharePct = 20,
-  activeFeePercent = 0.5,
+  defaultSharePct: sharePctProp,
+  activeFeePercent: feePercentProp,
+  minPayoutUsd: minPayoutProp,
 }: {
   dict: TranslationDictionary;
   defaultSharePct?: number;
   activeFeePercent?: number;
+  minPayoutUsd?: number;
 }) {
+  const { values } = useSettingsText();
+  const defaultSharePct = sharePctProp ?? values.affiliateSharePercent;
+  const activeFeePercent = feePercentProp ?? values.feePercent;
+  const minPayoutUsd = minPayoutProp ?? values.affiliateMinPayoutUsd;
   const t = dict.affiliates;
   const [merchantsCount, setMerchantsCount] = useState(25);
   const [avgMonthlyVolume, setAvgMonthlyVolume] = useState(15000);
@@ -141,6 +154,9 @@ export function AffiliateEarningsCalculator({
                 USDC/mo
               </span>
             </div>
+            <p className="text-[11px] text-slate-400 mt-1">
+              {`Paid in USDC or USDT once your balance reaches ${formatUsdForText(minPayoutUsd)}.`}
+            </p>
           </div>
 
           <div className="pt-2 border-t border-white/[0.08]">

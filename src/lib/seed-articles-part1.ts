@@ -44,9 +44,9 @@ export const SEED_ARTICLES_PART_1: SeedBlogArticle[] = [
           "No. Because settlement happens directly on-chain in the same block that the customer broadcasts the transaction, the gateway operator never possesses intermediate custody of the stablecoins and has no technical mechanism to freeze, delay, or seize settled merchant revenue.",
       },
       {
-        question: "How does Payvify collect its 0.5% platform fee without holding funds?",
+        question: "How does Payvify collect its {{fee_percent}} platform fee without holding funds?",
         answer:
-          "In Smart Contract Router Split mode, PayvifyRouter.sol executes two ERC-20 SafeERC20 transfers inside one atomic EVM transaction: 99.5% goes directly to the merchant payout wallet and 0.5% goes directly to the network treasury wallet.",
+          "In Smart Contract Router Split mode, PayvifyRouter.sol executes two ERC-20 SafeERC20 transfers inside one atomic EVM transaction: {{net_percent}} goes directly to the merchant payout wallet and {{fee_percent}} goes directly to the network treasury wallet.",
       },
       {
         question: "What happens if the Payvify web server goes offline during a transaction?",
@@ -75,7 +75,7 @@ Many merchants assume that accepting USDC or USDT automatically removes banking 
 | :--- | :--- | :--- |
 | **Private Key Custody** | Controlled by gateway operator | 100% controlled by merchant |
 | **Settlement Speed** | Delayed batch withdrawals (hours/days) | Instant in-block finality (1 to 3 seconds) |
-| **Platform Fee Structure** | 1.0% to 2.5% + withdrawal fees | Flat 0.50% atomic split (capped at 5% in Solidity) |
+| **Platform Fee Structure** | 1.0% to 2.5% + withdrawal fees | Flat {{fee_percent,dp2}} atomic split (capped at 5% in Solidity) |
 | **Counterparty Freeze Risk** | High (operator controls omnibus ledger) | Zero (funds bypass platform wallets) |
 | **Chargeback Exposure** | Administrative clawbacks possible | Cryptographically irreversible |
 
@@ -93,14 +93,14 @@ The primary settlement mechanism in Payvify is ` + "`PayvifyRouter.sol`" + `, an
    - The destination merchant wallet is non-zero (` + "`merchant != address(0)`" + `).
    - The gross payment amount is strictly positive (` + "`totalAmount > 0`" + `).
    - The ` + "`invoiceId`" + ` has never been settled before (` + "`!processedInvoices[invoiceId]`" + `), preventing replay attacks.
-5. **Checks-Effects-Interactions Settlement:** Following strict Checks-Effects-Interactions (CEI) discipline, the contract marks ` + "`processedInvoices[invoiceId] = true`" + ` prior to external token calls. It calculates ` + "`feeAmount = (totalAmount * feeBps) / 10000`" + ` and ` + "`merchantAmount = totalAmount - feeAmount`" + `. Using ` + "`SafeERC20.safeTransferFrom`" + `, it transfers ` + "`99.50 USDC`" + ` directly from ` + "`msg.sender`" + ` to the merchant's wallet and ` + "`0.50 USDC`" + ` directly to the platform treasury wallet.
+5. **Checks-Effects-Interactions Settlement:** Following strict Checks-Effects-Interactions (CEI) discipline, the contract marks ` + "`processedInvoices[invoiceId] = true`" + ` prior to external token calls. It calculates ` + "`feeAmount = (totalAmount * feeBps) / 10000`" + ` and ` + "`merchantAmount = totalAmount - feeAmount`" + `. Using ` + "`SafeERC20.safeTransferFrom`" + `, it transfers ` + "`{{net_units:100,dp2}} USDC`" + ` directly from ` + "`msg.sender`" + ` to the merchant's wallet and ` + "`{{fee_units:100,dp2}} USDC`" + ` directly to the platform treasury wallet.
 6. **Indexed Event Emission:** The contract emits ` + "`PaymentRouted(invoiceId, merchant, payer, token, totalAmount, merchantAmount, feeAmount)`" + ` with ` + "`invoiceId`" + `, ` + "`merchant`" + `, and ` + "`payer`" + ` marked as ` + "`indexed`" + ` EVM log topics.
 
 Because EVM transactions are atomic, either **both** transfers succeed in the exact block or the **entire** transaction reverts without moving a single cent of the customer's tokens. The contract balance before and after every transaction is strictly zero.
 
 ### Cryptographic Fee Cap Guarantee
 
-A subtle risk in upgradeable or configurable DeFi contracts is administrative privilege abuse—what happens if a gateway owner suddenly raises fees from 0.5% to 50%? In ` + "`PayvifyRouter.sol`" + `, the constant ` + "`uint256 public constant MAX_FEE_BPS = 500;`" + ` is compiled directly into the bytecode. Even if the administrative key were compromised, the EVM bytecode unconditionally reverts via ` + "`FeeExceedsMaximumCap`" + ` if anyone attempts to set ` + "`feeBps`" + ` above 500 basis points (5.00%). Merchants do not have to trust corporate policy; they can verify the ceiling directly on Basescan, Polygonscan, Arbiscan, or BscScan.
+A subtle risk in upgradeable or configurable DeFi contracts is administrative privilege abuse—what happens if a gateway owner suddenly raises fees from {{fee_percent}} to 50%? In ` + "`PayvifyRouter.sol`" + `, the constant ` + "`uint256 public constant MAX_FEE_BPS = 500;`" + ` is compiled directly into the bytecode. Even if the administrative key were compromised, the EVM bytecode unconditionally reverts via ` + "`FeeExceedsMaximumCap`" + ` if anyone attempts to set ` + "`feeBps`" + ` above 500 basis points (5.00%). Merchants do not have to trust corporate policy; they can verify the ceiling directly on Basescan, Polygonscan, Arbiscan, or BscScan.
 
 ## Settlement Engine 2: Direct P2P Micro-Decimal Mode
 
@@ -117,7 +117,7 @@ Custodial gateways solve this by generating a separate HD child address per invo
 - Invoice A for $25.00 is assigned deterministic offset ` + "`0014`" + `, instructing the buyer to transfer exactly ` + "`25.0014 USDC`" + ` (` + "`25001400`" + ` base units on 6-decimal USDC).
 - Invoice B created three seconds later for $25.00 is assigned offset ` + "`0015`" + `, instructing the second buyer to transfer ` + "`25.0015 USDC`" + `.
 
-Payvify queries active, non-expired ` + "`pending`" + ` and ` + "`confirming`" + ` invoices scoped to ` + "`(merchant_wallet, network, currency, base_amount)`" + ` inside SQLite WAL transactions to guarantee zero offset collisions across up to 9,998 simultaneous identical-price checkouts per wallet per token. Once an invoice expires after 30 minutes or transitions to ` + "`paid`" + `, its micro-offset returns to the available pool.
+Payvify queries active, non-expired ` + "`pending`" + ` and ` + "`confirming`" + ` invoices scoped to ` + "`(merchant_wallet, network, currency, base_amount)`" + ` inside SQLite WAL transactions to guarantee zero offset collisions across up to 9,998 simultaneous identical-price checkouts per wallet per token. Once an invoice expires after {{invoice_expiry}} or transitions to ` + "`paid`" + `, its micro-offset returns to the available pool.
 
 ## Real-Time RPC Verification and Confirmation Finality
 
@@ -362,13 +362,13 @@ Eliminating chargebacks does not mean sacrificing customer service. In fact, on-
 
 1. **Cryptographic Proof of Payment:** Every settled Payvify invoice records ` + "`tx_hash`" + `, ` + "`payer_wallet`" + `, ` + "`merchant_wallet`" + `, ` + "`invoice_bytes32`" + `, and exact timestamps. Neither party can fabricate a payment receipt or claim a settled transfer failed to arrive.
 2. **Merchant-Controlled Refunds:** If a merchant chooses to refund a customer under their store's return policy, the merchant initiates a standard ERC-20 transfer back to ` + "`payer_wallet`" + ` from their own wallet—paying less than $0.01 in L2 gas and zero $25 dispute penalties.
-3. **Real-Time Treasury Reconciliation:** Every ` + "`PaymentRouted`" + ` event indexes both ` + "`merchant`" + ` and ` + "`invoiceId`" + `, allowing automated accounting scripts or ERP exports to reconcile 100% of gross sales, 0.50% routing fees, and 99.50% net payouts directly against immutable blockchain blocks.
+3. **Real-Time Treasury Reconciliation:** Every ` + "`PaymentRouted`" + ` event indexes both ` + "`merchant`" + ` and ` + "`invoiceId`" + `, allowing automated accounting scripts or ERP exports to reconcile 100% of gross sales, {{fee_percent,dp2}} routing fees, and {{net_percent,dp2}} net payouts directly against immutable blockchain blocks.
 
 ## Cross-Border B2B Settlement and Multi-Signature Treasury Governance
 
 Beyond retail e-commerce, smart contract payment routing transforms cross-border business-to-business (B2B) invoicing, agency retainers, and SaaS enterprise licensing. Traditional international SWIFT wire transfers between North America, Europe, Latin America, and Asia-Pacific routinely incur $35 to $75 correspondent banking fees, 2.0% to 4.0% intermediary foreign-exchange spreads, and three-to-five-business-day settlement holds. Worse still, wire cutoff windows on weekends and bank holidays freeze working capital precisely when high-velocity software businesses need liquidity.
 
-When a B2B vendor generates a Payvify invoice denominated in native USDC or USDT on Base or Arbitrum One, a $25,000 enterprise license settles globally in under three seconds—24 hours a day, 365 days a year—with a deterministic 0.50% routing split and sub-cent Layer-2 gas.
+When a B2B vendor generates a Payvify invoice denominated in native USDC or USDT on Base or Arbitrum One, a $25,000 enterprise license settles globally in under three seconds—24 hours a day, 365 days a year—with a deterministic {{fee_percent,dp2}} routing split and sub-cent Layer-2 gas.
 
 ### Integrating Safe (Gnosis Safe) Multi-Signature Vaults as Payout Targets
 

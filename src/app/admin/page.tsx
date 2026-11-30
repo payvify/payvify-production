@@ -1,6 +1,7 @@
 import React from "react";
 import { cookies } from "next/headers";
-import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
+import { LOCALE_COOKIE_NAME, resolveLocale } from "@/i18n";
+import { getSettingsDictionary } from "@/i18n/server";
 import {
   getPlatformSettings,
   getEnabledChainKeysFromSettings,
@@ -75,7 +76,7 @@ export default async function AdminOverviewPage({
   const sp = await searchParams;
   const cookieStore = await cookies();
   const locale = resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
-  const dict = getDictionary(locale);
+  const dict = await getSettingsDictionary(locale);
 
   const TAB_ALIASES: Record<string, AdminTabId> = {
     settings: "operations",

@@ -54,9 +54,9 @@ export const legalDe: LegalLocaleBundle = {
       },
       {
         id: "section-4",
-        heading: "4. Protokoll-Routing-Gebühr (0.5%) gegenüber Blockchain-Netzwerkgebühren (Gas)",
+        heading: "4. Protokoll-Routing-Gebühr ({{fee_percent}}) gegenüber Blockchain-Netzwerkgebühren (Gas)",
         paragraphs: [
-          "Payvify erhebt keine monatlichen Grundgebühren ($0.00/Monat) und keine Einrichtungsgebühren. Bei Abwicklung über den Smart-Contract-Split-Modus (router_split) zieht PayvifyRouter.sol atomar die aktive Protokoll-Routing-Gebühr ab (standardmäßig 0.50%, im unveränderlichen Solidity-Bytecode dauerhaft auf maximal MAX_FEE_BPS = 500 bzw. 5.00% begrenzt) und überweist den Nettobetrag (99.50% beim Standardsatz) innerhalb derselben EVM-Transaktion direkt an die Wallet des Händlers.",
+          "Payvify erhebt keine monatlichen Grundgebühren ($0.00/Monat) und keine Einrichtungsgebühren. Bei Abwicklung über den Smart-Contract-Split-Modus (router_split) zieht PayvifyRouter.sol atomar die aktive Protokoll-Routing-Gebühr ab (standardmäßig {{fee_percent,dp2}}, im unveränderlichen Solidity-Bytecode dauerhaft auf maximal MAX_FEE_BPS = 500 bzw. 5.00% begrenzt) und überweist den Nettobetrag ({{net_percent,dp2}} beim Standardsatz) innerhalb derselben EVM-Transaktion direkt an die Wallet des Händlers.",
           "Auf der Blockchain abgerechnete Protokollgebühren sind endgültig und nicht erstattungsfähig. Unabhängig von der Payvify-Gebühr fallen für jede Blockchain-Transaktion Netzwerk-Gasgebühren im nativen Token des jeweiligen Netzwerks (ETH auf Base/Arbitrum, POL auf Polygon, BNB auf BNB Smart Chain) an, die vom Absender direkt an die Netzwerk-Validatoren gezahlt werden.",
         ],
       },

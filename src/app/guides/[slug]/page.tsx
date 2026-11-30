@@ -3,7 +3,8 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
+import { LOCALE_COOKIE_NAME, resolveLocale } from "@/i18n";
+import { getSettingsDictionary } from "@/i18n/server";
 import {
   Clock,
   ShieldCheck,
@@ -191,7 +192,7 @@ export default async function GuideDetailPage({
 
   const cookieStore = await cookies();
   const locale = resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
-  const dict = getDictionary(locale);
+  const dict = await getSettingsDictionary(locale);
 
   const wordCount = computeGuideWordCount(guide, steps, keyTakeaways, faqs);
   const trackLabel = formatTrackLabel(guide.learning_track);

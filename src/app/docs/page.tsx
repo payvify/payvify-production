@@ -20,12 +20,14 @@ import { getSettingsTextValues } from "@/lib/settings-text-server";
 import { CopyCodeButton } from "@/components/CopyCodeButton";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { JsonLd } from "@/components/JsonLd";
+import { PAUSED_BADGE_LABEL } from "@/components/integrations/coins";
 import {
   INTEGRATIONS_HUB_PATH,
   INTEGRATION_ENTRIES,
   WOOCOMMERCE_DOCS_PATH,
   integrationHref,
 } from "@/lib/integrations";
+import { getPausedRailKeys } from "@/lib/integrations/rail-status";
 import {
   API_BASE_URL,
   API_ERRORS,
@@ -57,12 +59,16 @@ import {
   WEBHOOK_TIMESTAMP_WINDOW_MINUTES,
   WEBHOOK_TOTAL_ATTEMPTS,
   apiRailRows,
+  feeOnOneDollarText,
   prettyJson,
+  railConfirmationsAreDefaults,
 } from "@/lib/commercial/api-reference";
 
 /**
  * Rendered on each request: the reference quotes the super admin settings (the
- * fee balance limit), read from the database, which a build never touches.
+ * fee, the fee balance limit, the invoice window and amounts, the coins and
+ * networks switched on, the confirmations), read from the database, which a
+ * build never touches.
  */
 export const dynamic = "force-dynamic";
 
@@ -183,13 +189,16 @@ const sectionClass = "cv-auto space-y-5 pt-10 border-t border-slate-800 scroll-m
 const proseClass = "text-sm text-slate-300 leading-relaxed max-w-3xl";
 
 /**
- * The reference data writes the fee balance limit as the {{fee_limit}} token;
- * it is replaced here with the limit set in the super admin, so the page, its
- * FAQ and its structured data follow a change within the 15 seconds the
- * settings are cached.
+ * The reference data and the text below write the super admin settings as
+ * settings tokens ({{fee_limit}}, {{fee_percent}}, {{invoice_expiry}}, ...);
+ * they are replaced here with the current values, so the page, its FAQ and
+ * its structured data follow a change within the 15 seconds the settings are
+ * cached. The network table shows the confirmations set in the super admin
+ * and marks the pairs switched off as Paused.
  */
 export default async function ApiDocsPage() {
-  const settingsText = await getSettingsTextValues();
+  const [settingsText, pausedRails] = await Promise.all([getSettingsTextValues(), getPausedRailKeys()]);
+  const t = (text: string) => applySettingsText(text, settingsText);
   const ref = applySettingsTextDeep(
     {
       fields: CREATE_INVOICE_FIELDS,
@@ -204,7 +213,9 @@ export default async function ApiDocsPage() {
     settingsText
   );
   const feeLimit = formatUsdForText(settingsText.feeLimitUsd);
-  const rails = apiRailRows();
+  const rails = apiRailRows({ confirmations: settingsText.confirmations, pausedRails });
+  const anyPaused = rails.some((row) => row.paused);
+  const defaultConfirmations = railConfirmationsAreDefaults(rails);
   const plugins = INTEGRATION_ENTRIES.filter((e) => e.pluginSlug);
   const codeGuides = INTEGRATION_ENTRIES.filter((e) => e.category === "developer");
   const retryWaits = WEBHOOK_RETRY_WAITS_MINUTES.map((m) => (m >= 60 ? `${m / 60} hours` : `${m} minutes`));
@@ -237,9 +248,9 @@ export default async function ApiDocsPage() {
               Payvify API reference
             </h1>
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-              Create an invoice from your server, send the customer to its payment page, and learn that it
-              was paid from a signed webhook or by reading its status. Customers pay in 11 coins on 9
-              networks straight into your own wallets: Payvify never holds the money.
+              {t(
+                "Create an invoice from your server, send the customer to its payment page, and learn that it was paid from a signed webhook or by reading its status. Customers pay in {{coin_count}} coins on {{network_count}} networks straight into your own wallets: Payvify never holds the money."
+              )}
             </p>
           </div>
 
@@ -373,9 +384,9 @@ export default async function ApiDocsPage() {
             </table>
           </div>
           <p className={proseClass}>
-            An invoice can be paid during the platform&apos;s invoice window, 30 minutes by default, counted from
-            its creation, or for an open amount from the moment the customer enters it. There is no per-invoice
-            expiry, cancel URL or customer email field; fields not listed above are ignored. The{" "}
+            {t(
+              "An invoice can be paid during the platform's invoice window, {{invoice_expiry}} by default, counted from its creation, or for an open amount from the moment the customer enters it. There is no per-invoice expiry, cancel URL or customer email field; fields not listed above are ignored. The"
+            )}{" "}
             <code className="font-mono">metadata</code> limit is {METADATA_LIMIT_CHARS.toLocaleString("en-US")}{" "}
             characters of JSON.
           </p>
@@ -392,12 +403,16 @@ export default async function ApiDocsPage() {
             <code className="font-mono">currency</code>. Coins with a market price (SOL, BTC, ETH, POL, BNB, LTC,
             DOGE and TRX) are converted at the live rate when the coin is chosen, and the customer sends exactly the
             amount shown.
+            {anyPaused
+              ? " Pairs marked Paused are switched off by Payvify for now: an invoice for one is refused with 503 COIN_PAUSED, or CHAIN_PAUSED when its whole network is off, until it is switched back on."
+              : null}
           </p>
           <div tabIndex={0} role="region" aria-labelledby="networks-and-coins" className="table-wrapper">
             <table>
               <caption className="sr-only">
-                Every network and coin pair, with its API values, token standard, how the fee is collected and the
-                default number of confirmations.
+                {defaultConfirmations
+                  ? "Every network and coin pair, with its API values, token standard, how the fee is collected and the default number of confirmations."
+                  : "Every network and coin pair, with its API values, token standard, how the fee is collected and the number of confirmations the platform requires."}
               </caption>
               <thead>
                 <tr>
@@ -414,6 +429,11 @@ export default async function ApiDocsPage() {
                   <tr key={`${row.network}:${row.currency}`}>
                     <th scope="row" className="text-xs whitespace-nowrap">
                       {row.networkName}
+                      {row.paused ? (
+                        <span className="ml-2 px-1.5 py-0.5 rounded-md bg-carbon-950 border border-slate-500/50 text-[11px] font-semibold text-slate-200">
+                          {PAUSED_BADGE_LABEL}
+                        </span>
+                      ) : null}
                     </th>
                     <td className="font-mono text-xs text-emerald-300">{row.network}</td>
                     <td className="font-mono text-xs text-emerald-300">{row.currency}</td>
@@ -429,12 +449,11 @@ export default async function ApiDocsPage() {
           </div>
           <div className={`${proseClass} space-y-3`}>
             <p>
-              <strong className="text-white">How the fee is collected.</strong> USDC and USDT on Base, Polygon,
-              Arbitrum One and BNB Smart Chain go through PayvifyRouter, a contract that sends your share to your
-              address and the platform fee (0.5% by default) to Payvify in the same transaction; the contract caps
-              its own fee at 5%. On Solana one transaction carries both transfers. On Bitcoin, Litecoin, Dogecoin
-              and TRON, and for ETH, POL and BNB sent as native coins, the whole payment goes to your address and
-              the fee is added to your fee balance. When the balance reaches its limit, {feeLimit} by default, those
+              <strong className="text-white">How the fee is collected.</strong>
+              {t(
+                " USDC and USDT on Base, Polygon, Arbitrum One and BNB Smart Chain go through PayvifyRouter, a contract that sends your share to your address and the platform fee ({{fee_percent}} by default) to Payvify in the same transaction; the contract caps its own fee at 5%. On Solana one transaction carries both transfers. On Bitcoin, Litecoin, Dogecoin and TRON, and for ETH, POL and BNB sent as native coins, the whole payment goes to your address and the fee is added to your fee balance. When the balance reaches its limit, "
+              )}
+              {feeLimit} by default, those
               coins pause until you pay it in USDC or USDT from the dashboard. Payvify can set a different limit for
               your account; the dashboard always shows the limit that applies to you.
             </p>
@@ -444,9 +463,11 @@ export default async function ApiDocsPage() {
               the balance reaches its limit.
             </p>
             <p>
-              Confirmation counts are the defaults; the platform can require more. ETH, POL and BNB payments are
-              matched by their transaction hash: the payment page records it when the customer pays from a browser
-              wallet, and asks for it when they pay by QR code or from an exchange.
+              {defaultConfirmations
+                ? "Confirmation counts are the defaults; the platform can require more."
+                : "Confirmation counts are the ones the platform requires at the moment."}{" "}
+              ETH, POL and BNB payments are matched by their transaction hash: the payment page records it when the
+              customer pays from a browser wallet, and asks for it when they pay by QR code or from an exchange.
             </p>
           </div>
         </section>
@@ -871,9 +892,9 @@ export default async function ApiDocsPage() {
           </p>
           <ol className={`${proseClass} list-decimal pl-5 space-y-1.5`}>
             <li>
-              Create a $1 invoice, with the API or as a payment link in the dashboard, and pay it yourself with USDC
-              on Base or Solana. The network fee is under a cent and the 0.5% fee half a cent, and the payment page,
-              the on-chain checks and the webhook behave exactly as they will for your customers.
+              {t(
+                `Create a $1 invoice, with the API or as a payment link in the dashboard, and pay it yourself with USDC on Base or Solana. The network fee is under a cent and the {{fee_percent}} fee ${feeOnOneDollarText(settingsText.feePercent)}, and the payment page, the on-chain checks and the webhook behave exactly as they will for your customers.`
+              )}
             </li>
             <li>
               Save your endpoint as the webhook URL in Dashboard &gt; Developers, then use Send test webhook there to

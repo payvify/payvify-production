@@ -251,8 +251,8 @@ Buyers browsing on a laptop while holding USDT/USDC on a phone—or withdrawing 
 
 Once a buyer broadcasts funds from their wallet, silence feels like failure. High-converting payment interfaces decompose post-broadcast verification into explicit, reassuring milestones:
 
-1. **Awaiting Payment (` + "`pending`" + `):** Live 30-minute countdown timer, network badge, canonical token contract verification link, and clear settlement breakdown.
-2. **Transaction Detected (` + "`confirming`" + `):** Instant visual confirmation that the transaction hash has been located on-chain, displaying a live confirmation counter (e.g., ` + "`1 / 2 Confirmations on Base`" + `) and a clickable block explorer link.
+1. **Awaiting Payment (` + "`pending`" + `):** Live {{invoice_expiry,adj}} countdown timer, network badge, canonical token contract verification link, and clear settlement breakdown.
+2. **Transaction Detected (` + "`confirming`" + `):** Instant visual confirmation that the transaction hash has been located on-chain, displaying a live confirmation counter (e.g., ` + "`1 / {{confirmations:base,noun,title}} on Base`" + `) and a clickable block explorer link.
 3. **Payment Settled (` + "`paid`" + `):** Verified cryptographic receipt showing settled timestamp, explorer link, and automatic countdown redirect back to the merchant's ` + "`success_url`" + ` for instant product access.
 
 ## Principle 4: Pre-Checkout Trust Signals for YMYL Financial Confidence

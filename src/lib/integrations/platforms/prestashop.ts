@@ -15,7 +15,7 @@ const entry: IntegrationPageEntry = {
     "Free PrestaShop module for USDC, USDT, Bitcoin, Ethereum, Solana and more, paid straight into your own wallet. Orders update automatically when paid.",
   heroTitle: "Crypto payments for PrestaShop",
   heroSubtitle:
-    "Install the free Payvify module, paste two keys, and your customers can pay with USDC, USDT, Bitcoin, Ethereum, Solana and more, across 22 network and coin pairs. Every payment goes straight to your own wallet.",
+    "Install the free Payvify module, paste two keys, and your customers can pay with USDC, USDT, Bitcoin, Ethereum, Solana and more, across {{rail_count}} network and coin pairs. Every payment goes straight to your own wallet.",
   summary:
     "You add a \"Pay with crypto\" option to your PrestaShop checkout. When a customer chooses it, the order is saved as \"Awaiting Payvify payment\" and the customer pays on the Payvify payment page. As soon as the payment is confirmed on the network, the order moves to \"Payment accepted\" by itself, with the transaction link on the order page.",
   bestFor: [
@@ -170,7 +170,7 @@ const entry: IntegrationPageEntry = {
     {
       question: "What does it cost?",
       answer:
-        "The module is free. Payvify charges a fee per payment, 0.5% by default. On USDC and USDT paid through the Payvify router on Base, Polygon, Arbitrum One and BNB Smart Chain, and on Solana payments, the fee is split off in the same transaction. On Bitcoin, Litecoin, Dogecoin, TRON, native ETH, POL or BNB and direct transfers, the whole payment reaches you and the fee goes on your fee balance; those payments pause at {{fee_limit}} owed until you pay it.",
+        "The module is free. Payvify charges a fee per payment, {{fee_percent}} by default. On USDC and USDT paid through the Payvify router on Base, Polygon, Arbitrum One and BNB Smart Chain, and on Solana payments, the fee is split off in the same transaction. On Bitcoin, Litecoin, Dogecoin, TRON, native ETH, POL or BNB and direct transfers, the whole payment reaches you and the fee goes on your fee balance; those payments pause at {{fee_limit}} owed until you pay it.",
     },
     {
       question: "How do refunds work?",

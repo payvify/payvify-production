@@ -20,7 +20,8 @@ import {
   loadRecentWebhookDeliveries,
   parseOverviewPeriod,
 } from "@/lib/merchant-analytics";
-import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
+import { LOCALE_COOKIE_NAME, resolveLocale } from "@/i18n";
+import { getSettingsDictionary } from "@/i18n/server";
 import { JsonLd } from "@/components/JsonLd";
 import { MerchantDashboardClient } from "@/components/MerchantDashboardClient";
 import { DashboardOverview } from "@/components/dashboard/overview/DashboardOverview";
@@ -52,7 +53,7 @@ export default async function MerchantDashboardPage({
 
   const cookieStore = await cookies();
   const locale = resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
-  const dict = getDictionary(locale);
+  const dict = await getSettingsDictionary(locale);
 
   await expireOverdueInvoices();
 

@@ -10,23 +10,26 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react";
-import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
+import { LOCALE_COOKIE_NAME, resolveLocale } from "@/i18n";
+import { renderSettingsDictionary } from "@/i18n/server";
 import { getEffectiveFeePercent, getPlatformSettings } from "@/lib/db";
-import { getAffiliateProgramConfig } from "@/lib/affiliates";
 import { buildPageMetadata } from "@/lib/schema";
+import { applySettingsText, formatUsdForText } from "@/lib/settings-text";
+import { getSettingsTextValues } from "@/lib/settings-text-server";
 import { JsonLd } from "@/components/JsonLd";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { RevealOnScroll } from "@/components/RevealOnScroll";
 import { AffiliateEarningsCalculator } from "@/components/AffiliateEarningsCalculator";
+import { buildAffiliateFaqs } from "./affiliate-faqs";
 
 export const dynamic = "force-dynamic";
 
-export function generateMetadata(): Metadata {
+export async function generateMetadata(): Promise<Metadata> {
   return buildPageMetadata({
     title:
-      "Crypto Payment Affiliate Program — Earn 20% Recurring USDC & USDT Revenue Share",
+      "Crypto Payment Affiliate Program — Earn {{affiliate_share}} Recurring USDC & USDT Revenue Share",
     description:
-      "Refer SaaS founders, WooCommerce stores, agencies, and freelancers to Payvify and earn 20% of protocol fees across EVM Layer-2s, Solana, and Bitcoin—paid directly in USDC or USDT with a $10 minimum threshold.",
+      "Refer SaaS founders, WooCommerce stores, agencies, and freelancers to Payvify and earn {{affiliate_share}} of protocol fees across EVM Layer-2s, Solana, and Bitcoin—paid directly in USDC or USDT with {{affiliate_min_payout,a}} minimum threshold.",
     path: "/affiliates",
     keywords: [
       "crypto payment gateway affiliate program",
@@ -35,45 +38,26 @@ export function generateMetadata(): Metadata {
       "non-custodial payment processor referral",
       "Payvify affiliates",
     ],
+    settingsText: await getSettingsTextValues(),
   });
 }
-
-const AFFILIATE_FAQS = [
-  {
-    question: "How is the 20% affiliate revenue share calculated across EVM, Solana, and Bitcoin?",
-    answer:
-      "Payvify charges a flat 0.50% protocol routing fee on settled merchant invoices. Affiliates earn 20% of that protocol fee by default (equal to 0.10% of gross referred payment volume), normalized into USD at invoice settlement across Base, Polygon, Arbitrum, BNB Chain, Solana, and Bitcoin.",
-  },
-  {
-    question: "What is the minimum payout threshold and which wallets are supported?",
-    answer:
-      "Commissions from all 6 supported blockchains pool into a single unified USD balance with a low $10.00 minimum threshold. Partners can receive payouts in native USDC or USDT directly to any self-custodied Base, Polygon, Arbitrum, BNB Smart Chain, or Solana wallet.",
-  },
-  {
-    question: "Do partners need to pass KYC or KYB to join the Payvify Affiliate Program?",
-    answer:
-      "No identity document upload is required to generate your referral link or receive on-chain stablecoin payouts. Every Payvify account automatically receives a unique PVF referral code upon registration, while payout wallet addresses are screened automatically for sanctions/exploit compliance.",
-  },
-  {
-    question: "Are VIP revenue-share tiers available for agencies, WooCommerce developers, and creators?",
-    answer:
-      "Yes. High-volume technical integrators, WordPress/WooCommerce agencies, and fintech educators can request custom VIP commission overrides (25%–30%+) via /contact.",
-  },
-];
 
 export default async function AffiliatesPartnerPage() {
   const cookieStore = await cookies();
   const locale = resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
-  const dict = getDictionary(locale);
-  const t = dict.affiliates;
 
-  const settings = await getPlatformSettings();
+  // The share, the minimum payout and the fee set in the super admin, for the
+  // dictionary, the FAQs, the figures and the estimator alike.
+  const [settings, settingsText] = await Promise.all([getPlatformSettings(), getSettingsTextValues()]);
   const activeFee = getEffectiveFeePercent(settings);
-  const cfg = await getAffiliateProgramConfig();
+  const dict = renderSettingsDictionary(locale, settingsText);
+  const t = dict.affiliates;
+  const faqs = buildAffiliateFaqs(settingsText);
 
   return (
     <>
       <JsonLd
+        settingsText={settingsText}
         webPage={{
           type: "WebPage",
           name: t.heroTitle,
@@ -84,7 +68,7 @@ export default async function AffiliatesPartnerPage() {
           { name: "Home", path: "/" },
           { name: "Affiliate Program", path: "/affiliates" },
         ]}
-        faqs={AFFILIATE_FAQS}
+        faqs={faqs}
       />
 
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-16">
@@ -122,7 +106,7 @@ export default async function AffiliatesPartnerPage() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 pt-2">
             <div className="p-4 rounded-2xl surface-card">
               <div className="text-2xl font-extrabold font-mono tabular-metric text-emerald-400">
-                {cfg.defaultSharePct}%
+                {settingsText.affiliateSharePercent}%
               </div>
               <div className="text-xs text-slate-400 mt-1">
                 Default Fee Share
@@ -130,7 +114,7 @@ export default async function AffiliatesPartnerPage() {
             </div>
             <div className="p-4 rounded-2xl surface-card">
               <div className="text-2xl font-extrabold font-mono tabular-metric text-white">
-                ${cfg.minPayoutUsd}
+                {formatUsdForText(settingsText.affiliateMinPayoutUsd)}
               </div>
               <div className="text-xs text-slate-400 mt-1">
                 Unified Min Payout
@@ -146,10 +130,10 @@ export default async function AffiliatesPartnerPage() {
             </div>
             <div className="p-4 rounded-2xl surface-card">
               <div className="text-2xl font-extrabold font-mono tabular-metric text-white">
-                6 Chains
+                {settingsText.networkCount} {settingsText.networkCount === 1 ? "Chain" : "Chains"}
               </div>
               <div className="text-xs text-slate-400 mt-1">
-                EVM · Solana · BTC
+                EVM · Solana · UTXO · TRON
               </div>
             </div>
           </div>
@@ -158,8 +142,9 @@ export default async function AffiliatesPartnerPage() {
         {/* Interactive Partner Earnings Estimator */}
         <AffiliateEarningsCalculator
           dict={dict}
-          defaultSharePct={cfg.defaultSharePct}
+          defaultSharePct={settingsText.affiliateSharePercent}
           activeFeePercent={activeFee}
+          minPayoutUsd={settingsText.affiliateMinPayoutUsd}
         />
 
         {/* Program Mechanics & Fair-Play Architecture */}
@@ -185,7 +170,10 @@ export default async function AffiliatesPartnerPage() {
                 Direct Non-Custodial USDC &amp; USDT Payouts
               </h3>
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                Choose Base, Polygon, Arbitrum One, BNB Smart Chain, or Solana Mainnet as your payout rail. Once your balance reaches $10.00, payouts settle directly into your hardware or self-custody wallet with on-chain explorer receipts.
+                {applySettingsText(
+                  "Choose Base, Polygon, Arbitrum One, BNB Smart Chain, or Solana Mainnet as your payout rail. Once your balance reaches {{affiliate_min_payout,dp2}}, payouts settle directly into your hardware or self-custody wallet with on-chain explorer receipts.",
+                  settingsText
+                )}
               </p>
             </article>
 
@@ -219,7 +207,7 @@ export default async function AffiliatesPartnerPage() {
 
         <FaqAccordion
           title="Payvify Affiliate & Partner Program FAQs"
-          items={AFFILIATE_FAQS}
+          items={faqs}
         />
       </div>
     </>

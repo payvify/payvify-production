@@ -3,6 +3,11 @@ import Link from "next/link";
 import { Lock, Cpu, FileCode2 } from "lucide-react";
 import type { TranslationDictionary } from "@/i18n/en";
 import {
+  WRITTEN_SETTINGS_TEXT_VALUES,
+  applySettingsText,
+  type SettingsTextValues,
+} from "@/lib/settings-text";
+import {
   INTEGRATION_METHOD_NOUNS,
   INTEGRATIONS_HUB_PATH,
   integrationHref,
@@ -20,9 +25,15 @@ const PLUGIN_PAGE_LINKS = pluginIntegrationEntries().map((e) => ({
 
 interface FooterProps {
   dict: TranslationDictionary;
+  /**
+   * The super admin values (getSettingsTextValues) for the settings tokens in
+   * the footer's own links; the built-in values when left out.
+   */
+  settingsText?: SettingsTextValues;
 }
 
-export function Footer({ dict }: FooterProps) {
+export function Footer({ dict, settingsText = WRITTEN_SETTINGS_TEXT_VALUES }: FooterProps) {
+  const t = (text: string) => applySettingsText(text, settingsText);
   const footerExtra = dict.footer as TranslationDictionary["footer"] & {
     solutionsHeading?: string;
     networksAssetsHeading?: string;
@@ -152,7 +163,7 @@ export function Footer({ dict }: FooterProps) {
                   href="/accept/usdc"
                   className="hover:text-emerald-400 transition-colors"
                 >
-                  Accept USDC (0.5%)
+                  {t("Accept USDC ({{fee_percent}})")}
                 </Link>
               </li>
               <li>

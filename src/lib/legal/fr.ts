@@ -54,9 +54,9 @@ export const legalFr: LegalLocaleBundle = {
       },
       {
         id: "section-4",
-        heading: "4. Frais de Routage du Protocole (0.5%) et Frais de Gaz Blockchain",
+        heading: "4. Frais de Routage du Protocole ({{fee_percent}}) et Frais de Gaz Blockchain",
         paragraphs: [
-          "Payvify ne facture aucun abonnement mensuel ($0.00/mois) ni frais d'installation. Lorsqu'un paiement est réglé via le mode de répartition par contrat intelligent (router_split), le contrat PayvifyRouter.sol déduit de manière atomique les frais actifs de routage du protocole (0.50% par défaut, plafonnés de manière immuable dans le bytecode Solidity à MAX_FEE_BPS = 500 soit 5.00% maximum) et transfère le montant net (99.50% au taux standard) directement vers le portefeuille du marchand au sein de la même transaction EVM.",
+          "Payvify ne facture aucun abonnement mensuel ($0.00/mois) ni frais d'installation. Lorsqu'un paiement est réglé via le mode de répartition par contrat intelligent (router_split), le contrat PayvifyRouter.sol déduit de manière atomique les frais actifs de routage du protocole ({{fee_percent,dp2}} par défaut, plafonnés de manière immuable dans le bytecode Solidity à MAX_FEE_BPS = 500 soit 5.00% maximum) et transfère le montant net ({{net_percent,dp2}} au taux standard) directement vers le portefeuille du marchand au sein de la même transaction EVM.",
           "Les frais de routage exécutés sur la blockchain sont définitifs et non remboursables. Indépendamment des frais de protocole Payvify, toute transaction blockchain requiert le paiement de frais de gaz réseau dans le jeton natif de la chaîne (ETH sur Base/Arbitrum, POL sur Polygon ou BNB sur BNB Smart Chain) versés directement aux validateurs décentralisés par l'expéditeur de la transaction.",
         ],
       },

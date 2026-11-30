@@ -8,7 +8,8 @@ import {
   Clock,
   Headphones,
 } from "lucide-react";
-import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
+import { LOCALE_COOKIE_NAME, resolveLocale } from "@/i18n";
+import { getSettingsDictionary } from "@/i18n/server";
 import { buildPageMetadata } from "@/lib/schema";
 import { JsonLd } from "@/components/JsonLd";
 import { ProtectedEmail } from "@/components/ProtectedEmail";
@@ -68,7 +69,7 @@ const FALLBACK_CONTACT_LABELS: ContactFormLabels = {
 export default async function ContactPage() {
   const cookieStore = await cookies();
   const locale = resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
-  const dict = getDictionary(locale);
+  const dict = await getSettingsDictionary(locale);
 
   const dictContact = (
     dict as unknown as {

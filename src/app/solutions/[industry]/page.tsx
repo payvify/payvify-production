@@ -12,6 +12,7 @@ import {
 import {
   SOLUTIONS_INDUSTRY_DATA,
   SOLUTIONS_INDUSTRY_LIST,
+  savingsAtFee,
   type SolutionIndustryEntry,
 } from "@/lib/commercial/solutions-data";
 import { buildPageMetadata } from "@/lib/schema";
@@ -64,9 +65,10 @@ export async function generateMetadata({
 }
 
 /**
- * Settings tokens in the text ({{fee_limit}}, see settings-text.ts) are
- * replaced here with the values set in the super admin, in the page and in
- * its structured data.
+ * Settings tokens in the text ({{fee_percent}}, {{rail_count}}, ...; see
+ * settings-text.ts) are replaced here with the values set in the super
+ * admin, in the page and in its structured data. The unit economics card
+ * works out the Payvify cost and the saving at the fee set there.
  */
 export default async function IndustrySolutionPage({
   params,
@@ -79,13 +81,16 @@ export default async function IndustrySolutionPage({
   if (!rawEntry) {
     notFound();
   }
-  const entry = applySettingsTextDeep(rawEntry, await getSettingsTextValues());
+  const settingsText = await getSettingsTextValues();
+  const entry = applySettingsTextDeep(rawEntry, settingsText);
 
   const sc = entry.savingsScenario;
+  const live = savingsAtFee(sc, settingsText.feePercent);
 
   return (
     <>
       <JsonLd
+        settingsText={settingsText}
         service={{
           name: `Payvify Non-Custodial Crypto Payments for ${entry.name}`,
           description: entry.metaDescription,
@@ -222,9 +227,9 @@ export default async function IndustrySolutionPage({
                   </span>
                 </div>
                 <div className="flex justify-between py-2 border-b border-slate-800/80 text-white font-semibold">
-                  <span>Payvify (0.5% Flat):</span>
+                  <span>{applySettingsText("Payvify ({{fee_percent}} Flat):", settingsText)}</span>
                   <span className="font-mono text-emerald-400">
-                    ${sc.payvifyMonthlyCostUsd.toLocaleString("en-US")}/mo
+                    ${live.payvifyMonthlyCostUsd.toLocaleString("en-US")}/mo
                   </span>
                 </div>
               </div>
@@ -234,7 +239,7 @@ export default async function IndustrySolutionPage({
                   Net Margin Retained Annually
                 </div>
                 <div className="text-3xl font-extrabold font-mono text-emerald-400 mt-0.5">
-                  +${sc.annualSavedUsd.toLocaleString("en-US")}/yr
+                  +${live.annualSavedUsd.toLocaleString("en-US")}/yr
                 </div>
               </div>
             </div>

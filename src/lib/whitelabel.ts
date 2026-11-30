@@ -7,11 +7,12 @@ import { imageAssetUrl } from "./image-assets-url";
  * White-label checkout: the store's own name, logo, colour and support address
  * on its payment pages instead of Payvify's.
  *
- * Fee: the router contracts keep taking their 0.5% on-chain, unchanged. While
- * the store's settled volume is under the free threshold ($20,000 by default),
- * a white-label surcharge (0.5% by default) is recorded on the merchant's fee
- * balance for each paid invoice, in the same statement that marks it paid
- * (invoice-settlement.ts). From the threshold on, white-label is free.
+ * Fee: the router contracts keep taking the platform fee on-chain, unchanged
+ * (0.5% by default). While the store's settled volume is under the free
+ * threshold ($20,000 by default), a white-label surcharge (0.5% by default) is
+ * recorded on the merchant's fee balance for each paid invoice, in the same
+ * statement that marks it paid (invoice-settlement.ts). From the threshold on,
+ * white-label is free. The surcharge and the threshold are super admin settings.
  *
  * While the fee balance is at or over its limit, the branding pauses: the
  * checkout shows Payvify's until the balance is paid. Payments are never

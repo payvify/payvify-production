@@ -421,7 +421,7 @@ export function AdminSettingsClient({
           ? `Saved the fee and invoice policy. New invoices use it at once, and within 15 seconds the fee balance limit of ${
               savedLimit.ok ? formatLimitUsd(savedLimit.value) : `$${saved.feeLimit}`
             } applies to every account without a limit of its own and shows on the public pages, docs and guides.`
-          : "Saved the fee and invoice policy. New invoices use it at once.",
+          : "Saved the fee and invoice policy. New invoices use it at once, and the public pages, docs and guides show the new values within 15 seconds.",
       });
       router.refresh();
     } catch {
@@ -565,7 +565,9 @@ export function AdminSettingsClient({
               })}
             </div>
             <p className="mt-2.5 text-[11px] text-slate-500 leading-relaxed">
-              Single coins (for example TRX on TRON) and per-coin limits are switched in Networks &amp; Coins.
+              Single coins (for example TRX on TRON) and per-coin limits are switched in Networks &amp; Coins. The
+              counts of networks, coins and network and coin pairs on the public pages, the docs and the guides
+              include only what is switched on.
             </p>
           </fieldset>
 
@@ -648,6 +650,12 @@ export function AdminSettingsClient({
                 direct transfers the merchant receives the whole amount and the
                 fee at this rate goes on the merchant&apos;s fee balance.
               </p>
+              <p className="text-[11px] leading-relaxed text-slate-400">
+                The public pages, the docs, the guides and the blog quote this
+                rate, also while the 0% promotion is on, so keep the routers at
+                the same rate; the welcome email states the fee in force. A new
+                rate shows there within 15 seconds, with no deploy.
+              </p>
             </div>
 
             <label className="p-5 rounded-xl bg-carbon-950 border border-slate-800 flex items-start gap-3 cursor-pointer">
@@ -720,7 +728,8 @@ export function AdminSettingsClient({
             </div>
             <p className="md:col-span-3 text-[11px] text-slate-500 leading-relaxed">
               Limits per coin, set in Networks &amp; Coins, can only narrow this range: an invoice must fit both. A coin
-              whose own limits end up outside the new range is flagged there.
+              whose own limits end up outside the new range is flagged there. The public pages, the docs and the guides
+              quote the invoice window and these limits and show a new value on their own within 15 seconds.
             </p>
           </div>
 
@@ -768,6 +777,8 @@ export function AdminSettingsClient({
               <p className="text-[11px] text-slate-400 leading-relaxed">
                 Counted per store from its paid invoices. Set 0 to make white-label free
                 for every store. Changing either value needs the Master PIN or 2FA code below.
+                The public pages, the docs and the guides quote both values and show a new
+                value on their own within 15 seconds.
               </p>
             </div>
           </div>
@@ -825,7 +836,8 @@ export function AdminSettingsClient({
                 A custom limit set on a merchant&apos;s profile (Merchants, then the account&apos;s Fee ledger section)
                 overrides this default for that account. The public pages, the docs, the integration guides, the
                 guides and the blog quote this default and show a new value on their own within 15 seconds, with no
-                deploy. Changing it needs the Master PIN or 2FA code below.
+                deploy. The welcome email new merchants receive states it too. Changing it needs the Master PIN or 2FA
+                code below.
               </p>
             </div>
           </div>

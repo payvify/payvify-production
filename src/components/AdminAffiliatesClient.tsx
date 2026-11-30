@@ -303,6 +303,10 @@ export function AdminAffiliatesClient({
             )}
           </button>
         </div>
+        <p className="text-[11px] text-slate-400 leading-relaxed">
+          The public affiliate page, its earnings calculator and the guides quote the default share and the minimum
+          payout, and show a new value on their own within 15 seconds.
+        </p>
       </form>
 
       {/* Eligible Batch Payout Queue */}

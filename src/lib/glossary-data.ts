@@ -10,6 +10,12 @@ export interface GlossaryEntry {
   relatedSlug?: string;
 }
 
+/**
+ * Definitions may quote super admin settings as tokens ({{fee_percent}},
+ * {{net_percent}}; see src/lib/settings-text.ts). Render them with
+ * applySettingsTextDeep(GLOSSARY_TERMS, await getSettingsTextValues()) before
+ * they reach a page, its structured data or a client component.
+ */
 export const GLOSSARY_TERMS: GlossaryEntry[] = [
   {
     term: "Atomic Split Settlement",
@@ -18,7 +24,7 @@ export const GLOSSARY_TERMS: GlossaryEntry[] = [
     difficulty: "Expert",
     category: "Smart Contracts",
     definition:
-      "An EVM execution pattern where a single customer transaction simultaneously transfers the net sale amount (99.5% by default) directly to the merchant payout wallet and the protocol routing fee (0.5%) to the platform treasury. Either both transfers succeed in the same block or the entire transaction reverts cleanly.",
+      "An EVM execution pattern where a single customer transaction simultaneously transfers the net sale amount ({{net_percent}} by default) directly to the merchant payout wallet and the protocol routing fee ({{fee_percent}}) to the platform treasury. Either both transfers succeed in the same block or the entire transaction reverts cleanly.",
     relatedSlug: "smart-contract-router",
   },
   {
@@ -178,7 +184,7 @@ export const GLOSSARY_TERMS: GlossaryEntry[] = [
     difficulty: "Intermediate",
     category: "Economics",
     definition:
-      "The flat 0.50% software routing split executed atomically by PayvifyRouter.sol during settlement (permanently capped at MAX_FEE_BPS = 500 or 5.00% in immutable Solidity bytecode), with $0.00 monthly subscription cost and zero hidden exchange-rate markups.",
+      "The flat {{fee_percent,dp2}} software routing split executed atomically by PayvifyRouter.sol during settlement (permanently capped at MAX_FEE_BPS = 500 or 5.00% in immutable Solidity bytecode), with $0.00 monthly subscription cost and zero hidden exchange-rate markups.",
     relatedSlug: "atomic-split-settlement",
   },
   {

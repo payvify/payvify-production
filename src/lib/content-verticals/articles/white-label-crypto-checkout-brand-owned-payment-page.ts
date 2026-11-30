@@ -7,13 +7,13 @@ const article: VerticalArticleBody = {
     "Payvify's white-label checkout puts your store name, logo and accent colour on the payment page and removes Payvify's branding and ads. Here is what changes, what it costs, what stays the same and how to turn it on.",
   meta_title: "White-Label Crypto Checkout: Your Brand on the Payment Page",
   meta_description:
-    "Show your store name, logo and colour on the crypto payment page. White-label adds 0.5% until $20,000 is settled, then it is free. Funds still go to you.",
+    "Show your store name, logo and colour on the crypto payment page. White-label adds {{wl_surcharge}} until {{wl_free_threshold}} is settled, then it is free. Funds still go to you.",
   focus_keyword: "white-label crypto checkout",
   category: "Checkout UX & SXO",
   tags: ["White-label", "Checkout", "Branding", "Payment page", "Stablecoins"],
   key_takeaways: [
     "White-label puts your store name, logo and accent colour on the Payvify payment page and removes Payvify's branding and ads, so the last step of checkout looks like your store.",
-    "It adds 0.5% per payment, recorded on your fee balance, on top of the standard 0.5% until your store has settled $20,000. After that it costs nothing extra.",
+    "It adds {{wl_surcharge}} per payment, recorded on your fee balance, on top of the standard {{fee_percent}} until your store has settled {{wl_free_threshold}}. After that it costs nothing extra.",
     "The money flow does not change: customers still pay from their own wallet straight to yours, with the same on-chain checks, the same API and the same signed invoice.paid webhook.",
     "Two limits matter: the page address stays on payvify.io, and branding pauses while the fee balance sits at its {{fee_limit}} limit, until you pay it in USDC or USDT from the dashboard.",
   ],
@@ -26,7 +26,7 @@ const article: VerticalArticleBody = {
     {
       question: "How much does white-label checkout cost?",
       answer:
-        "It adds 0.5% per payment on top of the standard 0.5% until your store has settled $20,000, and then it is free. On a $200 order in that period you pay $1 in standard fee and $1 in surcharge. The surcharge is recorded on your fee balance, and the $20,000 counts everything your store has settled.",
+        "It adds {{wl_surcharge}} per payment on top of the standard {{fee_percent}} until your store has settled {{wl_free_threshold}}, and then it is free. On a $200 order in that period you pay {{fee_of:200}} in standard fee and {{wl_fee_of:200}} in surcharge. The surcharge is recorded on your fee balance, and the {{wl_free_threshold}} counts everything your store has settled.",
     },
     {
       question: "Can the payment page run on my own domain?",
@@ -118,7 +118,7 @@ White-label changes how the page looks, not how the payment works:
 1. Your store creates an invoice priced in USD or EUR.
 2. The customer opens the invoice's hosted payment page, which now shows your brand.
 3. They choose a coin and network, unless you fixed them. Coins with a market price, such as BTC or SOL, are converted at the live rate when the customer picks them.
-4. They pay from their own wallet straight to your payout address. For USDC and USDT on Base, Polygon, Arbitrum One and BNB Smart Chain, the PayvifyRouter contract sends 99.5% to you and 0.5% to Payvify in the same transaction. On Solana, the checkout builds one transaction with both transfers.
+4. They pay from their own wallet straight to your payout address. For USDC and USDT on Base, Polygon, Arbitrum One and BNB Smart Chain, the PayvifyRouter contract sends {{net_percent}} to you and {{fee_percent}} to Payvify in the same transaction. On Solana, the checkout builds one transaction with both transfers.
 5. Payvify checks the token contract, the exact amount, your address and the confirmations. It refuses a transaction already used for another invoice and screens the paying wallet against sanctions and known-exploit lists.
 6. When the payment is final, Payvify sends a signed \`invoice.paid\` webhook to your callback URL, and your store marks the order paid and sends its receipt.
 
@@ -126,22 +126,22 @@ Payvify never holds the money: there is no Payvify balance, no withdrawal and no
 
 ## What it costs, and how it compares
 
-The standard fee is 0.5% per payment, with no monthly or setup fee. White-label adds another 0.5% per payment until your store has settled $20,000, and from then on it is free. The standard 0.5% is collected as before, and the white-label surcharge is recorded on your fee balance. Because the $20,000 counts everything the store has settled, a store that is already past it pays no surcharge.
+The standard fee is {{fee_percent}} per payment, with no monthly or setup fee. White-label adds another {{wl_surcharge}} per payment until your store has settled {{wl_free_threshold}}, and from then on it is free. The standard {{fee_percent}} is collected as before, and the white-label surcharge is recorded on your fee balance. Because the {{wl_free_threshold}} counts everything the store has settled, a store that is already past it pays no surcharge.
 
 ### A worked example
 
 A new store sells about $5,000 a month, mostly in USDC on Base.
 
-- Standard fee: 0.5% of $5,000 is $25 a month, taken inside each payment by the router.
-- White-label surcharge: 0.5% of $5,000 is another $25 a month, recorded on the fee balance.
-- Total while the surcharge applies: $50 a month, or 1% of sales.
-- It passes $20,000 settled at the end of month four. From then on it pays only the standard $25 a month.
+- Standard fee: {{fee_percent}} of $5,000 is {{fee_of:5000}} a month, taken inside each payment by the router.
+- White-label surcharge: {{wl_surcharge}} of $5,000 is another {{wl_fee_of:5000}} a month, recorded on the fee balance.
+- Total while the surcharge applies: {{wl_total_of:5000}} a month, or {{wl_total_percent}} of sales.
+- It passes {{wl_free_threshold}} settled at the end of month {{wl_months:5000,word}}. From then on it pays only the standard {{fee_of:5000}} a month.
 
-The surcharge comes to about $100 in total, which is 0.5% of $20,000. On a single $200 order in that period, the store pays $1 in standard fee and $1 in surcharge.
+The surcharge comes to about {{wl_fee_of:threshold}} in total, which is {{wl_surcharge}} of {{wl_free_threshold}}. On a single $200 order in that period, the store pays {{fee_of:200}} in standard fee and {{wl_fee_of:200}} in surcharge.
 
 ### When branding pauses, and other limits
 
-- **The fee balance has a {{fee_limit}} limit.** It collects the white-label surcharge, plus the 0.5% on Bitcoin, Litecoin, Dogecoin and TRON payments and on ETH, POL and BNB sent as native coins. At 0.5%, every $1,000 of white-label payments adds $5.
+- **The fee balance has {{fee_limit,a}} limit.** It collects the white-label surcharge, plus the {{fee_percent}} on Bitcoin, Litecoin, Dogecoin and TRON payments and on ETH, POL and BNB sent as native coins. At {{wl_surcharge}}, every $1,000 of white-label payments adds {{wl_fee_of:1000}}.
 - **Branding pauses at the limit.** When the balance reaches {{fee_limit}}, the payment page shows Payvify's standard branding again and the payment methods that depend on the balance pause. Router and Solana payments keep working, so customers can still pay. Pay the balance in USDC or USDT from the dashboard and branding returns once that payment confirms. Paying it as it builds up keeps your brand on the page.
 - **The page address stays on payvify.io.** Each invoice opens at \`payvify.io/pay/<invoice_id>\`, and there is no custom domain. Mention on your checkout that payment happens on payvify.io, so the address bar is no surprise.
 - **The chain stays public.** Router payments call the PayvifyRouter contract, which anyone can see in a block explorer.
@@ -154,7 +154,7 @@ Some merchants weigh white-label against building their own crypto checkout.
 |---|---|---|---|
 | Brand on the page | Payvify's | Your name, logo and colour | Entirely yours |
 | Page address | payvify.io | payvify.io | Your own domain |
-| Fee | 0.5% per payment | 1% until $20,000 settled, then 0.5% | No gateway fee; build and running costs |
+| Fee | {{fee_percent}} per payment | {{wl_total_percent}} until {{wl_free_threshold}} settled, then {{fee_percent}} | No gateway fee; build and running costs |
 | Where the money goes | Your wallet | Your wallet | Your wallet |
 | Payment checks | Done by Payvify | Done by Payvify | You build and maintain them |
 | Signed webhooks | Included | Included | You build them |
@@ -172,7 +172,7 @@ White-label is a store setting, not an API field. If you already create invoices
 3. Create an invoice from your server for each order, as below. Leave out \`currency\` and \`network\` to let the customer choose, or set them, for example to \`USDC\` and \`base\`, to fix the method.
 4. Send the customer to the \`payment_url\` in the response. It opens on your branded page.
 5. Verify the \`X-Payvify-Signature\` header on every webhook. It is \`sha256=\` followed by the HMAC-SHA256 of the raw body, keyed with your webhook secret. Mark the order paid on \`invoice.paid\`, as the [webhook verification guide](/guides/hmac-sha256-webhook-verification-security-guide) shows.
-6. Before going live, pay a $1 invoice from a second wallet with USDC on Base or Solana. The network fee is under a cent, the 0.5% fee is half a cent (plus half a cent of surcharge while it applies), and the payment page, checks and webhook behave exactly as they will for customers.
+6. Before going live, pay a $1 invoice from a second wallet with USDC on Base or Solana. The network fee is under a cent, the {{fee_percent}} fee is {{fee_of:1,cents}} (plus {{wl_fee_of:1,cents}} of surcharge while it applies), and the payment page, checks and webhook behave exactly as they will for customers.
 
 \`\`\`bash
 curl -X POST https://payvify.io/api/v1/invoices \\
@@ -189,14 +189,14 @@ curl -X POST https://payvify.io/api/v1/invoices \\
   }'
 \`\`\`
 
-The API returns HTTP 201 with \`invoice_id\`, \`order_id\`, \`status\` (\`pending\`), \`payment_url\` and \`expires_at\`. Invoices expire after 30 minutes by default, and \`GET https://payvify.io/api/v1/invoices/<invoice_id>\` returns the current status: pending, confirming, paid or expired. The [API docs](/docs) list every field, and the [invoice lifecycle guide](/guides/rest-api-invoice-lifecycle-idempotent-checkout) shows how to avoid duplicate invoices. WooCommerce stores can use the [plugin](/docs/woocommerce) instead.
+The API returns HTTP 201 with \`invoice_id\`, \`order_id\`, \`status\` (\`pending\`), \`payment_url\` and \`expires_at\`. Invoices expire after {{invoice_expiry}} by default, and \`GET https://payvify.io/api/v1/invoices/<invoice_id>\` returns the current status: pending, confirming, paid or expired. The [API docs](/docs) list every field, and the [invoice lifecycle guide](/guides/rest-api-invoice-lifecycle-idempotent-checkout) shows how to avoid duplicate invoices. WooCommerce stores can use the [plugin](/docs/woocommerce) instead.
 
 ## Coins and networks for a branded checkout
 
 - **Stablecoins through the router.** [USDC](/accept/usdc) and [USDT](/accept/usdt) on [Base](/networks/base), Polygon, Arbitrum One and BNB Smart Chain settle the standard fee inside the payment. They count after 2 to 3 blocks, which takes seconds, and suit most stores.
 - **Solana.** USDC, USDT, EURC and SOL go in one transaction that carries both transfers, and a payment counts in about a second ([Solana](/networks/solana)).
 - **Euro pricing.** [EURC](/accept/eurc) on Base and Solana suits customers who hold euros.
-- **Bitcoin, Litecoin, Dogecoin, TRON and native coins.** The whole payment reaches you, and the 0.5% goes on your fee balance next to the white-label surcharge. Offer them if your customers ask, but expect to pay the balance more often. A payment counts after about 10 minutes on Bitcoin, 5 on Litecoin, 6 on Dogecoin and a minute on TRON.
+- **Bitcoin, Litecoin, Dogecoin, TRON and native coins.** The whole payment reaches you, and the {{fee_percent}} goes on your fee balance next to the white-label surcharge. Offer them if your customers ask, but expect to pay the balance more often. A payment counts after about 10 minutes on Bitcoin, 5 on Litecoin, 6 on Dogecoin and a minute on TRON.
 
 ## Refunds, disputes and support
 

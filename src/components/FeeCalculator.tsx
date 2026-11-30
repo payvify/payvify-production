@@ -10,16 +10,26 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import type { TranslationDictionary } from "@/i18n/en";
+import { useSettingsText } from "@/components/SettingsTextProvider";
+import { formatPercentForText } from "@/lib/settings-text";
 
 interface FeeCalculatorProps {
   dict: TranslationDictionary;
+  /**
+   * The fee to calculate with, in percent: the page passes the live fee
+   * (0 while a zero-fee promotion is on). Without it, the fee set in the
+   * super admin (SettingsTextProvider).
+   */
   platformFeePercent?: number;
 }
 
 export function FeeCalculator({
   dict,
-  platformFeePercent = 0.5,
+  platformFeePercent: feeProp,
 }: FeeCalculatorProps) {
+  const { values } = useSettingsText();
+  const platformFeePercent =
+    typeof feeProp === "number" && Number.isFinite(feeProp) ? feeProp : values.feePercent;
   const [monthlyVolume, setMonthlyVolume] = useState<number>(50000);
   const [avgOrder, setAvgOrder] = useState<number>(65);
 
@@ -161,7 +171,7 @@ export function FeeCalculator({
               <div className="flex items-center justify-between text-xs">
                 <span className="inline-flex items-center gap-1.5 font-bold text-emerald-300">
                   <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                  <span>Payvify ({platformFeePercent.toFixed(1)}%)</span>
+                  <span>Payvify ({formatPercentForText(platformFeePercent)})</span>
                 </span>
                 <span className="font-mono tabular-metric font-bold text-emerald-400">
                   {formatUsd(payvifyFee)}/mo

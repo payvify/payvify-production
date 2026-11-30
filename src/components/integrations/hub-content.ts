@@ -1,6 +1,6 @@
 import type { IntegrationLink, IntegrationMethod, IntegrationPageEntry } from "@/lib/integrations/types";
 import { formatDuration, type IntegrationGroupId } from "@/lib/integrations";
-import { coinsByNetwork, mainnetRailCount } from "./coins";
+import { coinsByNetwork } from "./coins";
 
 function listInEnglish(items: readonly string[], last = "and"): string {
   if (items.length <= 1) return items.join("");
@@ -78,12 +78,23 @@ export function compareRows(entries: readonly IntegrationPageEntry[]): CompareRo
   return rows;
 }
 
-/** "22 combinations: USDC, USDT, ... on Base, Polygon, ...", from the platform's rails. */
-export function coinsAnswer(): string {
-  const groups = coinsByNetwork();
+/**
+ * "22 combinations: USDC, USDT, ... on Base, Polygon, ...", from the platform's
+ * rails. The pairs in `pausedRails` (switched off in the super admin, see
+ * src/lib/integrations/rail-status.ts) are left out of the count and the lists.
+ */
+export function coinsAnswer(pausedRails: readonly string[] = []): string {
+  const paused = new Set(pausedRails);
+  const groups = coinsByNetwork()
+    .map((g) => ({ ...g, coins: g.coins.filter((c) => !paused.has(c.key)) }))
+    .filter((g) => g.coins.length > 0);
+  const onCount = groups.reduce((n, g) => n + g.coins.length, 0);
+  if (onCount === 0) {
+    return "None at the moment: Payvify has paused every network and coin. Payments resume when they are switched back on.";
+  }
   const coins: string[] = [];
   for (const g of groups) for (const c of g.coins) if (!coins.includes(c.currency)) coins.push(c.currency);
-  return `${mainnetRailCount()} combinations: ${listInEnglish(coins)} on ${listInEnglish(groups.map((g) => g.name))}. Customers see the ones your store has payout addresses for.`;
+  return `${onCount} combinations: ${listInEnglish(coins)} on ${listInEnglish(groups.map((g) => g.name))}. Customers see the ones your store has payout addresses for.`;
 }
 
 /**
@@ -189,44 +200,54 @@ export const HUB_DECISIONS: readonly HubDecision[] = [
   },
 ];
 
-export const HUB_FAQS: ReadonlyArray<{ question: string; answer: string }> = [
-  {
-    question: "Which integration should I start with?",
-    answer:
-      "If your shop runs on WooCommerce, Easy Digital Downloads, PrestaShop, OpenCart, Magento or WHMCS, use its plugin: orders update on their own. On any other site, start with a payment button; it takes minutes. Move to the API when you want a custom checkout that marks orders paid automatically.",
-  },
-  {
-    question: "Do I need a developer?",
-    answer:
-      "Not for the plugins or for payment links and buttons: each guide is written for shop owners, with a check after every step. The API guides are for developers.",
-  },
-  {
-    question: "Do orders update automatically?",
-    answer:
-      "With a plugin or the API, yes: Payvify sends a signed webhook and the order is marked paid after the signature and the amount are checked. With payment links and buttons, nothing changes on your site; you see each payment in your Payvify dashboard and match it by its note.",
-  },
-  {
-    question: "Can I test before going live?",
-    answer:
-      "payvify.io has no test network. The honest test is a real $1 payment in USDC on Base or Solana from your own wallet; the money lands in your own payout wallet. Developers can also send a signed test webhook from Dashboard > Developers, to the webhook URL saved there, without paying.",
-  },
-  {
-    question: "What does it cost?",
-    answer:
-      "The plugins and the account are free. Payvify charges 0.5% per payment and no monthly fee. On USDC and USDT on Base, Polygon, Arbitrum and BNB Smart Chain, and on every Solana coin, the fee is split off inside the payment; on Bitcoin, Litecoin, Dogecoin, TRON and the native coins ETH, POL and BNB you receive the full amount and the fee is added to your fee balance. EURC on Base is split inside the payment only when the Payvify router contract lists EURC; otherwise its fee goes on your fee balance too.",
-  },
-  {
-    question: "Does Payvify hold my money?",
-    answer:
-      "No. Every payment goes from the customer's wallet straight to yours. Payvify creates the invoice, checks the payment on the blockchain and tells your store; it never holds, pools or moves your funds.",
-  },
-  {
-    question: "Which coins can my customers use?",
-    answer: coinsAnswer(),
-  },
-  {
-    question: "Can I use more than one integration?",
-    answer:
-      "Yes. One account can run a store plugin, payment links for invoices and an API integration at the same time. Each store in your account has its own API key and webhook secret.",
-  },
-];
+/**
+ * The hub FAQ. Answers may quote the super admin settings as tokens
+ * ({{fee_percent}}): the hub page replaces them with the current values. The
+ * coins answer leaves out the pairs in `pausedRails` (see coinsAnswer).
+ */
+export function buildHubFaqs(pausedRails: readonly string[] = []): ReadonlyArray<{ question: string; answer: string }> {
+  return [
+    {
+      question: "Which integration should I start with?",
+      answer:
+        "If your shop runs on WooCommerce, Easy Digital Downloads, PrestaShop, OpenCart, Magento or WHMCS, use its plugin: orders update on their own. On any other site, start with a payment button; it takes minutes. Move to the API when you want a custom checkout that marks orders paid automatically.",
+    },
+    {
+      question: "Do I need a developer?",
+      answer:
+        "Not for the plugins or for payment links and buttons: each guide is written for shop owners, with a check after every step. The API guides are for developers.",
+    },
+    {
+      question: "Do orders update automatically?",
+      answer:
+        "With a plugin or the API, yes: Payvify sends a signed webhook and the order is marked paid after the signature and the amount are checked. With payment links and buttons, nothing changes on your site; you see each payment in your Payvify dashboard and match it by its note.",
+    },
+    {
+      question: "Can I test before going live?",
+      answer:
+        "payvify.io has no test network. The honest test is a real $1 payment in USDC on Base or Solana from your own wallet; the money lands in your own payout wallet. Developers can also send a signed test webhook from Dashboard > Developers, to the webhook URL saved there, without paying.",
+    },
+    {
+      question: "What does it cost?",
+      answer:
+        "The plugins and the account are free. Payvify charges {{fee_percent}} per payment and no monthly fee. On USDC and USDT on Base, Polygon, Arbitrum and BNB Smart Chain, and on every Solana coin, the fee is split off inside the payment; on Bitcoin, Litecoin, Dogecoin, TRON and the native coins ETH, POL and BNB you receive the full amount and the fee is added to your fee balance. EURC on Base is split inside the payment only when the Payvify router contract lists EURC; otherwise its fee goes on your fee balance too.",
+    },
+    {
+      question: "Does Payvify hold my money?",
+      answer:
+        "No. Every payment goes from the customer's wallet straight to yours. Payvify creates the invoice, checks the payment on the blockchain and tells your store; it never holds, pools or moves your funds.",
+    },
+    {
+      question: "Which coins can my customers use?",
+      answer: coinsAnswer(pausedRails),
+    },
+    {
+      question: "Can I use more than one integration?",
+      answer:
+        "Yes. One account can run a store plugin, payment links for invoices and an API integration at the same time. Each store in your account has its own API key and webhook secret.",
+    },
+  ];
+}
+
+/** The hub FAQ with every pair on, as written (tokens not replaced). */
+export const HUB_FAQS: ReadonlyArray<{ question: string; answer: string }> = buildHubFaqs();

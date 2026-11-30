@@ -1,7 +1,13 @@
 /**
- * The /accept/[token] pages. The fee balance limit is written as the
- * {{fee_limit}} settings token (settings-text.ts), never as an amount: the page
- * replaces it with the limit set in the super admin.
+ * The /accept/[token] pages. Values the super admin sets are written as
+ * settings tokens (settings-text.ts), never as literals: the fee
+ * ({{fee_percent}}, {{net_percent}}, {{net_of:250}}), the fee balance limit
+ * ({{fee_limit}}) and the confirmations a network waits for
+ * ({{confirmations:polygon,noun}}). The page and its metadata replace them
+ * with the current values. Rendered at WRITTEN_SETTINGS_TEXT_VALUES, the text
+ * is the text as it was written. Finality times next to a block count
+ * ("2 blocks (~5 minutes)") stay literal: the page shows only the count when
+ * the platform requires a different one (finalityForLiveCount).
  */
 export interface SupportedAssetNetworkRow {
   network: string;
@@ -44,11 +50,11 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
     name: "USD Coin",
     badge: "Circle Regulated Reserve Dollar · Native Multi-Chain ERC-20",
     heroTitle:
-      "Accept USDC Payments With 0.5% Flat Fee — Non-Custodial & No KYC",
+      "Accept USDC Payments With {{fee_percent}} Flat Fee — Non-Custodial & No KYC",
     metaTitle:
-      "Accept USDC Payments (0.5% Fee) | Non-Custodial Merchant Gateway — No KYC",
+      "Accept USDC Payments ({{fee_percent}} Fee) | Non-Custodial Merchant Gateway — No KYC",
     metaDescription:
-      "Accept native Circle USDC on Base, Solana, Polygon, Arbitrum One and BNB Smart Chain with a 0.5% on-chain split, zero custody and zero chargebacks.",
+      "Accept native Circle USDC on Base, Solana, Polygon, Arbitrum One and BNB Smart Chain with a {{fee_percent}} on-chain split, zero custody and zero chargebacks.",
     heroSubtitle:
       "Settle digital US dollars directly from customer Web3 or mobile wallets into your own hardware wallet or Safe multisig in ~2 seconds. Zero rolling reserves, zero FX spread, and zero custodial freezes.",
     pegAndVolatilityProfile:
@@ -59,7 +65,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
       {
         title: "Institutional Dollar Treasury Standard",
         description:
-          "Circle Native USDC eliminates crypto price volatility at checkout so a $250 SaaS invoice settles as $248.75 net USD value straight into your corporate wallet.",
+          "Circle Native USDC eliminates crypto price volatility at checkout so a $250 SaaS invoice settles as {{net_of:250}} net USD value straight into your corporate wallet.",
       },
       {
         title: "Canonical Contract Whitelisting",
@@ -149,11 +155,11 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
     name: "Tether USD",
     badge: "World's Most Liquid Global Settlement Dollar · Emerging Market Standard",
     heroTitle:
-      "Accept USDT Payments Globally With a 0.5% Fee & Zero Custody",
+      "Accept USDT Payments Globally With a {{fee_percent}} Fee & Zero Custody",
     metaTitle:
-      "Accept USDT (Tether) Payments | 0.5% Non-Custodial Crypto Gateway — No KYC",
+      "Accept USDT (Tether) Payments | {{fee_percent}} Non-Custodial Crypto Gateway — No KYC",
     metaDescription:
-      "Accept USDT on TRON (TRC-20), BNB Smart Chain, Solana, Polygon, Arbitrum One and Base, straight to your wallet, with a flat 0.5% fee and signed webhooks.",
+      "Accept USDT on TRON (TRC-20), BNB Smart Chain, Solana, Polygon, Arbitrum One and Base, straight to your wallet, with a flat {{fee_percent}} fee and signed webhooks.",
     heroSubtitle:
       "Tap into over $120B+ of global Tether liquidity across Latin America, Europe, MENA, and APAC. Accept instant USDT checkout without card FX markups, cross-border rejections, or custodial holding pools.",
     pegAndVolatilityProfile:
@@ -253,7 +259,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
       {
         question: "Are there any withdrawal fees to move my USDT?",
         answer:
-          "Zero. Payvify never holds your USDT: your share is already inside your own wallet the moment the invoice confirms. On TRON the whole payment arrives and the 0.5% is added to your fee balance instead.",
+          "Zero. Payvify never holds your USDT: your share is already inside your own wallet the moment the invoice confirms. On TRON the whole payment arrives and the {{fee_percent}} is added to your fee balance instead.",
       },
     ],
   },
@@ -263,11 +269,11 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
     name: "Euro Coin",
     badge: "Euro stablecoin by Circle · Invoice in euros, get paid in euros",
     heroTitle:
-      "Accept EURC (Euro Coin) Payments — Invoice in Euros, 0.5% Non-Custodial",
+      "Accept EURC (Euro Coin) Payments — Invoice in Euros, {{fee_percent}} Non-Custodial",
     metaTitle:
       "Accept EURC (Euro Coin) Payments | Non-Custodial Euro Stablecoin Checkout",
     metaDescription:
-      "Bill customers in euros and receive EURC straight into your own wallet on Base or Solana. 0.5% fee, no custody, and no dollar conversion on a euro invoice.",
+      "Bill customers in euros and receive EURC straight into your own wallet on Base or Solana. {{fee_percent}} fee, no custody, and no dollar conversion on a euro invoice.",
     heroSubtitle:
       "For merchants, SaaS vendors and agencies that price in euros. A euro invoice is paid in exactly that many EURC, sent from the customer's wallet to yours on Base or Solana.",
     pegAndVolatilityProfile:
@@ -283,7 +289,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
       {
         title: "Paid into your own wallet",
         description:
-          "On Solana the customer's transaction sends EURC to your wallet and the 0.5% fee to Payvify as two transfers in the same step. On Base the router contract does the same only when it lists EURC; otherwise you receive the full amount and the fee goes on your fee balance. Payvify never holds the payment.",
+          "On Solana the customer's transaction sends EURC to your wallet and the {{fee_percent}} fee to Payvify as two transfers in the same step. On Base the router contract does the same only when it lists EURC; otherwise you receive the full amount and the fee goes on your fee balance. Payvify never holds the payment.",
       },
       {
         title: "No banking hours",
@@ -341,9 +347,9 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
     name: "Solana",
     badge: "Native Solana Layer-1 Settlement Asset · ~400ms Slot Finality",
     heroTitle:
-      "Accept SOL Payments With 0.5% Flat Fee — Non-Custodial, Settled in Seconds",
+      "Accept SOL Payments With {{fee_percent}} Flat Fee — Non-Custodial, Settled in Seconds",
     metaTitle:
-      "Accept Solana (SOL) Payments | 0.5% Non-Custodial Gateway — No KYC",
+      "Accept Solana (SOL) Payments | {{fee_percent}} Non-Custodial Gateway — No KYC",
     metaDescription:
       "Accept native SOL and SPL USDC/USDT on Solana with ~0.4s confirmation, ~$0.0005 buyer fees, one-click Phantom and Solflare splits and zero custody.",
     heroSubtitle:
@@ -359,9 +365,9 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
           "Solana's Proof-of-History and parallel SVM runtime confirm native SOL transfers in under half a second—faster than tapping a physical contactless card.",
       },
       {
-        title: "Atomic Multi-Instruction 99.5% / 0.5% Split",
+        title: "Atomic Multi-Instruction {{net_percent}} / {{fee_percent}} Split",
         description:
-          "Phantom and Solflare sign a single atomic SystemProgram transaction sending 99.5% of lamports directly to your Base58 wallet and 0.5% to the protocol treasury.",
+          "Phantom and Solflare sign a single atomic SystemProgram transaction sending {{net_percent}} of lamports directly to your Base58 wallet and {{fee_percent}} to the protocol treasury.",
       },
       {
         title: "Pair With SPL USDC & USDT on One Store",
@@ -419,7 +425,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
       "Receive native Layer-1 Bitcoin (1 BTC = 100,000,000 satoshis) straight into your own hardware wallet without third-party custodians, KYB underwriting queues, or withdrawal thresholds.",
     pegAndVolatilityProfile:
       "Decentralized capped-supply (21,000,000 BTC) Proof-of-Work monetary asset. USD invoice totals lock to exact integer satoshis at checkout creation with 546-satoshi dust-limit protection.",
-    settlementSpeed: "Instant Mempool (0/1) · ~10m Block",
+    settlementSpeed: "Instant Mempool (0/{{confirmations:bitcoin}}) · ~10m Block",
     typicalGasRange: "~$0.80 – $2.50",
     whyMerchantsChoose: [
       {
@@ -459,7 +465,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
       {
         question: "What happens while a Bitcoin payment is waiting for its first block confirmation?",
         answer:
-          "Payvify detects unconfirmed transactions in the Bitcoin mempool immediately (0 confirmations) and updates the live checkout status to 'Seen in Mempool — Waiting for 1 Block Confirmation' so buyers never wonder if their transfer went through.",
+          "Payvify detects unconfirmed transactions in the Bitcoin mempool immediately (0 confirmations) and updates the live checkout status to 'Detected in the Bitcoin mempool — waiting for {{confirmations:bitcoin}} block {{confirmations:bitcoin,unit}}' so buyers never wonder if their transfer went through.",
       },
       {
         question: "Are SegWit (bc1q) and Taproot (bc1p) Bitcoin addresses supported?",
@@ -481,7 +487,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
     heroTitle: "Accept ETH Payments on Base and Arbitrum One",
     metaTitle: "Accept ETH Payments on Base and Arbitrum",
     metaDescription:
-      "Accept ETH on Base and Arbitrum One straight into your own wallet: priced at the live rate, matched by transaction hash, 0.5% fee on your fee balance.",
+      "Accept ETH on Base and Arbitrum One straight into your own wallet: priced at the live rate, matched by transaction hash, {{fee_percent}} fee on your fee balance.",
     heroSubtitle:
       "Customers pay in ETH on Base or Arbitrum One, two Ethereum layer-2 networks where a transfer costs about a cent. Payvify converts your invoice to ETH at the live rate, checks the payment on-chain and marks the invoice paid after two confirmations. The ETH goes straight to your address.",
     pegAndVolatilityProfile:
@@ -533,9 +539,9 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
           "Base and Arbitrum One. ETH sent on Ethereum mainnet or on any other network does not pay a Payvify invoice, so the payment page names the network and asks the customer's browser wallet to switch to it.",
       },
       {
-        question: "How is the 0.5% fee collected on ETH?",
+        question: "How is the {{fee_percent}} fee collected on ETH?",
         answer:
-          "PayvifyRouter moves tokens, not native coins, so an ETH payment goes to your address in full and the 0.5% is added to your fee balance. When the balance reaches {{fee_limit}}, ETH payments and the other coins whose fee goes on the balance pause until you pay it in USDC or USDT from your dashboard.",
+          "PayvifyRouter moves tokens, not native coins, so an ETH payment goes to your address in full and the {{fee_percent}} is added to your fee balance. When the balance reaches {{fee_limit}}, ETH payments and the other coins whose fee goes on the balance pause until you pay it in USDC or USDT from your dashboard.",
       },
       {
         question: "How does Payvify find an ETH payment?",
@@ -557,12 +563,12 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
     heroTitle: "Accept POL Payments on Polygon",
     metaTitle: "Accept POL (Polygon) Payments with No Custody",
     metaDescription:
-      "Accept POL on Polygon straight into your own wallet: priced at the live rate, matched by transaction hash, with the 0.5% fee on your fee balance.",
+      "Accept POL on Polygon straight into your own wallet: priced at the live rate, matched by transaction hash, with the {{fee_percent}} fee on your fee balance.",
     heroSubtitle:
-      "POL is the coin Polygon PoS uses for gas, held by many of the wallets and exchanges that serve Polygon customers. Payvify converts your invoice to POL at the live rate, checks the payment on-chain and marks the invoice paid after three confirmations.",
+      "POL is the coin Polygon PoS uses for gas, held by many of the wallets and exchanges that serve Polygon customers. Payvify converts your invoice to POL at the live rate, checks the payment on-chain and marks the invoice paid after {{confirmations:polygon,noun,word}}.",
     pegAndVolatilityProfile:
       "Market-priced native coin (18 decimals). The dollar or euro amount is converted to POL at the live rate when the customer chooses POL, and that POL amount stays fixed for the invoice window. Without a live price, no POL invoice is created.",
-    settlementSpeed: "Seconds · 3 confirmations",
+    settlementSpeed: "Seconds · {{confirmations:polygon,noun}}",
     typicalGasRange: "Under $0.01",
     whyMerchantsChoose: [
       {
@@ -599,14 +605,14 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
           "POL replaced MATIC as the native gas coin of Polygon PoS. Payvify accepts native POL on Polygon; POL or MATIC held as a token on Ethereum mainnet or another network does not pay the invoice.",
       },
       {
-        question: "How is the 0.5% fee collected on POL?",
+        question: "How is the {{fee_percent}} fee collected on POL?",
         answer:
-          "The router contract moves tokens, not native coins, so the whole POL payment goes to your address and the 0.5% is added to your fee balance. When the balance reaches {{fee_limit}}, POL payments and the other coins whose fee goes on the balance pause until you pay it in USDC or USDT.",
+          "The router contract moves tokens, not native coins, so the whole POL payment goes to your address and the {{fee_percent}} is added to your fee balance. When the balance reaches {{fee_limit}}, POL payments and the other coins whose fee goes on the balance pause until you pay it in USDC or USDT.",
       },
       {
         question: "How does Payvify find a POL payment?",
         answer:
-          "By its transaction hash: the payment page records it when the customer pays from a browser wallet, and asks for it when they pay by QR code or from an exchange. Payvify then checks the amount, your address and three confirmations on-chain.",
+          "By its transaction hash: the payment page records it when the customer pays from a browser wallet, and asks for it when they pay by QR code or from an exchange. Payvify then checks the amount, your address and {{confirmations:polygon,noun,word}} on-chain.",
       },
     ],
   },
@@ -618,12 +624,12 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
     heroTitle: "Accept BNB Payments on BNB Smart Chain",
     metaTitle: "Accept BNB Payments with No Custody",
     metaDescription:
-      "Accept BNB on BNB Smart Chain straight into your own wallet. Priced at the live rate, matched by transaction hash, with the 0.5% fee on your fee balance.",
+      "Accept BNB on BNB Smart Chain straight into your own wallet. Priced at the live rate, matched by transaction hash, with the {{fee_percent}} fee on your fee balance.",
     heroSubtitle:
-      "BNB is the gas coin of BNB Smart Chain and one of the most traded coins on exchanges. Payvify converts your invoice to BNB at the live rate, checks the payment on-chain and marks the invoice paid after three confirmations. The BNB goes straight to your address.",
+      "BNB is the gas coin of BNB Smart Chain and one of the most traded coins on exchanges. Payvify converts your invoice to BNB at the live rate, checks the payment on-chain and marks the invoice paid after {{confirmations:bsc,noun,word}}. The BNB goes straight to your address.",
     pegAndVolatilityProfile:
       "Market-priced native coin (18 decimals). The dollar or euro amount is converted to BNB at the live rate when the customer chooses BNB, and that BNB amount stays fixed for the invoice window. Without a live price, no BNB invoice is created.",
-    settlementSpeed: "Seconds · 3 confirmations",
+    settlementSpeed: "Seconds · {{confirmations:bsc,noun}}",
     typicalGasRange: "About $0.03",
     whyMerchantsChoose: [
       {
@@ -660,14 +666,14 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
           "BNB Smart Chain (chain ID 56). BNB sent on any other network does not pay the invoice; the payment page names the network and asks a browser wallet to switch to it.",
       },
       {
-        question: "How is the 0.5% fee collected on BNB?",
+        question: "How is the {{fee_percent}} fee collected on BNB?",
         answer:
-          "The router contract moves tokens, not native coins, so the whole BNB payment goes to your address and the 0.5% is added to your fee balance. When the balance reaches {{fee_limit}}, BNB payments and the other coins whose fee goes on the balance pause until you pay it in USDC or USDT.",
+          "The router contract moves tokens, not native coins, so the whole BNB payment goes to your address and the {{fee_percent}} is added to your fee balance. When the balance reaches {{fee_limit}}, BNB payments and the other coins whose fee goes on the balance pause until you pay it in USDC or USDT.",
       },
       {
         question: "How does Payvify find a BNB payment?",
         answer:
-          "By its transaction hash: the payment page records it when the customer pays from a browser wallet, and asks for it when they pay by QR code or from an exchange. Payvify then checks the amount, your address and three confirmations on-chain.",
+          "By its transaction hash: the payment page records it when the customer pays from a browser wallet, and asks for it when they pay by QR code or from an exchange. Payvify then checks the amount, your address and {{confirmations:bsc,noun,word}} on-chain.",
       },
     ],
   },
@@ -678,7 +684,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
     badge: "Native Coin of the TRON Network",
     heroTitle: "Accept TRX Payments Straight to Your TRON Wallet",
     metaTitle: "Accept TRX (TRON) Payments with No Custody",
-    metaDescription: "Accept TRX directly into your own TRON wallet. Invoices are priced at the live rate and paid once the block is final, about a minute. Flat 0.5% fee.",
+    metaDescription: "Accept TRX directly into your own TRON wallet. Invoices are priced at the live rate and paid once the block is final, about a minute. Flat {{fee_percent}} fee.",
     heroSubtitle: "TRX is the native coin of TRON, the network that carries most of the world's USDT. Payvify converts your dollar invoice to TRX at the live rate and credits it once the transfer's block is solidified.",
     pegAndVolatilityProfile: "Market-priced coin. The dollar amount is converted to TRX (6 decimals, in sun) at the live rate when the customer chooses it; the customer sends exactly that amount.",
     settlementSpeed: "~3 second blocks · final in ~1 minute",
@@ -715,8 +721,8 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
         answer: "A plain TRX transfer is free when the sending account has bandwidth, which every account receives daily, and otherwise costs a fraction of a TRX.",
       },
       {
-        question: "How is the 0.5% fee collected?",
-        answer: "The whole payment goes to your address and the 0.5% is added to your Payvify fee balance; TRON payments pause if the balance reaches {{fee_limit}}.",
+        question: "How is the {{fee_percent}} fee collected?",
+        answer: "The whole payment goes to your address and the {{fee_percent}} is added to your Payvify fee balance; TRON payments pause if the balance reaches {{fee_limit}}.",
       },
       {
         question: "Can I accept USDT and TRX on the same address?",
@@ -731,10 +737,10 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
     badge: "Fast UTXO Payments with Cent-Level Fees",
     heroTitle: "Accept Litecoin (LTC) Payments Straight to Your Wallet",
     metaTitle: "Accept Litecoin (LTC) Payments with No Custody",
-    metaDescription: "Accept Litecoin straight into your own wallet: priced at the live rate, matched by exact amount and counted after two blocks. 0.5% fee, no chargebacks.",
-    heroSubtitle: "Litecoin is one of the longest-running cryptocurrencies, with two-and-a-half-minute blocks and fees of about a cent. Payvify prices the invoice in LTC and credits it after two confirmations.",
+    metaDescription: "Accept Litecoin straight into your own wallet: priced at the live rate, matched by exact amount and counted after {{blocks:litecoin,word}}. {{fee_percent}} fee, no chargebacks.",
+    heroSubtitle: "Litecoin is one of the longest-running cryptocurrencies, with two-and-a-half-minute blocks and fees of about a cent. Payvify prices the invoice in LTC and credits it after {{confirmations:litecoin,noun,word}}.",
     pegAndVolatilityProfile: "Market-priced coin with a fixed 84,000,000 supply. The invoice is converted to LTC (8 decimals) at the live rate when the customer chooses it.",
-    settlementSpeed: "~2.5 minute blocks · 2 confirmations",
+    settlementSpeed: "~2.5 minute blocks · {{confirmations:litecoin,noun}}",
     typicalGasRange: "~$0.01",
     whyMerchantsChoose: [
       {
@@ -747,7 +753,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
       },
       {
         title: "Checked like Bitcoin",
-        description: "Exact amount to your address, two confirmations, sender screened against sanctions lists.",
+        description: "Exact amount to your address, {{confirmations:litecoin,noun,word}}, sender screened against sanctions lists.",
       },
     ],
     supportedNetworks: [
@@ -769,7 +775,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
       },
       {
         question: "How many confirmations are required?",
-        answer: "Two by default, about five minutes; the operator can change it.",
+        answer: "Payvify waits for {{blocks:litecoin,word}}, about {{wait:litecoin,word}}; two is the default and the operator can change it.",
       },
       {
         question: "Why is my 3... address refused?",
@@ -784,10 +790,10 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
     badge: "One-Minute Blocks, Everyday Spending",
     heroTitle: "Accept Dogecoin (DOGE) Payments Straight to Your Wallet",
     metaTitle: "Accept Dogecoin (DOGE) Payments with No Custody",
-    metaDescription: "Accept Dogecoin directly into your own wallet, priced at the live rate and counted after six one-minute blocks. Flat 0.5% fee, no custody, no chargebacks.",
-    heroSubtitle: "Dogecoin is widely held for everyday spending and tipping. Payvify converts your invoice to DOGE at the live rate and credits it after six one-minute blocks.",
+    metaDescription: "Accept Dogecoin directly into your own wallet, priced at the live rate and counted after {{confirmations:dogecoin,word}} one-minute {{blocks:dogecoin,unit}}. Flat {{fee_percent}} fee, no custody, no chargebacks.",
+    heroSubtitle: "Dogecoin is widely held for everyday spending and tipping. Payvify converts your invoice to DOGE at the live rate and credits it after {{confirmations:dogecoin,word}} one-minute {{blocks:dogecoin,unit}}.",
     pegAndVolatilityProfile: "Market-priced coin. The invoice is converted to DOGE (8 decimals, in koinu) at the live rate when the customer chooses it.",
-    settlementSpeed: "~1 minute blocks · 6 confirmations",
+    settlementSpeed: "~1 minute blocks · {{confirmations:dogecoin,noun}}",
     typicalGasRange: "~$0.01",
     whyMerchantsChoose: [
       {
@@ -796,7 +802,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
       },
       {
         title: "Cheap and quick",
-        description: "About a cent per payment and roughly six minutes to count.",
+        description: "About a cent per payment and roughly {{wait:dogecoin,word}} to count.",
       },
       {
         title: "Straight to your wallet",
@@ -821,7 +827,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
         answer: "By the exact amount sent to your address, through dogechain.com's API; the customer can also paste the transaction ID.",
       },
       {
-        question: "How is the 0.5% fee collected?",
+        question: "How is the {{fee_percent}} fee collected?",
         answer: "It is added to your fee balance; the payment itself goes in full to your address.",
       },
       {

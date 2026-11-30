@@ -11,7 +11,7 @@ export const SEED_BLOG_LOT_1_PART_2: SeedBlogLot1Article[] = [
     meta_title:
       "PayPal, Wise & Stripe Hidden FX Spreads for Freelancers vs. 0.5% USDC",
     meta_description:
-      "Side-by-side 2026 fee and FX spread audit of PayPal, Stripe Invoicing, and Wise vs. 0.5% non-custodial USDC settlement for international freelancers.",
+      "Side-by-side 2026 fee and FX spread audit of PayPal, Stripe Invoicing, and Wise vs. {{fee_percent}} non-custodial USDC settlement for international freelancers.",
     focus_keyword: "PayPal Wise Stripe FX fees for freelancers",
     category: "Global Freelancing",
     tags: [
@@ -80,7 +80,7 @@ export const SEED_BLOG_LOT_1_PART_2: SeedBlogLot1Article[] = [
 
 Remote software engineers, product designers, security auditors, technical writers, and fractional CMOs operate in a truly global labor market—yet most still lose **half a month to a full month of annual income** to cross-border payment intermediaries. Because platforms split deductions across *explicit transaction fees* (shown on the invoice receipt) and *implicit foreign-exchange (FX) rate markups* (buried inside the withdrawal conversion rate), many [international freelancers](/solutions/freelancers) underestimate their true fee burden by 50% or more.
 
-When an independent specialist in Lisbon, Warsaw, Buenos Aires, Belgrade, Lagos, or Manila bills a San Francisco or London client **\$2,000.00 USD**, how much purchasing power actually reaches their pocket—and why does settling in [USDC](/accept/usdc) or [EURC](/accept/eurc) via a **0.50% non-custodial gateway** change personal wealth accumulation so dramatically?
+When an independent specialist in Lisbon, Warsaw, Buenos Aires, Belgrade, Lagos, or Manila bills a San Francisco or London client **\$2,000.00 USD**, how much purchasing power actually reaches their pocket—and why does settling in [USDC](/accept/usdc) or [EURC](/accept/eurc) via a **{{fee_percent,dp2}} non-custodial gateway** change personal wealth accumulation so dramatically?
 
 ## Dissecting the Three Mainstream Freelancer Rails
 
@@ -146,13 +146,13 @@ Independent professionals rarely model what losing **\$550/month** in combined p
     id: "blog_12_woocommerce_conversion_margins",
     slug: "woocommerce-checkout-conversion-rate-crypto-payments",
     title:
-      "How Adding a 0.5% Non-Custodial Crypto Option Impacts WooCommerce Checkout Conversion and Margins",
+      "How Adding a {{fee_percent}} Non-Custodial Crypto Option Impacts WooCommerce Checkout Conversion and Margins",
     excerpt:
       "WooCommerce merchants selling globally lose 14%–22% of international checkout attempts to cross-border 3DS2 bank false declines—discover how adding a fast Layer-2 USDC/USDT checkout rescues abandoned carts and expands net operating profit.",
     meta_title:
       "WooCommerce Crypto Checkout Conversion Rate & Margin Impact Analysis",
     meta_description:
-      "Data-driven analysis of how adding a 0.5% non-custodial Layer-2 crypto gateway to WooCommerce recovers cross-border card declines and boosts store margins.",
+      "Data-driven analysis of how adding a {{fee_percent}} non-custodial Layer-2 crypto gateway to WooCommerce recovers cross-border card declines and boosts store margins.",
     focus_keyword: "WooCommerce crypto checkout conversion rate",
     category: "E-Commerce & SaaS",
     tags: [
@@ -187,7 +187,7 @@ Independent professionals rarely model what losing **\$550/month** in combined p
       {
         question: "What happens in WooCommerce if a shopper opens the crypto checkout and closes the tab without paying?",
         answer:
-          "The WooCommerce order stays safely in Pending Payment while stock is held for the 30-minute invoice window. If unpaid after 30 minutes, the invoice transitions to expired and WooCommerce releases reserved inventory automatically with zero manual cleanup.",
+          "The WooCommerce order stays safely in Pending Payment while stock is held for the {{invoice_expiry,adj}} invoice window. If unpaid after {{invoice_expiry}}, the invoice transitions to expired and WooCommerce releases reserved inventory automatically with zero manual cleanup.",
       },
     ],
     sources: [
@@ -259,7 +259,7 @@ Performance-obsessed WooCommerce architects rightly audit every plugin before in
 
 1. **Zero Storefront JS Bloat (\`0 KB\`):** Product pages, category grids, and cart pages load zero Web3 libraries. Only when a shopper selects *Pay with USDC / USDT* and clicks **Place Order** does PHP execute a fast server-side \`POST /api/v1/invoices\` call and redirect cleanly to the hosted \`/pay/[invoice_id]\` checkout.
 2. **Cryptographic HMAC-SHA256 Fulfillment:** Order status never changes based on spoofable browser return URLs. Instead, Payvify's [Multi-RPC engine](/status) verifies the on-chain receipt and POSTs an \`X-Payvify-Signature\` webhook (verified via PHP \`hash_equals\`) that transitions your HPOS order from \`pending\` -> \`processing\` (for shippable goods) or \`completed\` (for downloadable WooCommerce products) and attaches the immutable \`0x\` \`tx_hash\` right inside WooCommerce Order Notes.
-3. **Zero Custodial Payout Queues:** Unlike Stripe or PayPal WooCommerce payouts that batch \`T+3\` to \`T+7\` days later, 99.5% of every crypto order lands inside your store's self-custodial \`0x\` wallet before the customer even finishes reading your Thank You page.
+3. **Zero Custodial Payout Queues:** Unlike Stripe or PayPal WooCommerce payouts that batch \`T+3\` to \`T+7\` days later, {{net_percent}} of every crypto order lands inside your store's self-custodial \`0x\` wallet before the customer even finishes reading your Thank You page.
 
 ## Optimizing WooCommerce Checkout Placement & Buyer Trust Signals
 
@@ -275,14 +275,14 @@ WooCommerce's native cart fee hooks (` + "`woocommerce_cart_calculate_fees`" + `
 When a first-time international buyer places a \$600 order via credit card with a forwarding or non-domestic billing address, WooCommerce fraud plugins rightly flag the order for manual verification—forcing your support team to email the customer and delaying warehouse dispatch by 24–48 hours. When that same international buyer settles via \`PayvifyRouter.sol\`, cryptographic finality plus [real-time AML address hygiene](/no-kyc-compliance) allows your warehouse WMS to pick, pack, and ship the parcel on the very next courier pickup with **zero chargeback exposure**.
 
 ### 4. Clean Stock Hold & Partial/Full Refund Workflows
-Align WooCommerce's **Hold Stock (minutes)** setting (under *WooCommerce -> Settings -> Products -> Inventory*) to \`35 minutes\` so limited-inventory SKUs stay reserved throughout Payvify's 30-minute checkout window without stranding abandoned carts overnight. And whenever a customer returns a physical item within your 14- or 30-day return window, your team copies the verified \`payer_wallet\` logged in WooCommerce Order Notes and completes the return on-chain in seconds ([Guide #10](/guides/chargeback-free-digital-goods-refund-policy))—keeping 100% clean customer satisfaction with zero non-refundable card fees.
+Align WooCommerce's **Hold Stock (minutes)** setting (under *WooCommerce -> Settings -> Products -> Inventory*) to \`{{invoice_expiry:+5,num}} minutes\` so limited-inventory SKUs stay reserved throughout Payvify's {{invoice_expiry,adj}} checkout window without stranding abandoned carts overnight. And whenever a customer returns a physical item within your 14- or 30-day return window, your team copies the verified \`payer_wallet\` logged in WooCommerce Order Notes and completes the return on-chain in seconds ([Guide #10](/guides/chargeback-free-digital-goods-refund-policy))—keeping 100% clean customer satisfaction with zero non-refundable card fees.
 
 ## Measuring Post-Install Attribution & Cohort Margin in WooCommerce Analytics
 
 Once your Payvify WooCommerce gateway is active, track three specific KPIs inside **WooCommerce -> Analytics -> Orders** over your first 60 days:
 1. **Payment Method Share by Buyer Country:** Segment completed orders by billing country (` + "`payment_method = payvify_crypto`" + `). Store owners routinely see crypto share reach **8%–12%** in domestic G7 traffic while surging to **28%–45%** across emerging and card-constrained export regions.
 2. **Average Order Value (AOV) Lift:** Because stablecoin wallets have zero arbitrary \$1,500 daily debit-card spending ceilings, WooCommerce crypto AOV frequently runs **1.4x to 1.9x higher** than standard debit/credit card AOV—especially on wholesale bundles, multi-seat software licenses, and high-ticket hardware.
-3. **Zero-Dispute Net Realization Rate:** Compare \`Net Bank/Wallet Receipts / Gross Order Subtotal\` across payment methods after 90 days; while card cohorts bleed 4.8%–6.5% across fees and late disputes, your Payvify cohort realizes an exact, predictable **99.50%** from Day 1.`,
+3. **Zero-Dispute Net Realization Rate:** Compare \`Net Bank/Wallet Receipts / Gross Order Subtotal\` across payment methods after 90 days; while card cohorts bleed 4.8%–6.5% across fees and late disputes, your Payvify cohort realizes an exact, predictable **{{net_percent,dp2}}** from Day 1.`,
   },
   {
     id: "blog_13_micropayments_economics_under_10",
@@ -308,7 +308,7 @@ Once your Payvify WooCommerce gateway is active, track three specific KPIs insid
       "In the 2.9% + $0.30 card formula, the fixed $0.30 per-swipe authorization toll creates an asymptotic fee wall below $10: eating 32.9% on $1.00, 14.9% on $2.50, and 8.9% on $5.00.",
       "For three decades, that $0.30 floor forced journalism, AI tools, research papers, and indie games into $15–$29 monthly subscription fatigue—alienating 90%+ of casual global visitors.",
       "Following Ethereum EIP-4844 blob scaling, Base and Arbitrum One execute ERC-20 USDC settlements for ~$0.003–$0.006 in network gas with zero fixed per-transaction processor floor.",
-      "On Payvify's flat 0.50% atomic router (supporting invoices right down to $0.50 USD), a merchant retains $0.995 on a $1.00 purchase and $4.975 on a $5.00 purchase—99.50% margin across every ticket size.",
+      "On Payvify's flat {{fee_percent,dp2}} atomic router (supporting invoices right down to {{min_invoice}} USD), a merchant retains ${{net_units:1}} on a $1.00 purchase and ${{net_units:5}} on a $5.00 purchase—{{net_percent,dp2}} margin across every ticket size.",
     ],
     faqs: [
       {
@@ -319,7 +319,7 @@ Once your Payvify WooCommerce gateway is active, track three specific KPIs insid
       {
         question: "What is the lowest invoice amount supported on Payvify?",
         answer:
-          "Payvify REST API v1 and No-Code payment links support fixed-price invoices down to $0.50 USD (where the 0.50% platform fee equals $0.0025 and the merchant receives $0.4975 USDC directly on-chain), as well as open-amount links for flexible usage top-ups.",
+          "Payvify REST API v1 and No-Code payment links support fixed-price invoices down to {{min_invoice}} USD (where the {{fee_percent,dp2}} platform fee equals ${{fee_units:min}} and the merchant receives ${{net_units:min}} USDC directly on-chain), as well as open-amount links for flexible usage top-ups.",
       },
       {
         question: "Didn't blockchain gas fees make crypto micropayments impossible a few years ago?",
@@ -389,10 +389,10 @@ Why did crypto fail at micropayments in 2020, and why does it dominate micropaym
 
 Modern EVM Layer-2 networks—[Base](/networks/base), [Arbitrum One](/networks/arbitrum), and [Polygon](/networks/polygon), explained for newcomers in [Guide #3 on Layer-2 Gas Economics](/guides/layer-2-gas-fees-beginners-guide)—execute thousands of transactions off-chain at 250ms–2s block speeds and post compressed cryptographic state batches into ephemeral L1 blob space:
 - **Buyer Network Gas on Base / Arbitrum:** **~\$0.003 to \$0.007** (less than one cent!).
-- **Payvify Atomic Router Split:** **0.50% flat** with **\$0.00 fixed cent floor**.
+- **Payvify Atomic Router Split:** **{{fee_percent,dp2}} flat** with **\$0.00 fixed cent floor**.
 - **Chargeback Penalty Exposure:** **\$0.00** (eliminating card-testing botnet losses completely).
 
-Even on a **\$1.00** instant purchase, the buyer spends \`\$1.004\` total (including gas) and your wallet receives \`\$0.995 USDC\` in 2 seconds!
+Even on a **\$1.00** instant purchase, the buyer spends \`\$1.004\` total (including gas) and your wallet receives \`\${{net_units:1}} USDC\` in 2 seconds!
 
 ## Four High-Growth Business Models Unlocked by Sub-\$10 USDC Checkout
 
@@ -400,7 +400,7 @@ Removing the \$0.30 fixed fee wall opens lucrative product monetization tiers th
 
 1. **Pay-As-You-Go AI & GPU Inference Packs (\$2–\$10):** Let developers and researchers buy \$3.00 of LLM, image-generation, or audio-transcription credits instantly via [REST API v1](/guides/rest-api-invoice-lifecycle-idempotent-checkout) without committing to a \$29/month subscription—converting casual trial users at 5x–8x higher rates while carrying zero stolen-card GPU abuse risk!
 2. **Unbundled Technical Reports, Datasets & Day-Passes (\$1–\$5):** Monetize the 98% of international readers who want one specific deep-dive benchmark or 24-hour tool pass without adding another recurring SaaS subscription to their credit card.
-3. **Indie Game Mods, 3D Assets, Audio Samples & Templates (\$1.99–\$7.99):** [Digital creators](/solutions/creators) and [digital product marketplaces](/solutions/digital-products) keep **99.5%** of every \$2.99 purchase instead of surrendering 30% to app-store monopolies or 18% to micro-ticket card fees.
+3. **Indie Game Mods, 3D Assets, Audio Samples & Templates (\$1.99–\$7.99):** [Digital creators](/solutions/creators) and [digital product marketplaces](/solutions/digital-products) keep **{{net_percent}}** of every \$2.99 purchase instead of surrendering 30% to app-store monopolies or 18% to micro-ticket card fees.
 4. **Instant Creator Appreciation & Priority Q&A Links:** Using Payvify's public \`/@username\` profile ([Guide #8](/guides/public-payment-profile-and-open-amount-links)), open-source maintainers and educators accept \$2 to \$25 community sponsorships directly into self-custody in two clicks.
 
 ## Why Subscription Fatigue Is Driving the Return of Granular Pay-Per-Use
@@ -413,7 +413,7 @@ Today, buyers exhibit acute **subscription fatigue**: conversion rates on \$20/m
 
 Suppose a developer tool receives **100,000 monthly visitors**:
 1. Converting \`0.5%\` (` + "`500 users`" + `) to a \$20/month card plan yields \$10,000 gross (~\$9,330 net after card + dispute drag).
-2. Converting just \`2.5%\` (` + "`2,500 casual global visitors`" + `) of the remaining 99,500 visitors into a **\$2.50 Layer-2 USDC Micro-Pass** generates **+\$6,250 in brand-new incremental revenue**—of which your business retains **\$6,218.75 (\`99.50%\`)** with zero chargebacks and zero card-testing fraud!
+2. Converting just \`2.5%\` (` + "`2,500 casual global visitors`" + `) of the remaining 99,500 visitors into a **\$2.50 Layer-2 USDC Micro-Pass** generates **+\$6,250 in brand-new incremental revenue**—of which your business retains **{{net_of:6250}} (\`{{net_percent,dp2}}\`)** with zero chargebacks and zero card-testing fraud!
 
 ## Machine-to-Machine & Autonomous AI Agent Commerce
 
@@ -450,7 +450,7 @@ If your product team is adding a \$1.00 to \$9.00 pay-per-use tier alongside you
     key_takeaways: [
       "Remote agencies suffer a painful 'double-FX squeeze' on legacy rails: losing 2%–4% collecting cross-border client retainers and another 1.5%–3% wiring bi-weekly payouts to distributed subcontractors.",
       "Waiting 3 to 5 business days for 1st-of-the-month SWIFT retainers forces agency founders to float tens of thousands of dollars out of cash reserves just to meet 1st-of-the-month team payroll.",
-      "Matching currency pegs natively—billing North American/global clients in USDC and European clients in MiCA-regulated EURC on Base—eliminates unhedged FX volatility at a flat 0.50% fee.",
+      "Matching currency pegs natively—billing North American/global clients in USDC and European clients in MiCA-regulated EURC on Base—eliminates unhedged FX volatility at a flat {{fee_percent,dp2}} fee.",
       "Routing Payvify store payouts directly into a 2-of-3 Safe multisig gives agency co-founders institutional dual-signature treasury control without corporate bank bureaucracy.",
     ],
     faqs: [
@@ -467,7 +467,7 @@ If your product team is adding a \$1.00 to \$9.00 pay-per-use tier alongside you
       {
         question: "How do agencies handle ad-spend pass-throughs vs. management fees on crypto retainers?",
         answer:
-          "Create two distinct invoice lines or two separate Payvify store profiles ('Agency Retainer Services' vs. 'Client Media Pass-Through Escrow') with clean order_id prefixes. At 0.50% flat routing, passing through a $15,000 campaign budget costs $75 instead of $525+ on a corporate credit card.",
+          "Create two distinct invoice lines or two separate Payvify store profiles ('Agency Retainer Services' vs. 'Client Media Pass-Through Escrow') with clean order_id prefixes. At {{fee_percent,dp2}} flat routing, passing through a $15,000 campaign budget costs {{fee_of:15000}} instead of $525+ on a corporate credit card.",
       },
       {
         question: "What if half our agency clients prefer bank wires and half prefer USDC?",
@@ -541,7 +541,7 @@ As an agency scales from a solo founder to two or three equity partners plus an 
 
 1. **2-of-3 Partner Safe Multisig Vault:** Configure a **Safe** smart contract wallet on Base and Arbitrum where Partner A, Partner B, and an offline cold hardware backup hold the 3 signing keys (requiring any 2 of 3 to approve outbound transfers). Paste that Safe \`0x\` address into Payvify (protected by 2FA Wallet-Lock OTP—see [Guide #5](/guides/treasury-wallet-security-anti-phishing-handbook)). Every paid retainer settles directly into the shared Safe vault in 2 seconds with zero single-person embezzlement or laptop-phishing risk!
 2. **Automated Slack / Project Kickoff Triggers:** Wire Payvify's [HMAC-SHA256 webhooks](/guides/hmac-sha256-webhook-verification-security-guide) or automated [renewal invoicing workflow](/guides/saas-recurring-crypto-billing-renewal-invoices) to your internal Linear, Jira, Notion, or Slack workspace so that the exact second a client settles Month 4's retainer, your PM channel gets a verified green explorer receipt and sprint capacity unlocks automatically.
-3. **Audit-Clean Monthly Close:** On the last day of every month, your bookkeeper downloads Payvify's [CPA-ready CSV ledger](/guides/crypto-bookkeeping-csv-ledgers-tax-readiness) mapping every client retainer \`order_id\` to gross amount, exact \`0.50%\` platform fee, \`99.50%\` net Safe receipt, and immutable \`0x\` transaction hash.
+3. **Audit-Clean Monthly Close:** On the last day of every month, your bookkeeper downloads Payvify's [CPA-ready CSV ledger](/guides/crypto-bookkeeping-csv-ledgers-tax-readiness) mapping every client retainer \`order_id\` to gross amount, exact \`{{fee_percent,dp2}}\` platform fee, \`{{net_percent,dp2}}\` net Safe receipt, and immutable \`0x\` transaction hash.
 
 ## Structuring Milestone, Retainer, and Performance-Bonus Clauses in Agency SOWs
 

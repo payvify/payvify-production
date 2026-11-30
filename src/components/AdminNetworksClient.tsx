@@ -494,7 +494,8 @@ export function AdminNetworksClient({
                 Every network and every coin customers can pay with, how the platform fee is taken on each, and the
                 switches and limits for each one. Turning a network or a coin off stops new invoices and new customer
                 choices on it at once; invoices already created keep being verified and settled. Limits per coin can
-                only narrow the global range. Confirmations need your master PIN or a 2FA code.
+                only narrow the global range. Confirmations need your master PIN or a 2FA code. The counts of networks,
+                coins and network and coin pairs on the public pages, the docs and the guides include only what is on.
               </p>
             </div>
             <button

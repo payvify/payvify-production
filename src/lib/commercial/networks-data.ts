@@ -1,7 +1,16 @@
 /**
- * The /networks/[chain] pages. The fee balance limit is written as the
- * {{fee_limit}} settings token (settings-text.ts), never as an amount: the page
- * replaces it with the limit set in the super admin.
+ * The /networks/[chain] pages. Values the super admin sets are written as
+ * settings tokens (settings-text.ts), never as literals: the fee
+ * ({{fee_percent}}, {{net_percent}}), the fee balance limit ({{fee_limit}}),
+ * the invoice maximum ({{max_invoice}}), the network and coin pairs on
+ * ({{rail_count}}) and the confirmations a network waits for
+ * ({{blocks:bitcoin}}). The page and its metadata replace them with the
+ * current values; rendered at WRITTEN_SETTINGS_TEXT_VALUES the text is the
+ * text as it was written. specs.confirmationsRequired stays the built-in
+ * default (a test compares it with chain-constants.ts); the page shows the
+ * count the platform requires now. A time next to a block count ("2 blocks
+ * (~5 minutes, configurable)") stays literal: the page shows only the count
+ * when the platform requires a different one.
  */
 export interface NetworkPageEntry {
   slug: "base" | "polygon" | "arbitrum" | "bnb-chain" | "solana" | "bitcoin" | "tron" | "litecoin" | "dogecoin";
@@ -46,9 +55,9 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
     heroTitle:
       "Base Crypto Payment Gateway — Sub-Cent Gas & 2-Second Finality",
     metaTitle:
-      "Base Crypto Payment Gateway (USDC & USDT) | 0.5% Non-Custodial Processor",
+      "Base Crypto Payment Gateway (USDC & USDT) | {{fee_percent}} Non-Custodial Processor",
     metaDescription:
-      "Accept native USDC and USDT on Base Mainnet (Chain ID 8453) with <$0.005 gas, ~2s finality, Multi-RPC circuit-breaker failover, and 0.5% atomic routing.",
+      "Accept native USDC and USDT on Base Mainnet (Chain ID 8453) with <$0.005 gas, ~2s finality, Multi-RPC circuit-breaker failover, and {{fee_percent}} atomic routing.",
     heroSubtitle:
       "Base combines Ethereum-anchored rollup security with sub-cent EIP-4844 blob gas fees and direct Coinbase ecosystem liquidity—making it the fastest-growing settlement rail for SaaS, creators, and e-commerce.",
     specs: {
@@ -88,7 +97,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
       {
         question: "How many confirmations does Payvify require on Base Mainnet?",
         answer:
-          "Payvify requires 2 block confirmations on Base Mainnet (~4 seconds total wall-clock time) before marking an invoice paid and firing signed HMAC-SHA256 webhooks.",
+          "Payvify requires {{confirmations:base}} block {{confirmations:base,unit}} on Base Mainnet (~{{wait:base}} total wall-clock time) before marking an invoice paid and firing signed HMAC-SHA256 webhooks.",
       },
       {
         question: "Who pays the Base network gas fee during checkout?",
@@ -110,7 +119,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
     heroTitle:
       "Polygon Crypto Payment Gateway — Low-Fee USDC & USDT Checkout",
     metaTitle:
-      "Polygon Crypto Payment Gateway (USDC & USDT) | 0.5% Non-Custodial Router",
+      "Polygon Crypto Payment Gateway (USDC & USDT) | {{fee_percent}} Non-Custodial Router",
     metaDescription:
       "Accept native USDC and USDT on Polygon Mainnet (Chain ID 137) with <$0.01 fees, WooCommerce plugin integration, HMAC webhooks, and zero custody.",
     heroSubtitle:
@@ -140,7 +149,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
       {
         title: "Gaming, Memberships & Digital Downloads",
         description:
-          "Fast 3-block finality unlocks instant digital license delivery via Payvify's signed webhook callbacks with zero chargeback exposure.",
+          "Fast {{blocks:polygon,adj}} finality unlocks instant digital license delivery via Payvify's signed webhook callbacks with zero chargeback exposure.",
       },
     ],
     faqs: [
@@ -174,7 +183,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
     heroTitle:
       "Arbitrum One Crypto Payment Processor — High-Speed Institutional USDC & USDT",
     metaTitle:
-      "Arbitrum Crypto Payment Gateway | Accept USDC & USDT With 0.5% Fee",
+      "Arbitrum Crypto Payment Gateway | Accept USDC & USDT With {{fee_percent}} Fee",
     metaDescription:
       "Accept native USDC and USDT0 on Arbitrum One (Chain ID 42161) with fast Nitro execution, non-custodial contract routing and Safe multisig payouts.",
     heroSubtitle:
@@ -216,10 +225,10 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
       {
         question: "Is there any maximum invoice cap on Arbitrum settlements?",
         answer:
-          "Each invoice can be as large as the platform maximum, $1,000,000 by default, and the platform can set its own limits for a coin on a network. There are no account tiers or rolling reserves, because funds never pass through a Payvify account: settlements execute peer-to-peer or via PayvifyRouter.sol on-chain.",
+          "Each invoice can be as large as the platform maximum, {{max_invoice}} by default, and the platform can set its own limits for a coin on a network. There are no account tiers or rolling reserves, because funds never pass through a Payvify account: settlements execute peer-to-peer or via PayvifyRouter.sol on-chain.",
       },
       {
-        question: "Can Payvify increase its routing fee above 0.5% unexpectedly?",
+        question: "Can Payvify increase its routing fee above {{fee_percent}} unexpectedly?",
         answer:
           "Active fee settings are transparent on every invoice, and PayvifyRouter.sol compiles an immutable MAX_FEE_BPS = 500 (5.00% hard cap) directly into EVM bytecode.",
       },
@@ -238,11 +247,11 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
     heroTitle:
       "BNB Smart Chain (BEP-20) Payment Gateway — Global USDT & USDC Settlement",
     metaTitle:
-      "BNB Smart Chain (BSC / BEP-20) Crypto Payment Gateway | 0.5% Fee, No KYC",
+      "BNB Smart Chain (BSC / BEP-20) Crypto Payment Gateway | {{fee_percent}} Fee, No KYC",
     metaDescription:
       "Accept BEP-20 USDT and USDC on BNB Smart Chain (Chain ID 56) with 18-decimal precision, fast blocks, non-custodial settlement and a WooCommerce plugin.",
     heroSubtitle:
-      "BNB Smart Chain powers massive daily retail and B2B stablecoin volume across Asia, MENA, Latin America, and Eastern Europe. Accept BEP-20 USDT and USDC directly into your own wallet at a flat 0.5% fee.",
+      "BNB Smart Chain powers massive daily retail and B2B stablecoin volume across Asia, MENA, Latin America, and Eastern Europe. Accept BEP-20 USDT and USDC directly into your own wallet at a flat {{fee_percent}} fee.",
     specs: {
       chainId: 56,
       avgBlockTime: "3.0 seconds",
@@ -290,7 +299,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
       {
         question: "Does the WooCommerce plugin support BNB Smart Chain?",
         answer:
-          "Yes. The WooCommerce plugin offers all 22 network and coin pairs Payvify accepts, including USDC, USDT and BNB on BNB Smart Chain. By default the customer chooses the coin on the payment page; you can also offer a single pair, such as USDT on BNB Smart Chain.",
+          "Yes. The WooCommerce plugin offers all {{rail_count}} network and coin pairs Payvify accepts, including USDC, USDT and BNB on BNB Smart Chain. By default the customer chooses the coin on the payment page; you can also offer a single pair, such as USDT on BNB Smart Chain.",
       },
     ],
   },
@@ -302,11 +311,11 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
     heroTitle:
       "Solana Crypto Payment Gateway — 400ms Finality, Sub-Cent Gas & Native Atomic Split",
     metaTitle:
-      "Solana Crypto Payment Gateway (USDC, USDT & SOL) | 0.5% Non-Custodial",
+      "Solana Crypto Payment Gateway (USDC, USDT & SOL) | {{fee_percent}} Non-Custodial",
     metaDescription:
       "Accept SPL USDC, SPL USDT and native SOL on Solana with ~0.4s confirmation, ~$0.0005 network fees, one-transaction Phantom and Solflare splits, no custody.",
     heroSubtitle:
-      "Solana processes thousands of parallel transactions per second with ~400ms slot times and ~$0.0005 buyer fees. Payvify bundles 99.5% merchant payout and 0.5% protocol routing into a single atomic Solana transaction—with zero intermediate custody.",
+      "Solana processes thousands of parallel transactions per second with ~400ms slot times and ~$0.0005 buyer fees. Payvify bundles {{net_percent}} merchant payout and {{fee_percent}} protocol routing into a single atomic Solana transaction—with zero intermediate custody.",
     specs: {
       chainId: "Mainnet-Beta",
       chainIdLabel: "Cluster / Network",
@@ -334,7 +343,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
       {
         title: "1-Click Phantom & Solflare Desktop/Mobile Checkout",
         description:
-          "Buyers sign one atomic transaction transferring 99.5% SPL USDC, SPL USDT, or native SOL straight to your Base58 wallet or Squads multisig.",
+          "Buyers sign one atomic transaction transferring {{net_percent}} SPL USDC, SPL USDT, or native SOL straight to your Base58 wallet or Squads multisig.",
       },
       {
         title: "Global Creator & Freelancer Instant Payouts",
@@ -349,9 +358,9 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
           "Payvify strictly verifies Circle's canonical Solana USDC mint (EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v, 6 decimals) and Tether's canonical Solana USDT mint (Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB, 6 decimals), rejecting spoofed or unverified SPL mints.",
       },
       {
-        question: "How does Payvify execute a 99.5% / 0.5% split on Solana without holding funds?",
+        question: "How does Payvify execute a {{net_percent}} / {{fee_percent}} split on Solana without holding funds?",
         answer:
-          "Solana natively supports multi-instruction atomic transactions. Phantom and Solflare wallets sign a single transaction containing the 99.5% transfer to your merchant ATA/wallet and the 0.5% transfer to the protocol treasury—either both succeed in the same slot or neither executes.",
+          "Solana natively supports multi-instruction atomic transactions. Phantom and Solflare wallets sign a single transaction containing the {{net_percent}} transfer to your merchant ATA/wallet and the {{fee_percent}} transfer to the protocol treasury—either both succeed in the same slot or neither executes.",
       },
       {
         question: "What if my Solana merchant wallet does not have an Associated Token Account (ATA) yet?",
@@ -384,7 +393,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
       avgBlockTime: "~10 minutes",
       avgGasFee: "~$0.80 – $2.50 USD",
       confirmationsRequired: 1,
-      finalityLabel: "1 block (configurable)",
+      finalityLabel: "{{blocks:bitcoin}} (configurable)",
       supportedTokens: [
         "Native BTC (SegWit bc1q)",
         "Taproot (bc1p)",
@@ -394,7 +403,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
       architectureType: "SHA-256 Proof-of-Work · Native UTXO Settlement",
     },
     rpcReliabilityNote:
-      "Payvify verifies 64-hex Bitcoin TXIDs and exact BigInt satoshi vout values across mempool.space and blockstream.info Esplora endpoints with instant mempool (0/1) detection and configurable block-depth confirmation.",
+      "Payvify verifies 64-hex Bitcoin TXIDs and exact BigInt satoshi vout values across mempool.space and blockstream.info Esplora endpoints with instant mempool (0/{{confirmations:bitcoin}}) detection and configurable block-depth confirmation.",
     idealUseCases: [
       {
         title: "High-Ticket B2B Invoices & Sovereign Treasury Accumulation",
@@ -426,7 +435,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
       {
         question: "How does Payvify handle Bitcoin's 546-satoshi dust limit on small orders?",
         answer:
-          "Payvify enforces a strict 546-satoshi dust guard in BigInt arithmetic. If a 0.5% protocol fee output would fall below 546 satoshis, Payvify automatically routes 100% of the satoshi amount directly to the merchant output so transactions are never rejected by Bitcoin relay nodes.",
+          "Payvify enforces a strict 546-satoshi dust guard in BigInt arithmetic. If a {{fee_percent}} protocol fee output would fall below 546 satoshis, Payvify automatically routes 100% of the satoshi amount directly to the merchant output so transactions are never rejected by Bitcoin relay nodes.",
       },
       {
         question: "Does Payvify require KYC/KYB to accept native Bitcoin?",
@@ -442,7 +451,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
     badge: "The Largest USDT Network · TRC-20 Tether and Native TRX",
     heroTitle: "TRON Payment Gateway: Accept USDT (TRC-20) and TRX Straight to Your Wallet",
     metaTitle: "TRON (TRC-20) Crypto Payment Gateway for USDT and TRX",
-    metaDescription: "Accept USDT TRC-20 and TRX on TRON directly into your own wallet. Payments count once their block is final, with a flat 0.5% fee and no custody.",
+    metaDescription: "Accept USDT TRC-20 and TRX on TRON directly into your own wallet. Payments count once their block is final, with a flat {{fee_percent}} fee and no custody.",
     heroSubtitle: "More USDT moves on TRON than on any other network, and it is the network most exchanges and customers in emerging markets withdraw to. Payvify verifies each TRC-20 transfer from its on-chain receipt and credits the invoice once the block is solidified, about a minute after the payment is sent.",
     specs: {
       chainId: 728126428,
@@ -483,8 +492,8 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
         answer: "Not for USDT: Payvify finds the transfer to your address by its exact amount. For TRX, and for any payment you want checked at once, the customer can paste the 64-character transaction ID on the checkout page.",
       },
       {
-        question: "How is the 0.5% fee collected on TRON?",
-        answer: "A TRON wallet pays one recipient per transfer, so the whole payment goes to your address and the 0.5% is added to your Payvify fee balance. When the balance reaches {{fee_limit}}, TRON payments pause until you pay it in USDC or USDT.",
+        question: "How is the {{fee_percent}} fee collected on TRON?",
+        answer: "A TRON wallet pays one recipient per transfer, so the whole payment goes to your address and the {{fee_percent}} is added to your Payvify fee balance. When the balance reaches {{fee_limit}}, TRON payments pause until you pay it in USDC or USDT.",
       },
       {
         question: "Which TRON address can I use?",
@@ -499,8 +508,8 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
     badge: "Fast, Low-Fee UTXO Payments · Native LTC",
     heroTitle: "Litecoin Payment Gateway: Accept LTC Straight to Your Wallet",
     metaTitle: "Litecoin (LTC) Payment Gateway with No Custody",
-    metaDescription: "Accept Litecoin directly into your own LTC wallet. Each payment is matched by its exact amount and counted after two blocks, about five minutes. 0.5% fee.",
-    heroSubtitle: "Litecoin keeps Bitcoin's model with blocks every two and a half minutes and fees of about a cent. Payvify prices each invoice in LTC at the live rate, finds the payment to your address by its exact amount and counts it after two confirmations.",
+    metaDescription: "Accept Litecoin directly into your own LTC wallet. Each payment is matched by its exact amount and counted after {{blocks:litecoin,word}}, about {{wait:litecoin,word}}. {{fee_percent}} fee.",
+    heroSubtitle: "Litecoin keeps Bitcoin's model with blocks every two and a half minutes and fees of about a cent. Payvify prices each invoice in LTC at the live rate, finds the payment to your address by its exact amount and counts it after {{confirmations:litecoin,noun,word}}.",
     specs: {
       chainId: "Litecoin L1",
       chainIdLabel: "Network Layer",
@@ -523,7 +532,9 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
       },
       {
         title: "Digital goods with fast delivery",
-        description: "Two blocks take about five minutes, so licences and downloads can be delivered shortly after payment.",
+        // Worded so the verb agrees at any count ("one block" as well as "two blocks").
+        description:
+          "Payvify counts a payment after {{blocks:litecoin,word}}, about {{wait:litecoin,word}}, so licences and downloads can be delivered shortly after payment.",
       },
       {
         title: "An alternative for Bitcoin holders",
@@ -537,11 +548,11 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
       },
       {
         question: "How many confirmations does a Litecoin payment need?",
-        answer: "Two by default, about five minutes. The platform operator can set a different number in the admin.",
+        answer: "Payvify waits for {{blocks:litecoin,word}}, about {{wait:litecoin,word}}. Two is the default, and the platform operator can set a different number in the admin.",
       },
       {
-        question: "How is the 0.5% fee collected on Litecoin?",
-        answer: "The full payment goes to your address and the 0.5% is added to your fee balance, as for Bitcoin. Litecoin payments pause if the balance reaches {{fee_limit}} and resume as soon as it is paid.",
+        question: "How is the {{fee_percent}} fee collected on Litecoin?",
+        answer: "The full payment goes to your address and the {{fee_percent}} is added to your fee balance, as for Bitcoin. Litecoin payments pause if the balance reaches {{fee_limit}} and resume as soon as it is paid.",
       },
     ],
   },
@@ -552,8 +563,8 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
     badge: "One-Minute Blocks · Native DOGE",
     heroTitle: "Dogecoin Payment Gateway: Accept DOGE Straight to Your Wallet",
     metaTitle: "Dogecoin (DOGE) Payment Gateway with No Custody",
-    metaDescription: "Accept Dogecoin directly into your own DOGE wallet, priced at the live rate and counted after six one-minute blocks. 0.5% fee, no custody, no chargebacks.",
-    heroSubtitle: "Dogecoin has one of the largest communities of everyday crypto spenders. Payvify prices each invoice in DOGE at the live rate, matches the payment to your address and counts it after six one-minute blocks.",
+    metaDescription: "Accept Dogecoin directly into your own DOGE wallet, priced at the live rate and counted after {{confirmations:dogecoin,word}} one-minute {{blocks:dogecoin,unit}}. {{fee_percent}} fee, no custody, no chargebacks.",
+    heroSubtitle: "Dogecoin has one of the largest communities of everyday crypto spenders. Payvify prices each invoice in DOGE at the live rate, matches the payment to your address and counts it after {{confirmations:dogecoin,word}} one-minute {{blocks:dogecoin,unit}}.",
     specs: {
       chainId: "Dogecoin L1",
       chainIdLabel: "Network Layer",
@@ -585,14 +596,14 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
     faqs: [
       {
         question: "How long does a Dogecoin payment take to count?",
-        answer: "Six blocks by default, about six minutes. The operator can change the number in the admin.",
+        answer: "Payvify waits for {{blocks:dogecoin,word}}, about {{wait:dogecoin,word}}. Six is the default, and the operator can change the number in the admin.",
       },
       {
         question: "Is the DOGE amount fixed when the invoice is created?",
         answer: "Yes. The dollar amount is converted to DOGE at the live market rate when the customer chooses Dogecoin, and the customer sends exactly that amount.",
       },
       {
-        question: "How is the 0.5% fee collected on Dogecoin?",
+        question: "How is the {{fee_percent}} fee collected on Dogecoin?",
         answer: "It is added to your fee balance, as for Bitcoin and Litecoin; the payment itself goes in full to your address.",
       },
     ],

@@ -5,9 +5,9 @@ export const SEED_GUIDES_TRACK_4: SeedGuideDefinition[] = [
     id: "gde_t4_01_payvify_router_solidity",
     slug: "payvify-router-atomic-split-smart-contract-architecture",
     title:
-      "Inside PayvifyRouter: Engineering Zero-Custody Atomic 99.5% / 0.5% On-Chain Settlement",
+      "Inside PayvifyRouter: Engineering Zero-Custody Atomic {{net_percent}} / {{fee_percent}} On-Chain Settlement",
     subtitle:
-      "Deep Solidity architectural walkthrough of PayvifyRouter.sol: enforcing a $0.00 contract balance invariant, 50-bps integer math, immutable 5% fee caps, SafeERC20 + ReentrancyGuard protections, and indexed event logs.",
+      "Deep Solidity architectural walkthrough of PayvifyRouter.sol: enforcing a $0.00 contract balance invariant, {{fee_bps}}-bps integer math, immutable 5% fee caps, SafeERC20 + ReentrancyGuard protections, and indexed event logs.",
     meta_title:
       "Inside PayvifyRouter.sol: Atomic 99.5% / 0.5% Smart Contract Architecture",
     meta_description:
@@ -29,7 +29,7 @@ export const SEED_GUIDES_TRACK_4: SeedGuideDefinition[] = [
     ],
     intro_markdown: `Most historical exploits in Web3 payment processors stem from a single flawed design choice: **accumulating merchant balances inside a pooled smart contract vault** where merchants must later call \`withdraw()\`. Pooled vaults turn a payment processor into a multi-million-dollar honeypot—one subtle accounting bug, compromised proxy admin key, or reentrancy callback can drain every merchant's unsettled revenue in a single block.
 
-Payvify eliminates vault risk at the root through **\`PayvifyRouter.sol\`**, an audited pass-through atomic splitter deployed across [Base](/networks/base), [Polygon](/networks/polygon), [Arbitrum One](/networks/arbitrum), [BNB Smart Chain](/networks/bnb-chain), and Base Sepolia. Instead of holding funds, \`PayvifyRouter\` executes two direct peer-to-peer \`safeTransferFrom\` calls inside the buyer's transaction—routing **99.5%** (\`9950 bps\`) straight from \`msg.sender\` to \`merchant\` and **0.5%** (\`50 bps\`) to \`treasuryWallet\`—so the contract's resting balance remains **\$0.00 at every block height**.
+Payvify eliminates vault risk at the root through **\`PayvifyRouter.sol\`**, an audited pass-through atomic splitter deployed across [Base](/networks/base), [Polygon](/networks/polygon), [Arbitrum One](/networks/arbitrum), [BNB Smart Chain](/networks/bnb-chain), and Base Sepolia. Instead of holding funds, \`PayvifyRouter\` executes two direct peer-to-peer \`safeTransferFrom\` calls inside the buyer's transaction—routing **{{net_percent}}** (\`{{net_bps}} bps\`) straight from \`msg.sender\` to \`merchant\` and **{{fee_percent}}** (\`{{fee_bps}} bps\`) to \`treasuryWallet\`—so the contract's resting balance remains **\$0.00 at every block height**.
 
 Walk through the 6 architectural steps below to audit every invariant, custom error, storage slot, and event signature inside [Payvify's Cryptographic Security Architecture](/security).`,
     steps: [
@@ -131,7 +131,7 @@ Understanding how on-chain settlement topologies differ explains why Payvify com
 | :--- | :--- | :--- | :--- |
 | **Resting Contract Balance (TVL)** | High (\$100k–\$50M+ honeypot) | **\$0.00** at all times | **\$0.00** (no contract intermediary) |
 | **Merchant Payout Latency** | Manual \`withdraw()\` + extra gas tx | **Instant** (same block as buyer tx) | **Instant** (same block as buyer tx) |
-| **0.5% Fee Collection** | Deducted inside vault ledger | **Atomic** on-chain \`safeTransferFrom\` | Micro-amount reconciliation |
+| **{{fee_percent}} Fee Collection** | Deducted inside vault ledger | **Atomic** on-chain \`safeTransferFrom\` | Micro-amount reconciliation |
 | **On-Chain \`invoiceId\` Binding** | Internal DB or contract mapping | Cryptographic \`bytes32 invoiceId\` log | Deterministic 4-decimal unit offset |
 | **Counterfeit Token Protection** | Varies by implementation | Enforced on-chain (\`whitelistedTokens\`) + RPC | Enforced by RPC receipt \`token_address\` |
 | **Buyer Wallet UX** | 1–2 signatures | \`approve\` + \`processPayment\` (1 batch on EIP-5792) | 1 \`transfer\` signature or CEX QR scan |
@@ -145,7 +145,7 @@ Every opcode in \`PayvifyRouter.sol\` is tuned to keep Layer-2 buyer gas costs b
       {
         question: "Can PayvifyRouter ever freeze or claw back USDC after processPayment completes?",
         answer:
-          "No. PayvifyRouter has zero custody and zero post-settlement control—the 99.5% merchant share lands directly inside the merchant's own EOA or Safe multisig wallet during processPayment. Payvify cannot pause, reverse, or move funds sitting in your wallet.",
+          "No. PayvifyRouter has zero custody and zero post-settlement control—the {{net_percent}} merchant share lands directly inside the merchant's own EOA or Safe multisig wallet during processPayment. Payvify cannot pause, reverse, or move funds sitting in your wallet.",
       },
       {
         question: "What happens if feeBps is set to 0 during a promotional zero-fee campaign?",
@@ -675,7 +675,7 @@ Architecting compliance at the public-address layer achieves the sweet spot of p
 | **Merchant Signup Time** | 3–14 business days (KYB queue) | Instant (manual code) | **60 seconds** (No-KYC / No-KYB) |
 | **Customer Checkout Friction** | Forced ID selfie / account login | Raw address copy-paste | **1-Click Wallet / QR** (Zero buyer KYC) |
 | **PII Data Breach Liability** | Severe (passports, SSNs, home addresses) | None | **Zero ID vaults**; AES-256-GCM secrets |
-| **Fund Freeze / Custody Risk** | High — processor holds rolling balance | Zero | **Zero** — instant 99.5% wallet settlement |
+| **Fund Freeze / Custody Risk** | High — processor holds rolling balance | Zero | **Zero** — instant {{net_percent}} wallet settlement |
 | **OFAC / Exploit Taint Protection** | Proprietary black-box freezes | **None** — off-ramp freeze risk! | **Real-time \`<1ms\`** \`strict\` / \`flag_only\` screening |
 | **Audit & Tax Readiness** | Proprietary CSV export | Manual block explorer scraping | **1-Click CPA CSV** + \`aml_screening_events\` |
 
@@ -846,10 +846,10 @@ Store \`ENCRYPTION_MASTER_KEY\` inside an encrypted offline password vault (1Pas
 2. Probe all 4 mainnet chains in \`/admin\` -> **Multi-RPC Pool** and confirm \`healthy\` green status + sub-400ms latency.
 3. Enable 2FA Wallet-Lock OTP on your merchant & Super Admin accounts and test updating a payout wallet.
 4. Create a **\$1.00 USDC** live invoice on **Base Mainnet** (\`settlement_mode: "auto"\`).
-5. Pay from an independent buyer wallet and confirm atomic **\$0.995 USDC** arrival in your Cold/Mobile Merchant Wallet + **\$0.005 USDC** in your Cold/Mobile Treasury Wallet within 2 seconds.
+5. Pay from an independent buyer wallet and confirm atomic **\${{net_units:1}} USDC** arrival in your Cold/Mobile Merchant Wallet + **\${{fee_units:1}} USDC** in your Cold/Mobile Treasury Wallet within 2 seconds.
 6. Confirm HTTP \`200\` HMAC webhook delivery, clean CSV tax export, and zero browser console errors.`,
         verification:
-          "Confirm BaseScan shows the live PaymentRouted event splitting $0.995 / $0.005 atomically and your /dashboard Quick Start badge turns green.",
+          "Confirm BaseScan shows the live PaymentRouted event splitting ${{net_units:1}} / ${{fee_units:1}} atomically and your /dashboard Quick Start badge turns green.",
       },
     ],
     deep_dive_markdown: `## Production Deployment Topology Matrix: VPS (SQLite WAL) vs. Serverless (Vercel + Supabase)

@@ -62,9 +62,9 @@ export async function generateMetadata({
 }
 
 /**
- * Settings tokens in the text ({{fee_limit}}, see settings-text.ts) are
- * replaced here with the values set in the super admin, in the page and in
- * its structured data.
+ * Settings tokens in the text ({{fee_percent}}, {{rail_count}}, ...; see
+ * settings-text.ts) are replaced here with the values set in the super
+ * admin, in the page and in its structured data.
  */
 export default async function ComparePage({
   params,
@@ -76,11 +76,13 @@ export default async function ComparePage({
   if (!rawEntry) {
     notFound();
   }
-  const entry = applySettingsTextDeep(rawEntry, await getSettingsTextValues());
+  const settingsText = await getSettingsTextValues();
+  const entry = applySettingsTextDeep(rawEntry, settingsText);
 
   return (
     <>
       <JsonLd
+        settingsText={settingsText}
         webPage={{
           type: "WebPage",
           name: entry.heroTitle,
@@ -204,7 +206,7 @@ export default async function ComparePage({
         <section className="p-6 rounded-2xl bg-carbon-900 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <h2 className="text-base font-bold text-white">
-              Try Non-Custodial 0.5% Settlement With a $1 Payment
+              {applySettingsText("Try Non-Custodial {{fee_percent}} Settlement With a $1 Payment", settingsText)}
             </h2>
             <p className="text-xs text-slate-400">
               Pay yourself a $1 invoice in USDC on Base or Solana, where the network fee is under a cent, then share your first payment link.

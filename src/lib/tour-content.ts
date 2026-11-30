@@ -5,6 +5,12 @@
  * detail that switches the client to it when the path is already open. A
  * section points at an element by CSS selector; a section that is not on the
  * screen (an empty state, a panel the account does not have) is skipped.
+ *
+ * A value set in the super admin (the fee, the white-label surcharge and the
+ * volume after which it is free) is written as a settings token
+ * ({{fee_percent}}, see settings-text.ts), never as a number: GuidedTour
+ * replaces the tokens with the current values (useSettingsText), and at the
+ * built-in values the text reads exactly as before.
  */
 
 export type TourArea = "dashboard" | "admin";
@@ -65,7 +71,7 @@ export const TOUR_PAGES: Record<TourArea, TourPage[]> = {
         {
           target: '[data-tour="fee-balance"]',
           title: "Fee balance",
-          body: "Payments that cannot carry the 0.5% fee on-chain (Bitcoin, Litecoin, Dogecoin, TRON, native coins) add it here. Pay the balance from this card before it reaches your limit, which the card shows, or those payment methods pause until you do.",
+          body: "Payments that cannot carry the {{fee_percent}} fee on-chain (Bitcoin, Litecoin, Dogecoin, TRON, native coins) add it here. Pay the balance from this card before it reaches your limit, which the card shows, or those payment methods pause until you do.",
         },
         {
           target: '[data-tour="revenue"]',
@@ -80,7 +86,7 @@ export const TOUR_PAGES: Record<TourArea, TourPage[]> = {
         {
           target: '[data-tour="whitelabel"]',
           title: "White-label checkout",
-          body: "Put your own brand name, logo, colour and support email on your payment pages. It adds 0.5% per paid invoice until $20,000 of payments are settled, and is free after that.",
+          body: "Put your own brand name, logo, colour and support email on your payment pages. It adds {{wl_surcharge}} per paid invoice until {{wl_free_threshold}} of payments are settled, and is free after that.",
         },
       ],
     },

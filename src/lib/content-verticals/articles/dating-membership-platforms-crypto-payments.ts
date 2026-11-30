@@ -20,7 +20,7 @@ const article: VerticalArticleBody = {
   ],
   key_takeaways: [
     "Card processors often class dating, matchmaking and membership platforms as high risk because recurring charges attract disputes, which brings higher fees, reserves, payout delays and account reviews.",
-    "With Payvify, members pay from their own wallet straight to the platform's payout address for a 0.5% fee, and there is no Payvify balance that could be frozen.",
+    "With Payvify, members pay from their own wallet straight to the platform's payout address for a {{fee_percent}} fee, and there is no Payvify balance that could be frozen.",
     "There are no automatic debits: each period is a new invoice with the member id in its metadata, and a verified invoice.paid webhook extends access until a stored end date.",
     "Age checks, moderation, data protection, subscription rules, honest marketing and refunds stay with the platform, and members should know that staff never ask for crypto outside the platform's own invoices.",
   ],
@@ -51,9 +51,9 @@ const article: VerticalArticleBody = {
         "Publish one rule: staff never ask members to send crypto outside the platform's own invoices, and every real payment starts from the member's logged-in account. Warn members when a message contains a wallet address or a payment request, make reporting easy, and point victims to law enforcement.",
     },
     {
-      question: "What does it cost besides the 0.5% fee?",
+      question: "What does it cost besides the {{fee_percent}} fee?",
       answer:
-        "There is no monthly or setup fee. White-label checkout adds 0.5% per payment until the store has settled $20,000, then it is free. Members pay the network fee for their own transaction, and you pay the network fee on any refund you send.",
+        "There is no monthly or setup fee. White-label checkout adds {{wl_surcharge}} per payment until the store has settled {{wl_free_threshold}}, then it is free. Members pay the network fee for their own transaction, and you pay the network fee on any refund you send.",
     },
   ],
   sources: [
@@ -101,7 +101,7 @@ Card processors and their banks price merchants by expected losses. Online subsc
 
 Each dispute costs a fee and, if you lose it, the sale. Card networks watch dispute ratios, and an acquirer that sees yours rise can raise your rates, add a rolling reserve, delay payouts or close the account. A terminated merchant can also land on a shared list that makes the next account hard to open. [Why payment processors freeze merchant accounts](/blog/why-payment-processors-freeze-merchant-accounts) covers the pattern.
 
-Even the standard published online card rate of 2.9% + $0.30 per successful domestic transaction weighs heavily on small amounts, and high-risk accounts typically pay more. On a $29.99 monthly plan the standard rate comes to about $1.17, while a 0.5% fee comes to about $0.15. Bank transfers avoid card disputes, but they are slow to match to members and awkward for small monthly payments.
+Even the standard published online card rate of 2.9% + $0.30 per successful domestic transaction weighs heavily on small amounts, and high-risk accounts typically pay more. On a $29.99 monthly plan the standard rate comes to about $1.17, while a {{fee_percent}} fee comes to about {{fee_of:29.99}}. Bank transfers avoid card disputes, but they are slow to match to members and awkward for small monthly payments.
 
 ## How a crypto membership payment works with Payvify
 
@@ -121,7 +121,7 @@ Payvify does not offer automatic recurring debits, so each new period is a new i
 
 | Area | Card processor | Custodial crypto gateway | Payvify |
 |---|---|---|---|
-| Fees | Percentage plus fixed fee, often higher for high risk | Percentage, sometimes plus conversion or withdrawal fees | 0.5% per payment, no monthly or setup fee |
+| Fees | Percentage plus fixed fee, often higher for high risk | Percentage, sometimes plus conversion or withdrawal fees | {{fee_percent}} per payment, no monthly or setup fee |
 | Who holds the money | Processor or bank, until payout | The gateway, as your balance | Nobody: members pay your wallet directly |
 | Chargebacks | Members can dispute, often weeks or months later | No card disputes | None: on-chain payments cannot be reversed |
 | When funds arrive | Batched payouts, typically days later | When you withdraw, or on a schedule | When the payment confirms |
@@ -141,7 +141,7 @@ The [docs](/docs) list every field. The membership flow has seven steps:
 3. **Send the member to the payment page.** The API answers with HTTP 201 and returns \`invoice_id\`, \`status\` ("pending"), \`payment_url\` and \`expires_at\`. Save the \`invoice_id\` with the order and redirect to \`payment_url\`.
 4. **Verify the webhook.** Compute the HMAC-SHA256 of the raw body with your webhook secret and compare it with \`X-Payvify-Signature\` in constant time. The [webhook verification guide](/guides/hmac-sha256-webhook-verification-security-guide) covers the details.
 5. **Grant access once.** Find the order by \`order_id\`, confirm the \`invoice_id\` matches, and extend \`access_until\` from the later of now and the current end date. Payvify makes up to five delivery attempts, so make this step safe to run twice.
-6. **Renew with a fresh invoice.** Invoices expire after a set window, 30 minutes by default, so do not email a raw invoice link days ahead. Send a reminder that opens the member's billing page, and create the invoice when they click pay.
+6. **Renew with a fresh invoice.** Invoices expire after a set window, {{invoice_expiry}} by default, so do not email a raw invoice link days ahead. Send a reminder that opens the member's billing page, and create the invoice when they click pay.
 7. **End access on your side.** A scheduled job switches off premium features when \`access_until\` passes without a paid renewal. Credit packs add to a balance that purchases draw down.
 
 Steps 4 and 5 in Node.js with Express:
@@ -180,9 +180,9 @@ For euro prices, [EURC](/accept/eurc) on Base and Solana keeps the amount in eur
 
 BTC, LTC, DOGE, ETH, POL, BNB, SOL and TRX are converted at the live rate when the member picks them. They suit members who already hold them, but some take longer to count: about 10 minutes for one Bitcoin block, 5 minutes on Litecoin and 6 on Dogecoin.
 
-Watch the fee balance. On Bitcoin, Litecoin, Dogecoin and TRON, and for ETH, POL and BNB sent as native coins, the whole payment reaches you and the 0.5% fee is added to your fee balance. When that balance reaches {{fee_limit}}, those methods pause until you pay it in USDC or USDT from the dashboard. {{fee_limit}} is the fee on {{fee_limit_sales}} of such payments, so a busy platform should settle it on a routine. USDC and USDT on the router networks, and all Solana payments, take the fee in the same transaction and keep working.
+Watch the fee balance. On Bitcoin, Litecoin, Dogecoin and TRON, and for ETH, POL and BNB sent as native coins, the whole payment reaches you and the {{fee_percent}} fee is added to your fee balance. When that balance reaches {{fee_limit}}, those methods pause until you pay it in USDC or USDT from the dashboard. {{fee_limit}} is the fee on {{fee_limit_sales}} of such payments, so a busy platform should settle it on a routine. USDC and USDT on the router networks, and all Solana payments, take the fee in the same transaction and keep working.
 
-White-label checkout shows your name, logo and colour instead of Payvify's branding, for an extra 0.5% per payment until the store has settled $20,000.
+White-label checkout shows your name, logo and colour instead of Payvify's branding, for an extra {{wl_surcharge}} per payment until the store has settled {{wl_free_threshold}}.
 
 ## Refunds, disputes and member support
 
@@ -229,7 +229,7 @@ This article is general information, not legal or tax advice. Ask a qualified ad
 ## Next steps
 
 1. [Create an account](/register) and add your payout addresses.
-2. Test with a real $1 invoice paid in USDC on Base or Solana: the network fee is usually under a cent and the 0.5% fee is half a cent, and the payment page, checks and webhook behave exactly as they will for members.
+2. Test with a real $1 invoice paid in USDC on Base or Solana: the network fee is usually under a cent and the {{fee_percent}} fee is {{fee_of:1,cents}}, and the payment page, checks and webhook behave exactly as they will for members.
 3. Build the webhook handler and the renewal reminders from the [docs](/docs).
 4. Publish your refund, payment-safety and cancellation rules before the first live payment.`,
 };

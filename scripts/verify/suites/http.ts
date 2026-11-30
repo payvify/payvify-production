@@ -177,6 +177,11 @@ async function main() {
   await pageCheck("http.pages.headings", "On every page the heading levels never skip one (no h2 followed by h4).", ["headings"]);
   await pageCheck("http.pages.images-alt", "Every image on every page has an alt attribute.", ["image-alt"]);
   await pageCheck("http.pages.email-rewrite", "No page contains a Cloudflare email-protection link (an address Cloudflare rewrote).", ["email-rewrite"]);
+  await pageCheck(
+    "http.pages.settings-tokens",
+    "No page shows a settings token raw ({{fee_percent}} and the like): every one is replaced by the value set in the super admin.",
+    ["settings-token"]
+  );
   await rec.run(
     { id: "http.pages.duplicates", area: "Pages", proves: "No two sitemap pages share a title, and no two share a meta description." },
     () => {

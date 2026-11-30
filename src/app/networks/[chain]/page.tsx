@@ -15,9 +15,17 @@ import {
   NETWORKS_COMMERCIAL_LIST,
   type NetworkPageEntry,
 } from "@/lib/commercial/networks-data";
+import {
+  coinOfLabel,
+  finalityForLiveCount,
+  getLiveRails,
+  networkCoins,
+  networkPausedText,
+} from "@/lib/commercial/live-rails";
 import { buildPageMetadata } from "@/lib/schema";
 import { applySettingsText, applySettingsTextDeep } from "@/lib/settings-text";
 import { getSettingsTextValues } from "@/lib/settings-text-server";
+import { PausedNotice } from "@/components/commercial/PausedNotice";
 import { JsonLd } from "@/components/JsonLd";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { RevealOnScroll } from "@/components/RevealOnScroll";
@@ -42,20 +50,21 @@ const NATIVE_COIN: Partial<Record<NetworkPageEntry["internalChainKey"], string>>
 function settlementText(entry: NetworkPageEntry): string {
   const direct = DIRECT_RAILS[entry.internalChainKey];
   if (direct) {
-    return `An ordinary ${direct.wallet} wallet can't split one payment between two recipients, so the whole amount goes to your address. Payvify checks the payment on-chain and adds its 0.5% to your fee balance. When the balance reaches {{fee_limit}}, ${entry.name} payments pause until you pay it in USDC or USDT from your dashboard, and they turn back on as soon as that payment confirms.`;
+    return `An ordinary ${direct.wallet} wallet can't split one payment between two recipients, so the whole amount goes to your address. Payvify checks the payment on-chain and adds its {{fee_percent}} to your fee balance. When the balance reaches {{fee_limit}}, ${entry.name} payments pause until you pay it in USDC or USDT from your dashboard, and they turn back on as soon as that payment confirms.`;
   }
   if (entry.internalChainKey === "solana") {
-    return "On Solana the checkout builds one transaction that carries two transfers: 99.5% of the payment to your address and 0.5% to Payvify, for USDC, USDT, EURC and SOL alike. Either both transfers happen or neither does, so nothing ever waits in between.";
+    return "On Solana the checkout builds one transaction that carries two transfers: {{net_percent}} of the payment to your address and {{fee_percent}} to Payvify, for USDC, USDT, EURC and SOL alike. Either both transfers happen or neither does, so nothing ever waits in between.";
   }
   const native = NATIVE_COIN[entry.internalChainKey];
-  return `On ${entry.name}, USDC and USDT pass through PayvifyRouter, a contract that sends 99.5% of each payment to your address and 0.5% to Payvify in the same transaction, and that caps its own fee at 5%.${native ? ` ${native} sent as a native coin goes to you in full, with the fee added to your fee balance.` : ""}`;
+  return `On ${entry.name}, USDC and USDT pass through PayvifyRouter, a contract that sends {{net_percent}} of each payment to your address and {{fee_percent}} to Payvify in the same transaction, and that caps its own fee at 5%.${native ? ` ${native} sent as a native coin goes to you in full, with the fee added to your fee balance.` : ""}`;
 }
 
 export const dynamicParams = false;
 
 /**
- * Rendered on each request: the page quotes the super admin settings (the fee
- * balance limit), read from the database, which a build never touches.
+ * Rendered on each request: the page quotes the super admin settings (the
+ * fee, the fee balance limit, confirmations, the networks and coins switched
+ * on), read from the database, which a build never touches.
  */
 export const dynamic = "force-dynamic";
 
@@ -93,9 +102,11 @@ export async function generateMetadata({
 }
 
 /**
- * The text quotes the fee balance limit as the {{fee_limit}} token, replaced
- * here with the limit set in the super admin, in the page and in its
- * structured data.
+ * The text quotes super admin settings as tokens ({{fee_percent}},
+ * {{fee_limit}}, {{blocks:bitcoin}}, ...), replaced here with the current
+ * values, in the page and in its structured data. A network or coin the
+ * admin switched off is shown as paused, and the finality card shows the
+ * confirmations the platform requires now.
  */
 export default async function NetworkProcessorPage({
   params,
@@ -107,14 +118,19 @@ export default async function NetworkProcessorPage({
   if (!rawEntry) {
     notFound();
   }
-  const settingsText = await getSettingsTextValues();
+  const [settingsText, rails] = await Promise.all([getSettingsTextValues(), getLiveRails()]);
   const entry = applySettingsTextDeep(rawEntry, settingsText);
+  const key = entry.internalChainKey;
+  const coins = networkCoins(key);
+  const networkPaused = !rails.networkOn(key);
+  const pausedText = networkPausedText(entry.name, key, rails);
 
   return (
     <>
       <JsonLd
         includeSoftwareApp
-        feePercent={0.5}
+        feePercent={settingsText.feePercent}
+        settingsText={settingsText}
         service={{
           name: `${entry.name} Non-Custodial Crypto Payment Gateway`,
           description: entry.metaDescription,
@@ -149,12 +165,14 @@ export default async function NetworkProcessorPage({
             {entry.heroSubtitle}
           </p>
 
+          {pausedText && <PausedNotice text={pausedText} tourId="network-paused-notice" />}
+
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <Link
               href="/register"
               className="btn-primary-fintech px-5 py-3 rounded-xl text-sm"
             >
-              <span>Enable {entry.name} Checkout</span>
+              <span>{networkPaused ? "Create Merchant Account" : `Enable ${entry.name} Checkout`}</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Link>
             <Link
@@ -208,8 +226,9 @@ export default async function NetworkProcessorPage({
             <div className="p-4 rounded-2xl bg-carbon-950/90 border border-white/[0.08]">
               <div className="text-xs text-slate-400">Finality Threshold</div>
               <div className="text-xl font-extrabold font-mono tabular-metric text-white mt-1">
-                {entry.specs.finalityLabel ||
-                  `${entry.specs.confirmationsRequired} blocks`}
+                {entry.specs.finalityLabel
+                  ? finalityForLiveCount(entry.specs.finalityLabel, key, settingsText)
+                  : applySettingsText(`{{blocks:${key}}}`, settingsText)}
               </div>
             </div>
           </div>
@@ -222,14 +241,20 @@ export default async function NetworkProcessorPage({
               </strong>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              {entry.specs.supportedTokens.map((tok) => (
-                <span
-                  key={tok}
-                  className="px-2.5 py-1 rounded-md bg-carbon-950 border border-slate-800 font-mono text-emerald-300"
-                >
-                  {tok}
-                </span>
-              ))}
+              {entry.specs.supportedTokens.map((tok) => {
+                const coin = coinOfLabel(tok, coins);
+                const paused = coin ? !rails.pairOn(key, coin) : networkPaused;
+                return (
+                  <span
+                    key={tok}
+                    className={`px-2.5 py-1 rounded-md bg-carbon-950 border border-slate-800 font-mono ${
+                      paused ? "text-slate-400" : "text-emerald-300"
+                    }`}
+                  >
+                    {paused ? `${tok} (paused)` : tok}
+                  </span>
+                );
+              })}
             </div>
           </div>
         </section>
@@ -246,7 +271,7 @@ export default async function NetworkProcessorPage({
             <SettlementLaneFigure
               kind={DIRECT_RAILS[entry.internalChainKey] ? "direct" : "split"}
               coin={DIRECT_RAILS[entry.internalChainKey]?.coin ?? "USDC"}
-              feePercent={0.5}
+              feePercent={settingsText.feePercent}
               feeLimitUsd={settingsText.feeLimitUsd}
             />
           </div>
@@ -325,7 +350,7 @@ export default async function NetworkProcessorPage({
                   : "bg-carbon-900 border-slate-800 text-slate-300 hover:text-white"
               }`}
             >
-              {other.name}
+              {rails.networkOn(other.internalChainKey) ? other.name : `${other.name} (paused)`}
             </Link>
           ))}
         </section>

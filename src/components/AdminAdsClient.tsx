@@ -209,8 +209,19 @@ export function AdminAdsClient({
                   updateLocalSlot({ html_code: e.target.value })
                 }
                 spellCheck={false}
+                aria-describedby="ad-slot-settings-hint"
                 className="w-full p-3.5 rounded-xl bg-carbon-950 border border-slate-800 font-mono text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
               />
+              <p id="ad-slot-settings-hint" className="mt-1.5 text-[11px] text-slate-500 leading-relaxed">
+                Settings tokens in the HTML show the current values from the super admin settings on the site, for
+                example <code className="font-mono text-slate-300">{"Accept {{coin_count}} Coins on {{network_count}} Networks at a {{fee_percent,dp2}} Flat Fee"}</code>. The
+                main tokens: <code className="font-mono text-slate-300">{"{{fee_percent}}"}</code> the platform fee (add <code className="font-mono text-slate-300">,dp2</code> for two
+                decimals), <code className="font-mono text-slate-300">{"{{fee_limit}}"}</code> the fee balance limit, <code className="font-mono text-slate-300">{"{{invoice_expiry}}"}</code> the invoice
+                window, <code className="font-mono text-slate-300">{"{{min_invoice}}"}</code> the smallest invoice, <code className="font-mono text-slate-300">{"{{wl_surcharge}}"}</code> the white-label
+                surcharge, <code className="font-mono text-slate-300">{"{{affiliate_share}}"}</code> the affiliate share, and <code className="font-mono text-slate-300">{"{{network_count}}"}</code>,{" "}
+                <code className="font-mono text-slate-300">{"{{coin_count}}"}</code> and <code className="font-mono text-slate-300">{"{{rail_count}}"}</code> the networks, coins and network and coin
+                pairs switched on. Write them with no spaces inside the braces.
+              </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-3">

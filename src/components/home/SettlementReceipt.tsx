@@ -15,11 +15,20 @@ function money(value: number): string {
  * stamped. Pure CSS (.pv-receipt in globals.css): no JavaScript, and every
  * row has its final size from the first paint, so nothing moves the layout.
  * Visitors who prefer reduced motion see the paid receipt straight away.
+ * `baseConfirmations` is the number of blocks Base waits for, as set in the
+ * super admin (2 by default).
  */
-export function SettlementReceipt({ feePercent }: { feePercent: number }) {
+export function SettlementReceipt({
+  feePercent,
+  baseConfirmations = 2,
+}: {
+  feePercent: number;
+  baseConfirmations?: number;
+}) {
   const safeFee = Number.isFinite(feePercent) && feePercent > 0 ? feePercent : 0;
   const fee = Math.round(EXAMPLE_TOTAL * safeFee) / 100;
   const net = EXAMPLE_TOTAL - fee;
+  const blocks = Number.isInteger(baseConfirmations) && baseConfirmations > 0 ? baseConfirmations : 2;
 
   return (
     <figure className="pv-receipt-figure">
@@ -99,11 +108,11 @@ export function SettlementReceipt({ feePercent }: { feePercent: number }) {
                 </span>
                 <span className="pv-state pv-state-2" aria-hidden="true">
                   <i className="pv-dot pv-dot-seen" />
-                  Seen on Base, 1 of 2
+                  {`Seen on Base, 1 of ${blocks}`}
                 </span>
                 <span className="pv-state pv-state-3">
                   <i className="pv-dot pv-dot-paid" />
-                  Paid, 2 of 2 blocks
+                  {`Paid, ${blocks} of ${blocks} ${blocks === 1 ? "block" : "blocks"}`}
                 </span>
               </dd>
             </div>

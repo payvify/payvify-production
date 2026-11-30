@@ -3,9 +3,12 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import type { Metadata } from "next";
 import { BookOpen, ArrowRight, Calculator } from "lucide-react";
-import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
+import { LOCALE_COOKIE_NAME, resolveLocale } from "@/i18n";
+import { renderSettingsDictionary } from "@/i18n/server";
 import { GLOSSARY_TERMS } from "@/lib/glossary-data";
 import { buildPageMetadata } from "@/lib/schema";
+import { applySettingsText, applySettingsTextDeep } from "@/lib/settings-text";
+import { getSettingsTextValues } from "@/lib/settings-text-server";
 import { JsonLd } from "@/components/JsonLd";
 import { GlossaryClient } from "@/components/GlossaryClient";
 
@@ -31,11 +34,16 @@ export function generateMetadata(): Metadata {
 export default async function GlossaryPage() {
   const cookieStore = await cookies();
   const locale = resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
-  const dict = getDictionary(locale);
+  // The fee and the merchant's share in the definitions are the ones set in
+  // the super admin.
+  const settingsText = await getSettingsTextValues();
+  const dict = renderSettingsDictionary(locale, settingsText);
+  const terms = applySettingsTextDeep(GLOSSARY_TERMS, settingsText);
 
   return (
     <>
       <JsonLd
+        settingsText={settingsText}
         webPage={{
           type: "WebPage",
           name: "Payvify Non-Custodial Crypto Payments Glossary (A-Z)",
@@ -48,7 +56,7 @@ export default async function GlossaryPage() {
           description:
             "Structured knowledge graph of 25 essential Web3 payment, stablecoin, smart contract routing, and cryptographic security definitions.",
           path: "/glossary",
-          terms: GLOSSARY_TERMS.map((t) => ({
+          terms: terms.map((t) => ({
             term: t.term,
             slug: t.slug,
             definition: t.definition,
@@ -75,7 +83,7 @@ export default async function GlossaryPage() {
           </p>
         </header>
 
-        <GlossaryClient terms={GLOSSARY_TERMS} dict={dict} />
+        <GlossaryClient terms={terms} dict={dict} />
 
         {/* Bottom Internal CTA */}
         <section className="p-7 rounded-3xl surface-bento flex flex-col sm:flex-row sm:items-center justify-between gap-5">
@@ -84,7 +92,10 @@ export default async function GlossaryPage() {
               Put Non-Custodial Settlement Into Production
             </h2>
             <p className="text-xs text-slate-300 max-w-xl leading-relaxed">
-              Model your monthly savings with our interactive 0.5% comparator or deploy a free merchant account in 30 seconds.
+              {applySettingsText(
+                "Model your monthly savings with our interactive {{fee_percent}} comparator or deploy a free merchant account in 30 seconds.",
+                settingsText
+              )}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 shrink-0">

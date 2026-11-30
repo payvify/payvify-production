@@ -4,7 +4,7 @@ const article: VerticalArticleBody = {
   slug: "accept-usdt-trc20-tron-merchant-guide",
   title: "How to accept USDT on TRON (TRC-20) and TRX as a merchant",
   excerpt:
-    "A practical guide to accepting USDT (TRC-20) and TRX on TRON: what customers pay in energy and bandwidth, how each payment is verified, how the 0.5% fee works and how to prevent wrong-network mistakes.",
+    "A practical guide to accepting USDT (TRC-20) and TRX on TRON: what customers pay in energy and bandwidth, how each payment is verified, how the {{fee_percent}} fee works and how to prevent wrong-network mistakes.",
   meta_title: "Accept USDT TRC-20 and TRX on TRON: Merchant Guide",
   meta_description:
     "Accept USDT TRC-20 and TRX on TRON straight to your wallet. Energy costs, payment checks, TRON addresses, the fee balance and common customer mistakes.",
@@ -15,7 +15,7 @@ const article: VerticalArticleBody = {
     "Many customers already hold USDT on TRON because exchanges commonly offer it as a withdrawal network, so accepting TRC-20 lets them pay from a wallet or an exchange without moving funds to another network first.",
     "A USDT transfer costs the sender energy, roughly $1 to $4 worth of TRX unless they have staked or rented energy, while plain TRX transfers are often free thanks to a daily bandwidth allowance; both costs vary.",
     "Payvify credits a TRC-20 payment only from the Transfer event in the receipt of the official USDT contract, and only once its block is solidified, about a minute after sending, so a failed transfer is never counted.",
-    "The whole TRON payment lands in your own address and 0.5% is added to your fee balance; at {{fee_limit}}, TRON payments pause until you pay the balance in USDC or USDT, while router and Solana payments keep working.",
+    "The whole TRON payment lands in your own address and {{fee_percent}} is added to your fee balance; at {{fee_limit}}, TRON payments pause until you pay the balance in USDC or USDT, while router and Solana payments keep working.",
   ],
   faqs: [
     {
@@ -39,9 +39,9 @@ const article: VerticalArticleBody = {
         "Any TRON account address you control: 34 characters, starting with T. Payvify checks its checksum when you save it, so a mistyped address is refused. With two-factor authentication on, changing it later needs a one-time code, and it helps to keep some TRX on it for refunds.",
     },
     {
-      question: "How is the 0.5% fee collected on TRON?",
+      question: "How is the {{fee_percent}} fee collected on TRON?",
       answer:
-        "The payment goes in full to your address and 0.5% of it is added to your Payvify fee balance. When the balance reaches {{fee_limit}}, TRON payments and the other fee-balance methods pause until you pay it in USDC or USDT from the dashboard. They turn back on when that payment confirms.",
+        "The payment goes in full to your address and {{fee_percent}} of it is added to your Payvify fee balance. When the balance reaches {{fee_limit}}, TRON payments and the other fee-balance methods pause until you pay it in USDC or USDT from the dashboard. They turn back on when that payment confirms.",
     },
     {
       question: "Can a customer reverse a TRON payment?",
@@ -77,7 +77,7 @@ const article: VerticalArticleBody = {
   schema_type: "TechArticle",
   content: `Many customers who pay in stablecoins hold their USDT on TRON. Exchanges commonly offer TRC-20 as a USDT withdrawal network, often with a low fee, so many balances end up there. If your checkout only takes cards, or only USDT on another network, those customers must move their money before they can pay, and some will give up.
 
-This guide is for store owners, freelancers and developers who want to accept USDT TRC-20 payments and TRX with Payvify. It covers network costs, how a payment is verified, how the 0.5% fee works on TRON and the mistakes customers make most often.
+This guide is for store owners, freelancers and developers who want to accept USDT TRC-20 payments and TRX with Payvify. It covers network costs, how a payment is verified, how the {{fee_percent}} fee works on TRON and the mistakes customers make most often.
 
 ## Why merchants add USDT on TRON
 
@@ -124,20 +124,20 @@ TRON blocks are produced by 27 elected Super Representatives. A block is solidif
 
 A TRON address has 34 characters and starts with \`T\`. Its checksum is verified when you save it, so a typo is refused instead of receiving your customers' money.
 
-A plain TRON transfer pays one recipient, so the whole payment goes to you and 0.5% is added to your fee balance: a $200 order adds $1. When the balance reaches {{fee_limit}}, which takes {{fee_limit_sales}} of such payments, TRON payments pause, together with Bitcoin, Litecoin, Dogecoin and native ETH, POL and BNB, until you pay the balance in USDC or USDT from the dashboard. They turn back on when that payment confirms. Router and Solana payments keep working, so check the balance before a busy period.
+A plain TRON transfer pays one recipient, so the whole payment goes to you and {{fee_percent}} is added to your fee balance: a $200 order adds {{fee_of:200}}. When the balance reaches {{fee_limit}}, which takes {{fee_limit_sales}} of such payments, TRON payments pause, together with Bitcoin, Litecoin, Dogecoin and native ETH, POL and BNB, until you pay the balance in USDC or USDT from the dashboard. They turn back on when that payment confirms. Router and Solana payments keep working, so check the balance before a busy period.
 
 ## Card processor, custodial gateway and Payvify
 
 | Item | Card processor | Custodial crypto gateway | Payvify |
 |---|---|---|---|
-| Fees | Typically a percentage plus a fixed fee | Often a percentage, sometimes plus conversion or withdrawal fees | 0.5% per payment, no monthly or setup fee |
+| Fees | Typically a percentage plus a fixed fee | Often a percentage, sometimes plus conversion or withdrawal fees | {{fee_percent}} per payment, no monthly or setup fee |
 | Who holds the money | The processor, until payout | The gateway, until you withdraw | Nobody: it lands in your wallet |
 | Chargebacks | Yes, often weeks after the sale | No card chargebacks | None: payments cannot be reversed |
 | Payout timing | On a schedule, often days | When you withdraw | No payout step |
 | Reserves and holds | Common for new or higher-risk merchants | Balances can be held during reviews | No Payvify balance to freeze |
 | Signup | Business checks and underwriting | Identity checks are usual | No identity documents |
 | Refunds | Back to the card through the processor | Often from your gateway balance | A new payment from your wallet |
-| Branding | Your checkout, within the processor's rules | Varies | Optional white-label: +0.5% until $20,000 settled, then free |
+| Branding | Your checkout, within the processor's rules | Varies | Optional white-label: +{{wl_surcharge}} until {{wl_free_threshold}} settled, then free |
 
 The flip side: nobody in the middle can reverse a payment for you. [Non-custodial vs custodial](/compare/non-custodial-vs-custodial) goes deeper.
 
@@ -167,15 +167,15 @@ curl -X POST https://payvify.io/api/v1/invoices \\
   }'
 \`\`\`
 
-The response is HTTP 201 with \`invoice_id\`, \`order_id\`, \`status\` (\`pending\`), \`payment_url\` and \`expires_at\`; invoices expire after 30 minutes by default. \`GET https://payvify.io/api/v1/invoices/<invoice_id>\` returns pending, confirming, paid or expired. Payvify makes up to five delivery attempts, and the dashboard keeps a delivery log with a resend button. See the [API docs](/docs), the [invoice lifecycle guide](/guides/rest-api-invoice-lifecycle-idempotent-checkout) and [webhook verification](/guides/hmac-sha256-webhook-verification-security-guide).
+The response is HTTP 201 with \`invoice_id\`, \`order_id\`, \`status\` (\`pending\`), \`payment_url\` and \`expires_at\`; invoices expire after {{invoice_expiry}} by default. \`GET https://payvify.io/api/v1/invoices/<invoice_id>\` returns pending, confirming, paid or expired. Payvify makes up to five delivery attempts, and the dashboard keeps a delivery log with a resend button. See the [API docs](/docs), the [invoice lifecycle guide](/guides/rest-api-invoice-lifecycle-idempotent-checkout) and [webhook verification](/guides/hmac-sha256-webhook-verification-security-guide).
 
 ## When to offer TRON, Solana or an EVM network
 
 Offer the networks your customers already use, ideally more than one.
 
 - **USDT on TRON** suits customers holding USDT on an exchange or in a TRON wallet, and accepts a plain transfer from either. The sender pays for energy; the fee goes to your fee balance.
-- **USDC, USDT or EURC on Solana** suits customers with a Solana wallet: very low network fees, about a second to count, and a single transaction, built by the checkout, that pays both you and the 0.5% fee. See [Solana](/networks/solana).
-- **USDC or USDT on Base, Polygon, Arbitrum One or BNB Smart Chain** goes through the PayvifyRouter contract, which sends you 99.5% and Payvify 0.5% in one transaction and counts in seconds. Because it is a contract call, the customer pays from a wallet they control, not by exchange withdrawal. See [Base](/networks/base) or [BNB Smart Chain](/networks/bnb-chain).
+- **USDC, USDT or EURC on Solana** suits customers with a Solana wallet: very low network fees, about a second to count, and a single transaction, built by the checkout, that pays both you and the {{fee_percent}} fee. See [Solana](/networks/solana).
+- **USDC or USDT on Base, Polygon, Arbitrum One or BNB Smart Chain** goes through the PayvifyRouter contract, which sends you {{net_percent}} and Payvify {{fee_percent}} in one transaction and counts in seconds. Because it is a contract call, the customer pays from a wallet they control, not by exchange withdrawal. See [Base](/networks/base) or [BNB Smart Chain](/networks/bnb-chain).
 - **TRX** suits customers who hold TRON's own coin. It is converted at the live rate, so its value moves with the market once you hold it. See [accept TRX](/accept/trx).
 
 Fix the coin but leave the network open, and customers pick the network their USDT is already on; a TRON pause then does not stop you getting paid. [Understanding USDC, USDT and EURC](/guides/understanding-stablecoins-usdc-usdt-eurc) compares the stablecoins.
@@ -213,7 +213,7 @@ One point is specific to stablecoins: Payvify cannot freeze a payment, but Tethe
 ## Next steps
 
 1. [Create an account](/register), add your TRON address and send a little TRX to it, to activate it and cover future refunds.
-2. Test with a small real payment: create a $1 invoice and pay it with USDC on Base or Solana, where the network fee is under a cent and the 0.5% fee is half a cent. The payment page, checks and webhook behave exactly as they do for customers.
+2. Test with a small real payment: create a $1 invoice and pay it with USDC on Base or Solana, where the network fee is under a cent and the {{fee_percent}} fee is {{fee_of:1,cents}}. The payment page, checks and webhook behave exactly as they do for customers.
 3. Estimate the fee on your volume with the [fee calculator](/#calculator).`,
 };
 

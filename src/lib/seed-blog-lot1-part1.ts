@@ -67,12 +67,12 @@ export const SEED_BLOG_LOT_1_PART_1: SeedBlogLot1Article[] = [
       {
         question: "How does non-custodial Layer-2 USDC settlement eliminate FX markups?",
         answer:
-          "USDC (USD Coin) and EURC (Euro Coin) are 1:1 fiat-backed digital dollars and euros that settle globally across Base, Arbitrum, and Polygon without passing through domestic card-issuing banks. A buyer in Tokyo, Sao Paulo, or London pays the exact 100.00 USDC invoice price with sub-cent (<$0.01) gas, and your wallet receives 99.50 USDC in 2 seconds with zero forced currency conversion.",
+          "USDC (USD Coin) and EURC (Euro Coin) are 1:1 fiat-backed digital dollars and euros that settle globally across Base, Arbitrum, and Polygon without passing through domestic card-issuing banks. A buyer in Tokyo, Sao Paulo, or London pays the exact 100.00 USDC invoice price with sub-cent (<$0.01) gas, and your wallet receives {{net_units:100,dp2}} USDC in 2 seconds with zero forced currency conversion.",
       },
       {
-        question: "Should merchants replace credit cards completely or add 0.5% crypto alongside cards?",
+        question: "Should merchants replace credit cards completely or add {{fee_percent}} crypto alongside cards?",
         answer:
-          "Most e-commerce and SaaS businesses keep domestic card rails while adding Payvify as a parallel 'Pay with USDC / USDT (Instant, Save 2%)' checkout option. Shifting even 25%–40% of international and high-ticket orders onto 0.5% non-custodial rails meaningfully expands annual operating margin and eliminates international card-decline friction.",
+          "Most e-commerce and SaaS businesses keep domestic card rails while adding Payvify as a parallel 'Pay with USDC / USDT (Instant, Save 2%)' checkout option. Shifting even 25%–40% of international and high-ticket orders onto {{fee_percent}} non-custodial rails meaningfully expands annual operating margin and eliminates international card-decline friction.",
       },
     ],
     sources: [
@@ -112,7 +112,7 @@ Ask an online founder what they pay to accept payments and almost everyone recit
 
 Once a transaction crosses a national border or currency boundary, legacy four-party card rails—comprising the **cardholder's issuing bank**, the **card network** (Visa, Mastercard, Amex), the **merchant acquirer / payment facilitator**, and **correspondent FX desks**—stack four additional fee layers onto that base rate. When finance teams audit their actual annual bank deposits against gross checkout volume (GMV), the **effective all-in cost of credit card processing typically lands between 4.85% and 6.90%**.
 
-Understanding every hidden fee component—and comparing those deductions line-by-line against [0.50% non-custodial Layer-2 stablecoin settlement](/compare/crypto-vs-cards-and-wires)—is one of the highest-leverage margin exercises an internet business can perform.
+Understanding every hidden fee component—and comparing those deductions line-by-line against [{{fee_percent,dp2}} non-custodial Layer-2 stablecoin settlement](/compare/crypto-vs-cards-and-wires)—is one of the highest-leverage margin exercises an internet business can perform.
 
 ## The Five Hidden Layers of Modern Card Acquiring Costs
 
@@ -155,11 +155,11 @@ On a business operating at a **20% net profit margin** before payment fees, reco
 
 ## Why Non-Custodial Layer-2 Architecture Compresses Costs by 90%
 
-How can [Payvify's smart contract routing architecture](/security) charge a flat **0.50%** (hard-capped at \`<=5.00%\` in immutable Solidity bytecode) when card processors require 3% to 7%? Because public Ethereum Layer-2 rollups—such as [Base](/networks/base), [Arbitrum One](/networks/arbitrum), and [Polygon](/networks/polygon)—eliminate four intermediary rent-seekers simultaneously:
+How can [Payvify's smart contract routing architecture](/security) charge a flat **{{fee_percent,dp2}}** (hard-capped at \`<=5.00%\` in immutable Solidity bytecode) when card processors require 3% to 7%? Because public Ethereum Layer-2 rollups—such as [Base](/networks/base), [Arbitrum One](/networks/arbitrum), and [Polygon](/networks/polygon)—eliminate four intermediary rent-seekers simultaneously:
 
 1. **Zero Issuing-Bank Interchange:** Roughly \`1.80%–2.40%\` of every credit card swipe goes to the buyer's bank to subsidize airline miles and unsecured consumer credit defaults. Stablecoins are **100% pre-funded bearer digital cash** (examined in our [Glossary](/glossary)), requiring zero credit underwriting.
 2. **Zero Chargeback Liability Insurance:** Card acquirers price systemic fraud and 120-day reversal risk into every honest merchant's fee. On-chain ERC-20 transfers verified via \`PayvifyRouter.sol\` achieve cryptographic finality in seconds—merchants still issue voluntary customer refunds whenever warranted (see our [Digital Goods Refund Policy Playbook](/guides/chargeback-free-digital-goods-refund-policy)), but zero \$25 bank dispute fines exist.
-3. **Zero Custodial Omnibus Treasury Overhead:** Because Payvify is strictly [non-custodial](/no-kyc-compliance), 99.5% of the buyer's USDC or USDT routes directly into your own \`0x\` wallet inside the buyer's transaction. There are no correspondent wire sweeps, no pooled hot-wallet insurance policies, and no manual payout queues.
+3. **Zero Custodial Omnibus Treasury Overhead:** Because Payvify is strictly [non-custodial](/no-kyc-compliance), {{net_percent}} of the buyer's USDC or USDT routes directly into your own \`0x\` wallet inside the buyer's transaction. There are no correspondent wire sweeps, no pooled hot-wallet insurance policies, and no manual payout queues.
 4. **Sub-Cent Rollup Execution (<\$0.01):** Post-EIP-4844 blob scaling reduced Layer-2 transaction fees from dollars to fractions of a penny (~**\$0.004** on Base and Arbitrum, paid by the buyer's wallet at checkout—see [Layer-2 Gas Fees Explained](/guides/layer-2-gas-fees-beginners-guide)).
 
 ## Auditing Your Own Effective Payment Rate in 10 Minutes
@@ -193,7 +193,7 @@ Before your next quarterly finance review, run a simple three-line audit on your
       "Payment facilitators (PayFacs) grant instant signup by deferring manual underwriting until AFTER you process volume—meaning your first viral product launch often triggers an automated payout freeze.",
       "Under standard custodial merchant terms, processors hold unilateral contractual authority to freeze 100% of unsettled balances for 90 to 180 days to cover theoretical future card chargebacks.",
       "Custodial crypto gateways suffer from the exact same omnibus freeze vector because customer payments land in the gateway's wallet first rather than yours.",
-      "True non-custodial routing (PayvifyRouter.sol and Direct P2P) settles 99.5% of every payment straight into your own 0x wallet in ~2 seconds—making intermediary balance freezes mathematically impossible.",
+      "True non-custodial routing (PayvifyRouter.sol and Direct P2P) settles {{net_percent}} of every payment straight into your own 0x wallet in ~2 seconds—making intermediary balance freezes mathematically impossible.",
     ],
     faqs: [
       {
@@ -214,7 +214,7 @@ Before your next quarterly finance review, run a simple three-line audit on your
       {
         question: "Can Payvify ever hold, delay, or freeze my settled USDC or USDT revenue?",
         answer:
-          "No. Payvify never holds private keys or intermediate holding pools. When a customer pays an invoice via PayvifyRouter.sol, 99.5% of the stablecoin transfers directly from the customer's wallet into your self-custody 0x wallet inside the exact same block. Even if Payvify's web servers went offline, your money is already in your wallet.",
+          "No. Payvify never holds private keys or intermediate holding pools. When a customer pays an invoice via PayvifyRouter.sol, {{net_percent}} of the stablecoin transfers directly from the customer's wallet into your self-custody 0x wallet inside the exact same block. Even if Payvify's web servers went offline, your money is already in your wallet.",
       },
     ],
     sources: [
@@ -284,8 +284,8 @@ In \`PayvifyRouter.sol\` (examined line-by-line in [Guide #16 on Smart Contract 
 
 ### 2. Pass-Through Execution Means Zero Custodial Possession
 During \`PayvifyRouter.processPayment\`, two \`SafeERC20.safeTransferFrom\` instructions execute atomically inside the buyer's transaction:
-- **\`99.50%\` (\`9950 bps\`)** transfers directly from \`payer\` -> \`merchantWallet\`.
-- **\`0.50%\` (\`50 bps\`)** transfers directly from \`payer\` -> \`treasuryWallet\`.
+- **\`{{net_percent,dp2}}\` (\`{{net_bps}} bps\`)** transfers directly from \`payer\` -> \`merchantWallet\`.
+- **\`{{fee_percent,dp2}}\` (\`{{fee_bps}} bps\`)** transfers directly from \`payer\` -> \`treasuryWallet\`.
 
 Before the transaction starts, \`PayvifyRouter\` holds \`\$0.00\`. After the transaction finishes 2 seconds later, \`PayvifyRouter\` still holds \`\$0.00\`, and your net revenue is already sitting inside your own hardware wallet or Safe multisig vault (configured via [Guide #1](/guides/what-is-non-custodial-wallet-setup-guide) and hardened via [Guide #5](/guides/treasury-wallet-security-anti-phishing-handbook)).
 
@@ -295,7 +295,7 @@ Even when a custodial processor stops short of a total 180-day freeze, "routine"
 - **Month 1–4 Cash Trapped:** \`\$18,000/month * 4 months = \$72,000\` of your earned revenue locked inside the processor's reserve ledger, plus ~\$20,000 in \`T+5\` transit float = **\$92,000 of frozen working capital**.
 - **Opportunity & Financing Drag:** Replacing \$92,000 of trapped working capital via venture debt or revenue-based financing at \`14%–18% APR\` costs an extra **\$12,880 to \$16,560/year**—on top of the processor's 3.5%–5.5% transaction fees!
 
-By contrast, routing B2B retainers, international carts, and annual software licenses through Payvify puts **\$119,400 of every \$120,000** directly into your self-custodial treasury immediately upon checkout.
+By contrast, routing B2B retainers, international carts, and annual software licenses through Payvify puts **{{net_of:120000}} of every \$120,000** directly into your self-custodial treasury immediately upon checkout.
 
 ## Building a Dual-Rail Resilient Treasury Posture
 
@@ -320,7 +320,7 @@ Treating payment routing with the same redundancy mindset that SRE teams apply t
     title:
       "B2B Stablecoin Settlement vs. SWIFT Wire Transfers: A 2026 Cost, Speed, and Liquidity Benchmark",
     excerpt:
-      "Cross-border SWIFT wires still lose 2 to 5 business days across correspondent nostro/vostro chains, $25–$65 in intermediary lifting fees, and 1.5%–3.5% FX spreads—whereas Layer-2 USDC and EURC settle 24/7/365 in 2 seconds at a flat 0.50% fee.",
+      "Cross-border SWIFT wires still lose 2 to 5 business days across correspondent nostro/vostro chains, $25–$65 in intermediary lifting fees, and 1.5%–3.5% FX spreads—whereas Layer-2 USDC and EURC settle 24/7/365 in 2 seconds at a flat {{fee_percent,dp2}} fee.",
     meta_title:
       "B2B Stablecoin Settlement vs. SWIFT Wire Transfers (2026 Benchmark)",
     meta_description:
@@ -337,7 +337,7 @@ Treating payment routing with the same redundancy mindset that SRE teams apply t
     key_takeaways: [
       "SWIFT is a messaging network, not a settlement layer: a cross-border B2B wire hops across 2 to 4 correspondent banks, incurring $25–$65 in unpredictable intermediary SHA/BEN lifting fees and 2–5 business days of transit delay.",
       "Weekend, bank-holiday, and 16:00 local cut-off blackouts mean B2B SWIFT rails are offline roughly 33% of every calendar week, versus 100% 24/7/365 uptime on Base, Arbitrum, and Polygon.",
-      "Correspondent FX desks routinely embed 150 to 300 basis points (1.5%–3.0%) of exchange-rate spread on non-G3 currency corridors—dwarfing Payvify's transparent 0.50% atomic routing fee.",
+      "Correspondent FX desks routinely embed 150 to 300 basis points (1.5%–3.0%) of exchange-rate spread on non-G3 currency corridors—dwarfing Payvify's transparent {{fee_percent,dp2}} atomic routing fee.",
       "Every settled Payvify B2B invoice produces an immutable 0x transaction hash and downloadable CSV tax ledger that reconciles faster than MT103 wire trace PDFs.",
     ],
     faqs: [
@@ -425,14 +425,14 @@ Let us benchmark two realistic B2B invoice sizes—a **\$2,500 monthly contracto
 | **Operating Hours** | Mon–Fri bank hours (~112 hrs/wk) | Dependent on local bank rails | **24/7/365** (168 hrs/wk, zero holidays) |
 | **Settlement Finality** | \`2 to 5 business days\` (\`T+2..T+5\`) | \`4 hours to 2 business days\` | **~1.5 to 2.5 seconds** |
 | **Sender + Lifting Wire Fees** | \$45 – \$90 flat per wire | \$8 – \$25 corridor fee | **<\$0.01 L2 network gas** |
-| **FX / Platform Percentage Cost** | \`1.50% – 3.00%\` bank FX spread | \`0.65% – 1.80%\` corridor fee | **\`0.50%\` flat** (zero FX conversion) |
-| **Net Received on \$2,500 Invoice** | \$2,380 – \$2,435 (\`3%–5% loss\`) | \$2,455 – \$2,478 | **\$2,487.50** (exact to the cent) |
-| **Net Received on \$25,000 Milestone** | \$24,185 – \$24,560 | \$24,550 – \$24,810 | **\$24,875.00** (instant in \`0x\` wallet) |
+| **FX / Platform Percentage Cost** | \`1.50% – 3.00%\` bank FX spread | \`0.65% – 1.80%\` corridor fee | **\`{{fee_percent,dp2}}\` flat** (zero FX conversion) |
+| **Net Received on \$2,500 Invoice** | \$2,380 – \$2,435 (\`3%–5% loss\`) | \$2,455 – \$2,478 | **{{net_of:2500}}** (exact to the cent) |
+| **Net Received on \$25,000 Milestone** | \$24,185 – \$24,560 | \$24,550 – \$24,810 | **{{net_of:25000,dp2}}** (instant in \`0x\` wallet) |
 | **Proof of Settlement** | Delayed MT103 PDF request | Proprietary internal receipt | **Public \`0x\` \`tx_hash\` in 2 seconds** |
 
 ## Why Stablecoins Provide Superior Treasury Optionality
 
-Notice a critical strategic distinction: when an international agency or software vendor receives **24,875.00 USDC** directly into its self-custodial wallet via Payvify (following our [Cross-Border Freelance & Agency Invoicing Playbook](/guides/cross-border-freelance-invoicing-usdc-workflow)), **the vendor chooses *when* and *how much* to convert into local fiat**:
+Notice a critical strategic distinction: when an international agency or software vendor receives **{{net_units:25000,dp2}} USDC** directly into its self-custodial wallet via Payvify (following our [Cross-Border Freelance & Agency Invoicing Playbook](/guides/cross-border-freelance-invoicing-usdc-workflow)), **the vendor chooses *when* and *how much* to convert into local fiat**:
 - Keep USD-denominated working capital in [USDC](/accept/usdc) (or Euro reserves in [EURC](/accept/eurc)) without suffering automatic forced conversion into depreciating local currencies.
 - Pay international subcontractors, cloud infrastructure, and vendor invoices directly on Layer-2 in 2 seconds for under \$0.01—skipping *both* inbound and outbound FX spreads!
 - Off-ramp only the exact slice needed for local payroll or domestic taxes once a month via institutional SEPA/ACH off-ramps at \`0.0%–0.1%\` wholesale rates, backed by clean [CPA-ready CSV exports](/guides/crypto-bookkeeping-csv-ledgers-tax-readiness).
@@ -441,7 +441,7 @@ Notice a critical strategic distinction: when an international agency or softwar
 
 In B2B accounts receivable, predictable precision matters almost as much as cost savings. When your ERP generates Invoice \`#INV-2026-409\` for **\$12,400.00**, Payvify's hosted checkout link (\`/pay/inv_...\`) encodes the exact atomic unit amount on-chain:
 1. The client's finance team pays \`12,400.00 USDC\` in one click (or scans the PDF QR code).
-2. \`PayvifyRouter.sol\` atomically delivers \`12,338.00 USDC\` (\`99.5%\`) to your corporate Safe multisig and \`62.00 USDC\` (\`0.5%\`) in platform routing fees.
+2. \`PayvifyRouter.sol\` atomically delivers \`{{net_units:12400,dp2}} USDC\` (\`{{net_percent}}\`) to your corporate Safe multisig and \`{{fee_units:12400,dp2}} USDC\` (\`{{fee_percent}}\`) in platform routing fees.
 3. Payvify dispatches an [HMAC-SHA256 signed webhook](/guides/hmac-sha256-webhook-verification-security-guide) marking \`#INV-2026-409\` **100% settled in full** within 3 seconds—even at 21:00 UTC on a Saturday evening before a quarterly books close.
 
 ## Working-Capital Velocity: How Eliminating \`T+4\` Wire Float Compounds Growth
@@ -471,7 +471,7 @@ Modern non-custodial infrastructure answers both with higher cryptographic rigor
     meta_title:
       "Crypto Checkout Economics for SaaS & Digital Goods ($10k-$250k/mo Model)",
     meta_description:
-      "Unit economics modeling at $10k, $50k, and $250k/month showing how 0.5% non-custodial crypto checkout protects SaaS and digital product net margins.",
+      "Unit economics modeling at $10k, $50k, and $250k/month showing how {{fee_percent}} non-custodial crypto checkout protects SaaS and digital product net margins.",
     focus_keyword: "crypto checkout economics for SaaS and digital goods",
     category: "E-Commerce & SaaS",
     tags: [
@@ -506,7 +506,7 @@ Modern non-custodial infrastructure answers both with higher cryptographic rigor
       {
         question: "How do SaaS teams handle recurring monthly plans with non-custodial crypto?",
         answer:
-          "Rather than risky unlimited ERC-20 pull allowances, high-performing SaaS products combine discounted Annual Prepaid USDC plans (capturing 12 months of LTV upfront at a single 0.5% fee) with automated Just-in-Time monthly renewal links and 72-hour grace periods (detailed in Guide #14).",
+          "Rather than risky unlimited ERC-20 pull allowances, high-performing SaaS products combine discounted Annual Prepaid USDC plans (capturing 12 months of LTV upfront at a single {{fee_percent}} fee) with automated Just-in-Time monthly renewal links and 72-hour grace periods (detailed in Guide #14).",
       },
     ],
     sources: [
@@ -545,7 +545,7 @@ Yet when founders examine their P&L statements, **payment infrastructure is freq
 2. **Digital Friendly Fraud & Card-Testing Disputes (\`0.8%–2.4%\`):** Stolen-card gangs target instant digital downloads to test card validity, while opportunistic buyers consume a digital asset and file a bank chargeback weeks later—costing 100% of principal plus a \$15–\$25 penalty.
 3. **Cross-Border False Declines & Involuntary Churn (\`8%–18% lost GMV\`):** Perfectly solvent engineers and founders in Latin America, Eastern Europe, Africa, and Southeast Asia routinely watch their domestic Visa/Mastercard debit cards get auto-declined by over-aggressive US/EU 3D-Secure filters.
 
-Because every basis point of payment leakage comes straight out of **net operating profit (EBITDA)**, plugging this leak via [0.50% non-custodial stablecoin settlement](/compare/payvify-vs-traditional-gateways) compounds exponentially as volume scales.
+Because every basis point of payment leakage comes straight out of **net operating profit (EBITDA)**, plugging this leak via [{{fee_percent,dp2}} non-custodial stablecoin settlement](/compare/payvify-vs-traditional-gateways) compounds exponentially as volume scales.
 
 ## Full Unit-Economics Model: \$10k, \$50k, and \$250k Monthly GMV
 

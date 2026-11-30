@@ -1,7 +1,8 @@
 import React from "react";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
+import { LOCALE_COOKIE_NAME, resolveLocale } from "@/i18n";
+import { getSettingsDictionary } from "@/i18n/server";
 import { AFFILIATE_REF_COOKIE, normalizeReferralCode } from "@/lib/affiliates";
 import { buildPageMetadata } from "@/lib/schema";
 import { JsonLd } from "@/components/JsonLd";
@@ -24,7 +25,7 @@ export default async function RegisterPage({
   const sp = await searchParams;
   const cookieStore = await cookies();
   const locale = resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
-  const dict = getDictionary(locale);
+  const dict = await getSettingsDictionary(locale);
   const initialRef = normalizeReferralCode(
     sp?.ref || cookieStore.get(AFFILIATE_REF_COOKIE)?.value || ""
   );

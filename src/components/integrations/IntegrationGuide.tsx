@@ -12,7 +12,8 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import type { IntegrationPageEntry, PluginRelease } from "@/lib/integrations/types";
-import { applySettingsTextDeep, type SettingsTextValues } from "@/lib/settings-text";
+import { applySettingsText, applySettingsTextDeep, type SettingsTextValues } from "@/lib/settings-text";
+import { withPausedPairsNote } from "@/lib/paused-pairs-text";
 import {
   INTEGRATION_CATEGORY_LABELS,
   INTEGRATION_METHOD_LABELS,
@@ -61,16 +62,18 @@ function SectionHeading({ id, children, lead }: { id: string; children: React.Re
  * code samples, coins, troubleshooting, limitations, FAQ and related links.
  * A server component; the only client code is the copy buttons.
  *
- * Entry text may quote super admin settings as tokens ({{fee_limit}}, see
- * settings-text.ts). They are replaced here, before anything is rendered or
- * put in the structured data, with `settingsText`: the current values, read
- * by the page with getSettingsTextValues().
+ * Entry text may quote super admin settings as tokens ({{fee_limit}},
+ * {{fee_percent}}, {{invoice_expiry}}, {{rail_count}}, see settings-text.ts).
+ * They are replaced here, before anything is rendered or put in the
+ * structured data, with `settingsText`: the current values, read by the page
+ * with getSettingsTextValues().
  */
 export function IntegrationGuide({
   entry: rawEntry,
   release,
   path,
   settingsText,
+  pausedRails,
   extraDownload,
   afterDownload,
 }: {
@@ -80,12 +83,26 @@ export function IntegrationGuide({
   path: string;
   /** The current super admin values the entry text quotes (getSettingsTextValues). */
   settingsText: SettingsTextValues;
+  /** The pairs the super admin has switched off (getPausedRailKeys), marked Paused in the coin grid. */
+  pausedRails?: readonly string[];
   /** More download options shown inside the download box. */
   extraDownload?: React.ReactNode;
   /** Shown right after the download box (for example the plugin source). */
   afterDownload?: React.ReactNode;
 }) {
-  const entry = applySettingsTextDeep(rawEntry, settingsText);
+  const withValues = applySettingsTextDeep(rawEntry, settingsText);
+  // Text that lists every pair a plugin supports ("22 network and coin
+  // pairs: ...") stays true of the plugin; while the super admin has pairs
+  // switched off, it is followed by the ones customers cannot choose now. The
+  // same text reaches the page and the structured data.
+  const paused = pausedRails ?? [];
+  const entry: IntegrationPageEntry = paused.length
+    ? {
+        ...withValues,
+        coinsNote: withPausedPairsNote(withValues.coinsNote, paused),
+        faqs: withValues.faqs.map((faq) => ({ ...faq, answer: withPausedPairsNote(faq.answer, paused) })),
+      }
+    : withValues;
   const automatic = updatesOrdersAutomatically(entry.method);
   // A page that passes its own download options (the single WooCommerce PHP
   // file) always shows the download box, even before a package is built.
@@ -267,7 +284,7 @@ export function IntegrationGuide({
 
         <section aria-labelledby="how-it-works" className="space-y-5">
           <SectionHeading id="how-it-works">How the payment flows</SectionHeading>
-          <PaymentFlowFigure name={entry.name} method={entry.method} category={entry.category} />
+          <PaymentFlowFigure name={entry.name} method={entry.method} category={entry.category} settingsText={settingsText} />
         </section>
 
         {entry.steps.length > 0 && (
@@ -343,7 +360,7 @@ export function IntegrationGuide({
           <SectionHeading id="coins" lead={entry.coinsNote ? <InlineText text={entry.coinsNote} /> : undefined}>
             Coins and networks
           </SectionHeading>
-          <CoinNetworkGrid settingsText={settingsText} />
+          <CoinNetworkGrid settingsText={settingsText} pausedRails={pausedRails} />
         </section>
 
         {entry.troubleshooting.length > 0 && (
@@ -426,8 +443,10 @@ export function IntegrationGuide({
             Start accepting crypto with {entry.name}
           </h2>
           <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
-            A Payvify account is free. You pay 0.5% per payment and nothing per month, and every payment goes straight to
-            your own wallet.
+            {applySettingsText(
+              "A Payvify account is free. You pay {{fee_percent}} per payment and nothing per month, and every payment goes straight to your own wallet.",
+              settingsText
+            )}
           </p>
           <p className="flex gap-2 text-xs text-slate-400 leading-relaxed max-w-2xl">
             <Info className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />

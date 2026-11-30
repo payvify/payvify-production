@@ -27,7 +27,7 @@ export const SEED_GUIDES_TRACK_2: SeedGuideDefinition[] = [
       "Each order stores its Payvify invoice_id, and a webhook is accepted only when its signed invoice_id, timestamp and amount match that order, which stops spoofed or replayed order completions.",
       "Testing end-to-end with a $1 order first lets you confirm firewall/CDN webhook reachability (?wc-api=wc_payvify_gateway) before enabling live USDC and USDT checkout.",
     ],
-    intro_markdown: `WordPress and [WooCommerce](/solutions/woocommerce) power millions of independent digital download shops, hardware brands, supplement stores, and international B2B catalogs—exactly the verticals most frequently hit by **sudden 10% credit-card rolling reserves**, **cross-border false declines**, and **\$25 friendly-fraud chargebacks**. Adding a non-custodial [USDC](/accept/usdc) and [USDT](/accept/usdt) payment option alongside your existing card gateway lets global and crypto-preferred shoppers check out at a **0.50% flat fee** while settling 99.5% of every order straight into your own EVM wallet before a single package leaves your warehouse.
+    intro_markdown: `WordPress and [WooCommerce](/solutions/woocommerce) power millions of independent digital download shops, hardware brands, supplement stores, and international B2B catalogs—exactly the verticals most frequently hit by **sudden 10% credit-card rolling reserves**, **cross-border false declines**, and **\$25 friendly-fraud chargebacks**. Adding a non-custodial [USDC](/accept/usdc) and [USDT](/accept/usdt) payment option alongside your existing card gateway lets global and crypto-preferred shoppers check out at a **{{fee_percent,dp2}} flat fee** while settling {{net_percent}} of every order straight into your own EVM wallet before a single package leaves your warehouse.
 
 Most WordPress crypto plugins suffer from two architectural flaws: either they act as custodial middlemen requiring weeks of KYB paperwork, or they ship bloated 15-megabyte React bundles that degrade Core Web Vitals (LCP and INP) across your entire storefront. Payvify takes the opposite engineering approach: our downloadable gateway at [\`/docs/woocommerce\`](/docs/woocommerce) is a **clean, self-contained, single-file PHP plugin** built directly on native WordPress HTTP and \`WC_Payment_Gateway\` APIs.
 
@@ -105,7 +105,7 @@ Understanding how Payvify's callback lifecycle maps to native WooCommerce status
 | **Block Confirming (\`confirming\`)** | Polled on hosted \`/pay/[id]\` | Remains \`pending\` / \`on-hold\` | Waits for chain finality threshold (2–3 blocks) |
 | **Webhook \`invoice.paid\`** | \`hash_equals()\` HMAC + invoice id, timestamp and amount match | \`processing\` (Physical) or \`completed\` (Virtual) | Records network, token amount, and explorer \`tx_hash\` |
 | **Duplicate / Replayed Webhook** | \`$order->is_paid()\` idempotency guard | No duplicate mutation (returns \`HTTP 200\`) | Safely ignored to prevent duplicate license emails |
-| **Window Elapsed (\`expired\`)** | 30-minute quote timer elapsed | WooCommerce stock hold released | Shopper can generate a fresh checkout attempt |
+| **Window Elapsed (\`expired\`)** | {{invoice_expiry,adj}} quote timer elapsed | WooCommerce stock hold released | Shopper can generate a fresh checkout attempt |
 
 ### Economic Impact on a \$50,000/Month WooCommerce Store
 Consider an international WordPress store selling \$100 average carts (\$50,000/month across 500 orders):
@@ -120,7 +120,7 @@ Consider an international WordPress store selling \$100 average carts (\$50,000/
       {
         question: "What happens if my WordPress server goes down for 2 minutes right when a customer pays?",
         answer:
-          "First, your money (99.5%) is already safely settled on-chain inside your own 0x wallet—server downtime never risks funds. Second, Payvify logs the failed webhook HTTP status inside /dashboard (and /admin), allowing you to click 'Resend Webhook' in one click as soon as WordPress is back online.",
+          "First, your money ({{net_percent}}) is already safely settled on-chain inside your own 0x wallet—server downtime never risks funds. Second, Payvify logs the failed webhook HTTP status inside /dashboard (and /admin), allowing you to click 'Resend Webhook' in one click as soon as WordPress is back online.",
       },
       {
         question: "Can I keep Stripe and PayPal enabled alongside Payvify on WooCommerce?",
@@ -168,7 +168,7 @@ Consider an international WordPress store selling \$100 average carts (\$50,000/
     id: "gde_t2_07_freelance_usdc_invoicing",
     slug: "cross-border-freelance-invoicing-usdc-workflow",
     title:
-      "International Freelance Invoicing With USDC: Replacing 5% SWIFT Wires With 0.5% Settlement",
+      "International Freelance Invoicing With USDC: Replacing 5% SWIFT Wires With {{fee_percent}} Settlement",
     subtitle:
       "A complete cross-border billing playbook for engineers, designers, and agencies: fee math vs. SWIFT/PayPal/Payoneer, client-friendly PDF invoice clauses, and instant 2-second settlement.",
     meta_title:
@@ -185,7 +185,7 @@ Consider an international WordPress store selling \$100 average carts (\$50,000/
     ],
     key_takeaways: [
       "Independent contractors and agencies billing internationally via PayPal, Payoneer, or correspondent SWIFT wires routinely lose 3.8% to 6.2% per invoice across platform fees, intermediary bank deductions ($25–$50), and hidden FX conversion spreads.",
-      "Invoicing in native Circle USDC on Base, Arbitrum One, or Polygon settles 99.5% of contract value into your own wallet in ~2 seconds—24/7/365, including Friday evenings and bank holidays.",
+      "Invoicing in native Circle USDC on Base, Arbitrum One, or Polygon settles {{net_percent}} of contract value into your own wallet in ~2 seconds—24/7/365, including Friday evenings and bank holidays.",
       "Embedding Payvify's 360px high-contrast PNG QR code and clickable /pay/[invoice_id] URL directly onto your standard PDF invoice gives corporate AP teams a familiar, auditable payment receipt.",
       "Offering a modest 1.5% 'Instant USDC Settlement Discount' on $5,000+ retainers motivates traditional clients to pay on-chain while still netting you +2.5% more than PayPal or cards.",
     ],
@@ -193,7 +193,7 @@ Consider an international WordPress store selling \$100 average carts (\$50,000/
 
 Worse still, fintech intermediary accounts frequently freeze large incoming freelance milestones for "routine source-of-funds review" right when rent or contractor payroll is due.
 
-Switching your cross-border billing workflow to **[USDC](/accept/usdc) via [Payvify Freelancer Mode](/solutions/freelancers)** cuts total routing cost to a flat **0.50%** (\$25.00 on a \$5,000 invoice), eliminates intermediary holds permanently, and gives your client's finance department an immutable block-explorer receipt tied to your exact invoice number. This guide provides the exact operational workflow, fee comparison math, and copy-paste client instructions to transition your retainers smoothly.`,
+Switching your cross-border billing workflow to **[USDC](/accept/usdc) via [Payvify Freelancer Mode](/solutions/freelancers)** cuts total routing cost to a flat **{{fee_percent,dp2}}** ({{fee_of:5000,dp2}} on a \$5,000 invoice), eliminates intermediary holds permanently, and gives your client's finance department an immutable block-explorer receipt tied to your exact invoice number. This guide provides the exact operational workflow, fee comparison math, and copy-paste client instructions to transition your retainers smoothly.`,
     steps: [
       {
         step_number: 1,
@@ -230,16 +230,16 @@ Highlighting that **Option A avoids \$40 SWIFT fees** (or offering a 1% fast-set
         title: "Embed Both the Clickable Link and QR Code Onto Your PDF Invoice",
         body_markdown: `Place the QR PNG in the bottom-right "Payment Instructions" box of your PDF invoice right beside a clickable hyperlink to \`https://payvify.io/pay/[invoice_id]\` (or your evergreen \`https://payvify.io/@username\` URL if you want the link to stay valid for 30+ days before the client opens the PDF!).
 
-**Pro Tip for Net-15 / Net-30 Corporate Invoices:** Fixed-price \`/pay/inv_...\` quotes use a 30-minute active rate window once generated, whereas **Open-Amount links** and your **\`/@username\` profile** let the client click the link 14 days later, lock the exact invoice amount when they are ready to sign, and pay immediately!`,
+**Pro Tip for Net-15 / Net-30 Corporate Invoices:** Fixed-price \`/pay/inv_...\` quotes use {{invoice_expiry,adj,a}} active rate window once generated, whereas **Open-Amount links** and your **\`/@username\` profile** let the client click the link 14 days later, lock the exact invoice amount when they are ready to sign, and pay immediately!`,
         verification:
           "Test clicking the hyperlink inside your exported PDF viewer to ensure no trailing punctuation broke the URL.",
       },
       {
         step_number: 5,
         title: "Verify On-Chain Receipt and Export Your Monthly Income CSV",
-        body_markdown: `The moment your client completes checkout, **99.5%** of the invoice lands directly in your \`0x\` wallet and the invoice row inside your **Net Income & Accounting Ledger** updates to \`paid\` with a clickable block-explorer receipt link (\`Basescan\` / \`Arbiscan\` / \`Polygonscan\`).
+        body_markdown: `The moment your client completes checkout, **{{net_percent}}** of the invoice lands directly in your \`0x\` wallet and the invoice row inside your **Net Income & Accounting Ledger** updates to \`paid\` with a clickable block-explorer receipt link (\`Basescan\` / \`Arbiscan\` / \`Polygonscan\`).
 
-Send your client a 1-line confirmation citing the public transaction hash for their corporate audit file, and click **Export CSV** at month-end to archive your gross, 0.5% fee, and net USD figures.`,
+Send your client a 1-line confirmation citing the public transaction hash for their corporate audit file, and click **Export CSV** at month-end to archive your gross, {{fee_percent}} fee, and net USD figures.`,
         verification:
           "Click the Explorer Receipt link in your dashboard ledger to verify the exact USDC transfer into your 0x address.",
       },
@@ -261,7 +261,7 @@ If a European client contracts you for **€4,000 EUR**, you have two frictionle
 2. Settle directly in **[Circle EURC](/accept/eurc)** on Base Mainnet, through \`PayvifyRouter\` once it lists EURC (until then the full amount reaches you and the fee goes on your fee balance), preserving exact 1:1 Euro parity from client treasury to your wallet.`,
     faqs: [
       {
-        question: "What if my corporate client sends invoices through a Net-15 approval workflow so a 30-minute fixed link would expire?",
+        question: "What if my corporate client sends invoices through a Net-15 approval workflow so {{invoice_expiry,adj,a}} fixed link would expire?",
         answer:
           "Use either an Open-Amount Payment Link ('Client Enters Amount') or your permanent /@username profile URL on Net-15/Net-30 PDF invoices! With both options, the client opens the link whenever their AP team approves the bill (even 20 days later), enters the exact invoice total + invoice number memo, locks the quote, and pays in 10 seconds.",
       },
@@ -278,7 +278,7 @@ If a European client contracts you for **€4,000 EUR**, you have two frictionle
       {
         question: "Is there any cap on single invoice size for large $25,000+ agency milestones?",
         answer:
-          "Payvify supports invoices up to $1,000,000 USD with zero custodial review holds because funds route peer-to-peer or atomically through PayvifyRouter.sol directly into your wallet.",
+          "Payvify supports invoices up to {{max_invoice}} USD with zero custodial review holds because funds route peer-to-peer or atomically through PayvifyRouter.sol directly into your wallet.",
       },
     ],
     sources: [
@@ -299,7 +299,7 @@ If a European client contracts you for **€4,000 EUR**, you have two frictionle
       { label: "Solutions for Freelancers", href: "/solutions/freelancers" },
       { label: "Solutions for Agencies", href: "/solutions/agencies" },
       { label: "Stablecoins vs. Cards & Wires", href: "/compare/crypto-vs-cards-and-wires" },
-      { label: "Accept USDC (0.5% Fee)", href: "/accept/usdc" },
+      { label: "Accept USDC ({{fee_percent}} Fee)", href: "/accept/usdc" },
     ],
     author_name: "Claire Moreau",
     author_role: "Head of Product Experience & SXO at Payvify",
@@ -327,9 +327,9 @@ If a European client contracts you for **€4,000 EUR**, you have two frictionle
       "A verified 0x payout wallet linked inside /dashboard",
     ],
     key_takeaways: [
-      "Every Payvify account automatically receives a clean public checkout profile at /@[username] backed by Next.js server rendering, verified trust badges, and direct 0.5% non-custodial wallet settlement.",
+      "Every Payvify account automatically receives a clean public checkout profile at /@[username] backed by Next.js server rendering, verified trust badges, and direct {{fee_percent}} non-custodial wallet settlement.",
       "Sharing /@username instead of pasting raw 42-character 0x strings in social bios eliminates copy-paste typos, lets payers attach structured reference notes, and generates verifiable explorer receipts.",
-      "Unlike Patreon, BuyMeACoffee, or Ko-fi (which deduct 5%–12% + card fees and enforce payout minimums), even a $5.00 Base or Polygon USDC contribution on /@username delivers $4.975 straight into your wallet in 2 seconds.",
+      "Unlike Patreon, BuyMeACoffee, or Ko-fi (which deduct 5%–12% + card fees and enforce payout minimums), even a $5.00 Base or Polygon USDC contribution on /@username delivers ${{net_units:5}} straight into your wallet in 2 seconds.",
       "Protecting personal privacy: /@username never exposes your home address, legal bank account name, or private API credentials—only your chosen handle, public bio, and checkout flow.",
     ],
     intro_markdown: `Pasting a bare \`0x71C7...976F\` wallet string into a GitHub README, X (Twitter) bio, YouTube description, or consulting proposal creates immediate friction for supporters and clients: *Which blockchain network do you monitor? Should they send USDC or USDT? How do they tell you which invoice or sponsorship slot the transfer was for?* Worse, sharing traditional PayPal.me or bank wire details publicly often exposes your legal residential name or banking metadata to strangers on the internet.
@@ -345,7 +345,7 @@ This guide shows you how to optimize your \`/@username\` profile for maximum tru
 
 Avoid vague bios like *"Send crypto here."* Instead, state **who you are** and **what payments this page accepts** so clients feel confident before locking an amount:
 - *Consultant Example:* \`Independent Cloud & Security Architect. Use this portal to settle invoice milestones, 60-minute architecture reviews ($250), or retainer deposits in USDC/USDT.\`
-- *Creator / OSS Example:* \`Maintainer of OpenIndex CLI. 99.5% of your USDC/USDT sponsorship settles directly on-chain to fund weekly releases and bug bounties.\``,
+- *Creator / OSS Example:* \`Maintainer of OpenIndex CLI. {{net_percent}} of your USDC/USDT sponsorship settles directly on-chain to fund weekly releases and bug bounties.\``,
         verification:
           "Click 'Save Public Bio' and open /@[your_username] in an incognito tab to inspect how the bio wraps on both desktop and mobile widths.",
       },
@@ -470,12 +470,12 @@ Public payment pages are protected by SQLite IP rate limiting (\`public_pay\`) s
     key_takeaways: [
       "Accepting 1:1 USD-pegged stablecoins (USDC/USDT) eliminates 95% of traditional crypto tax complexity because fair market value at receipt ($1.00) matches disposal value ($1.00), avoiding chaotic capital-gains swings between invoice and off-ramp.",
       "Non-custodial No-KYC onboarding (/no-kyc-compliance) removes third-party custodial delays—it does NOT exempt legitimate businesses from reporting ordinary commercial revenue in their local tax jurisdiction.",
-      "Payvify's 1-Click CSV Ledger Export records UTC timestamp, invoice ID, client order/memo reference, gross USD amount, deductible 0.5% protocol routing fee, net wallet inflow, chain, and immutable 0x transaction hash.",
+      "Payvify's 1-Click CSV Ledger Export records UTC timestamp, invoice ID, client order/memo reference, gross USD amount, deductible {{fee_percent}} protocol routing fee, net wallet inflow, chain, and immutable 0x transaction hash.",
       "Pairing your monthly Payvify CSV with your PDF invoices gives corporate auditors and CPAs cryptographic proof of revenue superior to mutable paper bank statements.",
     ],
     intro_markdown: `> **Important YMYL & Regulatory Notice:** Payvify provides non-custodial payment routing software and accounting export tools—not legal, tax, or certified public accounting (CPA) advice. Tax treatment of digital assets varies by jurisdiction; always review your ledger workflow with a qualified tax professional in your country of incorporation.
 
-Many CFOs and accountants hesitate at the phrase "crypto payments" because they picture tracking thousands of volatile Bitcoin or altcoin trades with fluctuating cost-basis lots every time the company pays a bill. **Invoicing in 1:1 fiat-backed stablecoins ([USDC](/accept/usdc), [USDT](/accept/usdt), or [EURC](/accept/eurc)) is fundamentally different.** When a client pays a \$2,000.00 invoice in USDC, you recognize \$2,000.00 of gross ordinary business income, record a \$10.00 (0.50%) payment-processing expense, and hold \$1,990.00 of 1:1 dollar-equivalent assets—with virtually zero unrealized price swing when you later off-ramp to your bank account!
+Many CFOs and accountants hesitate at the phrase "crypto payments" because they picture tracking thousands of volatile Bitcoin or altcoin trades with fluctuating cost-basis lots every time the company pays a bill. **Invoicing in 1:1 fiat-backed stablecoins ([USDC](/accept/usdc), [USDT](/accept/usdt), or [EURC](/accept/eurc)) is fundamentally different.** When a client pays a \$2,000.00 invoice in USDC, you recognize \$2,000.00 of gross ordinary business income, record {{fee_of:2000,dp2,a}} ({{fee_percent,dp2}}) payment-processing expense, and hold {{net_of:2000,dp2}} of 1:1 dollar-equivalent assets—with virtually zero unrealized price swing when you later off-ramp to your bank account!
 
 Even better, public EVM blockchains are the most transparent triple-entry accounting ledgers ever invented: every single settled Payvify invoice links to a permanent, timestamped cryptographic receipt on Basescan, Polygonscan, Arbiscan, or BscScan. Follow this 5-step monthly close checklist to hand your accountant a spotless set of books.`,
     steps: [
@@ -506,7 +506,7 @@ Each row in the exported CSV captures the complete double-entry audit tuple:
 - \`paid_at\` / \`created_at\` (ISO-8601 UTC timestamp)
 - \`invoice_id\` & \`order_id\` / \`description\`
 - \`base_amount\` (Gross Invoice Revenue)
-- \`fee_amount\` (0.50% Protocol Routing Fee — deductible merchant processing expense)
+- \`fee_amount\` ({{fee_percent,dp2}} Protocol Routing Fee — deductible merchant processing expense)
 - \`merchant_amount\` (Net Stablecoin Deposited to Your \`0x\` Wallet)
 - \`currency\`, \`network\`, \`merchant_wallet\`, \`payer_wallet\`, and \`tx_hash\``,
         verification:
@@ -514,11 +514,11 @@ Each row in the exported CSV captures the complete double-entry audit tuple:
       },
       {
         step_number: 4,
-        title: "Book Gross Revenue and the 0.5% Routing Fee Properly in Double-Entry Software",
-        body_markdown: `In Xero, QuickBooks, or standard IFRS/GAAP double-entry bookkeeping, avoid booking only the net \`99.5%\` deposit—record the gross sale and the processing fee separately just like Stripe or PayPal payouts:
+        title: "Book Gross Revenue and the {{fee_percent}} Routing Fee Properly in Double-Entry Software",
+        body_markdown: `In Xero, QuickBooks, or standard IFRS/GAAP double-entry bookkeeping, avoid booking only the net \`{{net_percent}}\` deposit—record the gross sale and the processing fee separately just like Stripe or PayPal payouts:
 - **Credit:** \`4000 — Sales / Consulting Revenue\` = **\$1,000.00**
-- **Debit:** \`6120 — Merchant Payment Processing Fees (Payvify 0.5%)\` = **\$5.00**
-- **Debit:** \`1050 — Digital Dollar Treasury (USDC - Base 0x...)\` = **\$995.00**
+- **Debit:** \`6120 — Merchant Payment Processing Fees (Payvify {{fee_percent}})\` = **{{fee_of:1000,dp2}}**
+- **Debit:** \`1050 — Digital Dollar Treasury (USDC - Base 0x...)\` = **{{net_of:1000,dp2}}**
 
 Setting up a dedicated "USDC Treasury Wallet" asset/bank account inside Xero or QuickBooks makes importing your monthly Payvify CSV identical to reconciling a USD bank feed.`,
         verification:
@@ -555,7 +555,7 @@ If your CPA uses automated Web3 sub-ledger software such as **Tres Finance**, **
           "No—and any site claiming otherwise is giving dangerous misinformation. Just like receiving physical cash or direct peer-to-peer payments, legitimate businesses and freelancers must report gross commercial income according to their local tax residence laws. Payvify's No-KYC architecture (/no-kyc-compliance) eliminates third-party custodial freezes and underwriting delays, while our CSV export makes lawful tax reporting effortless.",
       },
       {
-        question: "Is Payvify's 0.5% protocol routing fee tax-deductible as a business expense?",
+        question: "Is Payvify's {{fee_percent}} protocol routing fee tax-deductible as a business expense?",
         answer:
           "In virtually all standard tax jurisdictions (including IRS Schedule C / corporate filings, UK HMRC, and EU corporate tax frameworks), payment processing and smart-contract routing fees incurred to collect business revenue are ordinary and necessary deductible business expenses—confirm classification with your local CPA.",
       },
@@ -693,9 +693,9 @@ See how dramatic the cost and operational difference is when handling a \$100 or
 Many SaaS and digital-goods stores eliminate 90% of card fraud overnight with a simple **Risk-Tiered Checkout Rule**: allow credit cards on verified \$19/month plans, while requiring **Instant USDC / USDT Checkout** (or offering a **5% Instant Crypto Discount**) on high-fraud SKUs such as \$299 lifetime licenses, bulk API credit packs, gift cards, and orders from high-chargeback IP regions.`,
     faqs: [
       {
-        question: "Should I refund 100% of the invoice face value or 99.5%?",
+        question: "Should I refund 100% of the invoice face value or {{net_percent}}?",
         answer:
-          "Best-in-class merchants refund 100.0% of the customer's purchase price (absorbing the tiny 0.5% = $0.25 fee on a $50 item) when the issue was a product bug or satisfaction guarantee—building massive customer goodwill for pennies. For accidental duplicate/wrong-amount transfers caused by the buyer, deducting 0.5% + $0.01 gas is standard.",
+          "Best-in-class merchants refund 100.0% of the customer's purchase price (absorbing the tiny {{fee_percent}} = {{fee_of:50}} fee on a $50 item) when the issue was a product bug or satisfaction guarantee—building massive customer goodwill for pennies. For accidental duplicate/wrong-amount transfers caused by the buyer, deducting {{fee_percent}} + $0.01 gas is standard.",
       },
       {
         question: "Why do Stripe and PayPal keep their 2.9% + $0.30 fee even when I voluntarily refund a card buyer?",

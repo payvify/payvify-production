@@ -17,7 +17,7 @@ const entry: IntegrationPageEntry = {
     "Free Magento 2 module for USDC, USDT, Bitcoin, Ethereum, Solana and more, paid straight into your own wallet. Orders are invoiced once paid.",
   heroTitle: "Crypto payments for Magento 2",
   heroSubtitle:
-    "Install one module with a few bin/magento commands, paste two keys under Stores > Configuration, and your customers can pay with USDC, USDT, Bitcoin, Ethereum, Solana and more, across 22 network and coin pairs. Every payment goes straight to your own wallet.",
+    "Install one module with a few bin/magento commands, paste two keys under Stores > Configuration, and your customers can pay with USDC, USDT, Bitcoin, Ethereum, Solana and more, across {{rail_count}} network and coin pairs. Every payment goes straight to your own wallet.",
   summary:
     "You add a \"Pay with crypto\" payment method to your Magento checkout. When a customer places the order, it is saved as Pending Payment and the customer pays on the Payvify payment page. Once the payment is confirmed on the network, Magento creates the invoice, moves the order to Processing and sends the order and invoice emails by itself.",
   bestFor: [
@@ -207,7 +207,7 @@ const entry: IntegrationPageEntry = {
     {
       question: "What does it cost?",
       answer:
-        "The module is free. Payvify charges a fee per payment, 0.5% by default. On USDC and USDT paid through the Payvify router on Base, Polygon, Arbitrum One and BNB Smart Chain, and on Solana payments, the fee is split off in the same transaction. On Bitcoin, Litecoin, Dogecoin, TRON, native ETH, POL or BNB and direct transfers, the whole payment reaches you and the fee goes on your fee balance; those payments pause at {{fee_limit}} owed until you pay it.",
+        "The module is free. Payvify charges a fee per payment, {{fee_percent}} by default. On USDC and USDT paid through the Payvify router on Base, Polygon, Arbitrum One and BNB Smart Chain, and on Solana payments, the fee is split off in the same transaction. On Bitcoin, Litecoin, Dogecoin, TRON, native ETH, POL or BNB and direct transfers, the whole payment reaches you and the fee goes on your fee balance; those payments pause at {{fee_limit}} owed until you pay it.",
     },
     {
       question: "How do refunds work?",

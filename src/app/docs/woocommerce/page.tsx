@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { FileCode2 } from "lucide-react";
 import { WOOCOMMERCE_PLUGIN_PHP } from "@/lib/woocommerce-plugin";
 import { WOOCOMMERCE_DOCS_PATH, getIntegration, pluginReleaseFor } from "@/lib/integrations";
+import { getPausedRailKeys } from "@/lib/integrations/rail-status";
 import { MAINNET_RAILS } from "@/lib/rail-controls";
 import { buildPageMetadata } from "@/lib/schema";
 import { getSettingsTextValues } from "@/lib/settings-text-server";
@@ -18,7 +19,8 @@ import { IntegrationGuide } from "@/components/integrations/IntegrationGuide";
 
 /**
  * Rendered on each request: the guide quotes the super admin settings (the
- * fee balance limit), read from the database, which a build never touches.
+ * fee, the fee balance limit, the invoice window, the pairs switched on),
+ * read from the database, which a build never touches.
  */
 export const dynamic = "force-dynamic";
 
@@ -33,6 +35,9 @@ function releaseLine(version: string | undefined): string {
  * zip WordPress installs as it is, for stores priced in USD or EUR, every
  * network and coin pair, the Checkout block. The version comes from the
  * manifest and the pair count from MAINNET_RAILS, so neither goes stale.
+ * The count is the plugin's own list of pairs (its Coins offered setting),
+ * like the release notes, so it stays the same when the super admin switches
+ * a pair off; the page body says which pairs are on.
  * Title at most 50 characters (" | Payvify" still fits), description at most 155.
  */
 export function generateMetadata(): Metadata {
@@ -60,11 +65,11 @@ function phpPluginVersion(source: string): string | null {
   return match ? match[1] : null;
 }
 
-/** The guide quotes the fee balance limit as it is set in the super admin right now. */
+/** The guide quotes the super admin settings as they are right now. */
 export default async function WooCommerceDocsPage() {
   const entry = getIntegration("woocommerce");
   if (!entry) notFound();
-  const settingsText = await getSettingsTextValues();
+  const [settingsText, pausedRails] = await Promise.all([getSettingsTextValues(), getPausedRailKeys()]);
   const release = pluginReleaseFor(entry);
   const phpVersion = phpPluginVersion(WOOCOMMERCE_PLUGIN_PHP);
   const sourceLines = WOOCOMMERCE_PLUGIN_PHP.split("\n").length;
@@ -108,6 +113,7 @@ export default async function WooCommerceDocsPage() {
       release={release}
       path={WOOCOMMERCE_DOCS_PATH}
       settingsText={settingsText}
+      pausedRails={pausedRails}
       extraDownload={singleFile}
       afterDownload={source}
     />

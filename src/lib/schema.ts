@@ -1,5 +1,11 @@
 import type { Metadata } from "next";
 import { buildOgImagePath } from "./og";
+import {
+  WRITTEN_SETTINGS_TEXT_VALUES,
+  applySettingsText,
+  applySettingsTextDeep,
+  type SettingsTextValues,
+} from "./settings-text";
 
 export const SITE_BASE_URL = (
   process.env.NEXT_PUBLIC_APP_URL || "https://payvify.io"
@@ -108,6 +114,12 @@ export interface DefinedTermItem {
 }
 
 export interface SchemaGraphOptions {
+  /**
+   * The super admin values (getSettingsTextValues) that settings tokens in the
+   * graph ({{coin_count}}, {{fee_percent}}, ...) are replaced with. Without
+   * them the built-in values are used, so no raw token reaches a crawler.
+   */
+  settingsText?: SettingsTextValues;
   breadcrumbs?: BreadcrumbItem[];
   faqs?: FaqSchemaItem[];
   howTo?: {
@@ -228,15 +240,25 @@ export function buildPageMetadata(params: {
   section?: string;
   /** Keep the page out of search results (sign-in and similar pages). */
   noindex?: boolean;
+  /**
+   * The super admin values (getSettingsTextValues) for settings tokens in the
+   * title, description and keywords ({{fee_percent}}, ...). They are replaced
+   * before the title is shortened and the preview image is signed; without
+   * values the built-in ones are used, so no raw token reaches a crawler.
+   */
+  settingsText?: SettingsTextValues;
 }): Metadata {
   const normalizedPath = params.path.startsWith("/")
     ? params.path
     : `/${params.path}`;
   const fullUrl = `${SITE_BASE_URL}${normalizedPath === "/" ? "" : normalizedPath}`;
+  const values = params.settingsText ?? WRITTEN_SETTINGS_TEXT_VALUES;
+  const title = applySettingsText(params.title, values);
+  const keywords = params.keywords?.map((keyword) => applySettingsText(keyword, values));
   // Search results get the short title; social cards the full one.
-  const searchTitle = buildSearchTitle(params.title);
-  const socialTitle = stripBrandSuffix(params.title);
-  const description = clampDescription(params.description);
+  const searchTitle = buildSearchTitle(title);
+  const socialTitle = stripBrandSuffix(title);
+  const description = clampDescription(applySettingsText(params.description, values));
   const image = {
     url: buildOgImagePath(socialTitle, normalizedPath),
     width: 1200,
@@ -248,7 +270,7 @@ export function buildPageMetadata(params: {
     title: { absolute: searchTitle },
     description,
     ...(params.noindex ? { robots: { index: false, follow: true } } : {}),
-    keywords: params.keywords,
+    keywords,
     alternates: buildHreflangAlternates(
       normalizedPath,
       params.canonicalOverride
@@ -297,9 +319,12 @@ export function buildSchemaGraph(options: SchemaGraphOptions = {}): {
     itemList,
     definedTermSet,
     includeSoftwareApp = false,
-    feePercent = 0.5,
     softwareDownload,
+    settingsText = WRITTEN_SETTINGS_TEXT_VALUES,
   } = options;
+  // The fee quoted in the offers follows the super admin settings (through
+  // settingsText) unless the caller passes its own value.
+  const feePercent = options.feePercent ?? settingsText.feePercent;
 
   const orgId = `${SITE_BASE_URL}/#organization`;
   const websiteId = `${SITE_BASE_URL}/#website`;
@@ -370,7 +395,8 @@ export function buildSchemaGraph(options: SchemaGraphOptions = {}): {
       operatingSystem: "Web",
       provider: { "@id": orgId },
       featureList: [
-        "11 coins on 9 networks: USDC, USDT, EURC, ETH, POL, BNB, SOL, BTC, LTC, DOGE and TRX on Base, Polygon, Arbitrum One, BNB Smart Chain, Solana, Bitcoin, Litecoin, Dogecoin and TRON",
+        // The coins and networks switched on in the super admin, listed and counted.
+        "{{coin_count}} coins on {{network_count}} networks: {{coin_list}} on {{network_list}}",
         "Fee split inside the payment for USDC and USDT on EVM networks (PayvifyRouter contract), for EURC on Base only when the router lists it, and for every Solana coin",
         "Bitcoin, Litecoin, Dogecoin and TRON paid straight to the merchant's address, with the fee on a fee balance",
         "Multi-provider RPC failover across Base, Polygon, Arbitrum One, BNB Smart Chain, Solana, Bitcoin, Litecoin, Dogecoin and TRON",
@@ -665,8 +691,13 @@ export function buildSchemaGraph(options: SchemaGraphOptions = {}): {
     });
   }
 
-  return {
-    "@context": "https://schema.org",
-    "@graph": graph,
-  };
+  // Settings tokens anywhere in the graph (this file's own text, and FAQs or
+  // descriptions a page passes in) become the values set in the super admin.
+  return applySettingsTextDeep(
+    {
+      "@context": "https://schema.org" as const,
+      "@graph": graph,
+    },
+    settingsText
+  );
 }

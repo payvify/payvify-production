@@ -64,20 +64,27 @@ export const FEE_BADGE_LABEL: Record<FeeCollection, string> = {
   balance: "Fee on your balance",
 };
 
+/** The badge on a pair the super admin has switched off (see src/lib/integrations/rail-status.ts). */
+export const PAUSED_BADGE_LABEL = "Paused";
+
+/** The sentence the coin grid adds to its legend while at least one pair is paused. */
+export const PAUSED_LEGEND = `${PAUSED_BADGE_LABEL}: Payvify has switched this pair off for now, so customers cannot choose it until it is switched back on.`;
+
 function joinInEnglish(items: readonly string[]): string {
   if (items.length <= 1) return items.join("");
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
 /**
- * The note under the coin grid that explains each badge. The fee balance
- * limit is written as the {{fee_limit}} settings token: CoinNetworkGrid
- * replaces it with the limit set in the super admin (settings-text.ts).
+ * The note under the coin grid that explains each badge. The fee is written
+ * as the {{fee_percent}} and {{net_percent}} settings tokens and the fee
+ * balance limit as {{fee_limit}}: CoinNetworkGrid replaces them with the
+ * values set in the super admin (settings-text.ts).
  */
 export function feeLegend(groups: readonly NetworkCoins[] = coinsByNetwork()): string {
   const parts = [
-    `${FEE_BADGE_LABEL.split}: the 0.5% is split off inside the same transaction, so you receive 99.5%.`,
-    `${FEE_BADGE_LABEL.balance}: you receive the full amount and the 0.5% is added to your fee balance; when it reaches {{fee_limit}}, those coins pause until you pay it in USDC or USDT from the dashboard.`,
+    `${FEE_BADGE_LABEL.split}: the {{fee_percent}} is split off inside the same transaction, so you receive {{net_percent}}.`,
+    `${FEE_BADGE_LABEL.balance}: you receive the full amount and the {{fee_percent}} is added to your fee balance; when it reaches {{fee_limit}}, those coins pause until you pay it in USDC or USDT from the dashboard.`,
   ];
   const conditional = splitWhenListedCoins(groups);
   if (conditional.length === 1) {

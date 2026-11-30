@@ -6,7 +6,8 @@ import { redirect } from "next/navigation";
 import { Clock, FileText, Link2, UserCheck } from "lucide-react";
 import { getMerchantContext } from "@/lib/merchant-scope";
 import { getRuntimeConfig } from "@/lib/runtime-config";
-import { LOCALE_COOKIE_NAME, getDictionary, resolveLocale } from "@/i18n";
+import { LOCALE_COOKIE_NAME, resolveLocale } from "@/i18n";
+import { getSettingsDictionary } from "@/i18n/server";
 import {
   DashboardPageFrame,
   DashboardPageHeader,
@@ -80,7 +81,7 @@ export default async function PaymentLinksPage() {
   }
 
   const cookieStore = await cookies();
-  const dict = getDictionary(resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value));
+  const dict = await getSettingsDictionary(resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value));
   const appBaseUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://payvify.io").replace(/\/+$/, "");
   const username = ctx.auth.user.username;
   const profileUrl = `${appBaseUrl}/@${encodeURIComponent(username)}`;

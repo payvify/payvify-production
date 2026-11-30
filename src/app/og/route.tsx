@@ -1,5 +1,13 @@
 import { ImageResponse } from "next/og";
 import { normalizeOgText, verifyOgText } from "@/lib/og";
+import { applySettingsText, hasSettingsTokens } from "@/lib/settings-text";
+import { getSettingsTextValues } from "@/lib/settings-text-server";
+
+// A card's text is in its address, so a card is the same for as long as its
+// address is: kept for a day by browsers and a month by the CDN.
+const CARD_CACHE_CONTROL = "public, max-age=86400, s-maxage=2592000, stale-while-revalidate=86400";
+// A card drawn with super admin values (below) is kept for minutes only.
+const SETTINGS_CARD_CACHE_CONTROL = "public, max-age=300, s-maxage=600, stale-while-revalidate=300";
 
 /**
  * 1200x630 social preview card with the page's title (see lib/og.ts). An
@@ -9,8 +17,16 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const given = normalizeOgText(url.searchParams.get("t") || "", url.searchParams.get("k") || "");
   const valid = given.title.length > 0 && verifyOgText(given.title, given.kicker, url.searchParams.get("s") || "");
-  const title = valid ? given.title : "Non-custodial crypto payments for merchants";
-  const kicker = valid ? given.kicker : "Payvify";
+  const signedTitle = valid ? given.title : "Non-custodial crypto payments for merchants";
+  const signedKicker = valid ? given.kicker : "Payvify";
+  // Pages give their titles with the super admin values already in them
+  // (buildPageMetadata replaces the settings tokens before it signs a title),
+  // so a new fee gives a new address and a new card. A signed title that still
+  // holds a token is drawn with the current values instead of showing it raw.
+  const settingsText =
+    hasSettingsTokens(signedTitle) || hasSettingsTokens(signedKicker) ? await getSettingsTextValues() : null;
+  const title = settingsText ? applySettingsText(signedTitle, settingsText) : signedTitle;
+  const kicker = settingsText ? applySettingsText(signedKicker, settingsText) : signedKicker;
   const titleSize = title.length > 80 ? 50 : title.length > 52 ? 58 : 68;
 
   const image = new ImageResponse(
@@ -87,6 +103,6 @@ export async function GET(request: Request) {
     ),
     { width: 1200, height: 630 }
   );
-  image.headers.set("Cache-Control", "public, max-age=86400, s-maxage=2592000, stale-while-revalidate=86400");
+  image.headers.set("Cache-Control", settingsText ? SETTINGS_CARD_CACHE_CONTROL : CARD_CACHE_CONTROL);
   return image;
 }

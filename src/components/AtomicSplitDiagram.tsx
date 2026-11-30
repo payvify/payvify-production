@@ -12,6 +12,7 @@ import {
   ArrowUpRight,
   Zap,
 } from "lucide-react";
+import { useSettingsText } from "./SettingsTextProvider";
 
 export interface AtomicSplitDiagramLabels {
   modeLayer2: string;
@@ -62,22 +63,30 @@ const DEFAULT_LABELS: AtomicSplitDiagramLabels = {
 };
 
 interface AtomicSplitDiagramProps {
+  /** The fee in percent; the platform fee set in the super admin when left out. */
   feePercent?: number;
   labels?: Partial<AtomicSplitDiagramLabels>;
 }
 
+/** "0.5", "99.5", "0.75", "1": up to two decimals, no trailing zeros. */
+function percentNumber(value: number): string {
+  return String(Math.round(value * 100) / 100);
+}
+
 export function AtomicSplitDiagram({
-  feePercent = 0.5,
+  feePercent,
   labels,
 }: AtomicSplitDiagramProps) {
   const t = { ...DEFAULT_LABELS, ...labels };
+  const { values } = useSettingsText();
   const [flowMode, setFlowMode] = useState<"layer2" | "solana" | "direct">(
     "layer2"
   );
   const [motionPaused, setMotionPaused] = useState(false);
 
-  const merchantPct = Math.max(0, 100 - feePercent).toFixed(1);
-  const feePct = feePercent.toFixed(1);
+  const fee = Math.min(100, Math.max(0, Number.isFinite(feePercent) ? Number(feePercent) : values.feePercent));
+  const merchantPct = percentNumber(100 - fee);
+  const feePct = percentNumber(fee);
 
   const isLayer2 = flowMode === "layer2";
   const isSolana = flowMode === "solana";
@@ -197,7 +206,7 @@ export function AtomicSplitDiagram({
             viewBox="0 0 900 248"
             className="w-full h-auto select-none"
             role="img"
-            aria-label="Payvify Non-Custodial Atomic Split Settlement Flow from Buyer Wallet through PayvifyRouter Smart Contract to Merchant Wallet (99.5%) and Protocol Fee (0.5%)"
+            aria-label={`Payvify Non-Custodial Atomic Split Settlement Flow from Buyer Wallet through PayvifyRouter Smart Contract to Merchant Wallet (${merchantPct}%) and Protocol Fee (${feePct}%)`}
           >
             <defs>
               <linearGradient

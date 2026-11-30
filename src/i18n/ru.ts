@@ -52,7 +52,7 @@ export const ru: TranslationDictionary = {
   },
   hero: {
     badge: "Некастодиальный криптоплатежный шлюз для мерчантов",
-    title: "Принимайте USDC, USDT, SOL и BTC по всему миру без посредников под 0.5%",
+    title: "Принимайте USDC, USDT, SOL и BTC по всему миру без посредников под {{fee_percent}}",
     subtitle:
       "Атомарная маршрутизация платежей напрямую с кошелька покупателя на ваш кошелек в сетях Base, Solana, Bitcoin, TRON, Polygon, Arbitrum, BNB Smart Chain, Litecoin и Dogecoin. Без чарджбэков, заморозок и кастодиальных рисков.",
     ctaPrimary: "Создать Аккаунт Мерчанта",
@@ -69,7 +69,7 @@ export const ru: TranslationDictionary = {
       "Каждый уровень Payvify спроектирован так, чтобы исключить хранение чужих средств, карточные чарджбэки и сбои одиночных RPC-узлов.",
     custodyTitle: "Атомарное расщепление без хранения средств",
     custodyDesc:
-      "PayvifyRouter.sol направляет 99.5% суммы напрямую на ваш аппаратный или мультисиг 0x-кошелек и 0.5% протоколу в одной атомарной транзакции.",
+      "PayvifyRouter.sol направляет {{net_percent}} суммы напрямую на ваш аппаратный или мультисиг 0x-кошелек и {{fee_percent}} протоколу в одной атомарной транзакции.",
     custodyHeldLabel: "Баланс средств на хранении у Payvify",
     noKycTitle: "Старт без KYC / KYB + Реальная AML-гигиена",
     noKycDesc:
@@ -119,16 +119,16 @@ export const ru: TranslationDictionary = {
     ctaCustody: "Некастодиально против кастодиально",
   },
   calculator: {
-    heading: "Интерактивный Компаратор Комиссии 0.5% и Экономии",
+    heading: "Интерактивный Компаратор Комиссии {{fee_percent}} и Экономии",
     subheading:
-      "Измените ежемесячный оборот ползунком или введите сумму вручную, чтобы сравнить Payvify (0.5%) с карточным эквайрингом (2.9% + $0.30) и международными SWIFT-шлюзами (~4.5%).",
+      "Измените ежемесячный оборот ползунком или введите сумму вручную, чтобы сравнить Payvify ({{fee_percent}}) с карточным эквайрингом (2.9% + $0.30) и международными SWIFT-шлюзами (~4.5%).",
     monthlyVolume: "Ежемесячный оборот платежей (USD)",
     directVolumeInputLabel: "Точный месячный оборот в USD",
     avgOrderValue: "Средний чек заказа",
     legacyCardLabel: "Карточный эквайринг (2.9% + $0.30)",
     custodialCryptoLabel: "Кастодиальный крипто-шлюз (1.5%)",
     wireCrossBorderLabel: "Международные переводы / FX (~4.5%)",
-    payvifyLabel: "Некастодиальный роутер Payvify (0.5%)",
+    payvifyLabel: "Некастодиальный роутер Payvify ({{fee_percent}})",
     payvifySubnote: "Мгновенно напрямую в кошелек · 0 чарджбэков",
     cardSubnote: "Удерживаемые резервы + риск штрафов $15-$25 за чарджбэк",
     wireSubnote: "Задержка расчетов 2-5 рабочих дней + валютный спред",
@@ -164,7 +164,7 @@ export const ru: TranslationDictionary = {
     modeDeveloper: "Разработчик и Магазины",
     onboardingTitle: "Выберите основной режим работы",
     onboardingDesc:
-      "Оба режима используют единую базу счетов, кошельков и смарт-роутер 0.5%. Переключайтесь в 1 клик в любое время.",
+      "Оба режима используют единую базу счетов, кошельков и смарт-роутер {{fee_percent}}. Переключайтесь в 1 клик в любое время.",
     useFreelancerBtn: "Режим Фрилансера (No-Code)",
     useDeveloperBtn: "Режим Разработчика и API",
     dismissBanner: "Скрыть",
@@ -218,7 +218,7 @@ export const ru: TranslationDictionary = {
       "Трехфакторная проверка учетных данных защищает ваши вебхуки и кошельки выплат.",
     registerTitle: "Регистрация Некастодиального Аккаунта Мерчанта",
     registerSubtitle:
-      "Начните принимать USDC и USDT в 5 сетях за 60 секунд без сложных проверок.",
+      "Начните принимать USDC и USDT в 6 сетях за 60 секунд без сложных проверок.",
     usernameLabel: "Имя пользователя",
     passwordLabel: "Мастер-пароль",
     personalKeyLabel: "Персональный ключ доступа (pvf_user_...)",
@@ -355,7 +355,7 @@ export const ru: TranslationDictionary = {
     badge: "Рецензируемая библиотека финтеха и безопасности",
     heading: "Экономика некастодиальных платежей и криптографические исследования",
     subheading:
-      "Аналитические разборы и финансовые расчеты: скрытые комиссии карт, FX-спреды и SWIFT против расчетов в стейблкоинах Layer-2 под 0.5%.",
+      "Аналитические разборы и финансовые расчеты: скрытые комиссии карт, FX-спреды и SWIFT против расчетов в стейблкоинах Layer-2 под {{fee_percent}}.",
     searchPlaceholder:
       "Поиск статей (эквайринг, SWIFT, чарджбэки, EURC, PayvifyRouter)...",
     allCategories: "Все",
@@ -388,10 +388,10 @@ export const ru: TranslationDictionary = {
   affiliates: {
     referralCodeOptionalLabel: "Реферальный код партнера (необязательно)",
     adminTabLabel: "Партнеры и выплаты",
-    dashboardTab: "Партнерская программа (20%)",
+    dashboardTab: "Партнерская программа ({{affiliate_share}})",
     panelHeading: "Партнерские ссылки и начисления в стейблкоинах",
     panelSubheading:
-      "Получайте 20% от комиссии протокола Payvify с каждого оплаченного инвойса приглашенных мерчантов в сетях EVM, Solana и Bitcoin — с выплатой напрямую на ваш кошелек от $10.00.",
+      "Получайте {{affiliate_share}} от комиссии протокола Payvify с каждого оплаченного инвойса приглашенных мерчантов в сетях EVM, Solana и Bitcoin — с выплатой напрямую на ваш кошелек от {{affiliate_min_payout,dp2}}.",
     programTermsLink: "Условия партнерской программы",
     landingLinkLabel: "Основная реферальная ссылка",
     directSignupLinkLabel: "Прямая ссылка на регистрацию",
@@ -405,7 +405,7 @@ export const ru: TranslationDictionary = {
     thresholdReadyBadge: "Готово к выплате",
     payoutSettingsTitle: "Кошелек для получения партнерских выплат",
     payoutSettingsDesc:
-      "Выберите сеть и укажите ваш некастодиальный адрес для получения USDC или USDT при достижении порога $10.00.",
+      "Выберите сеть и укажите ваш некастодиальный адрес для получения USDC или USDT при достижении порога {{affiliate_min_payout,dp2}}.",
     payoutNetworkLabel: "Сеть выплаты",
     payoutAssetLabel: "Токен выплаты",
     payoutAddressLabel: "Адрес кошелька",
@@ -415,15 +415,15 @@ export const ru: TranslationDictionary = {
     payoutHistoryHeading: "История партнерских выплат",
     emptyCommissions: "Начислений пока нет. Поделитесь реферальной ссылкой с мерчантами.",
     emptyPayouts: "Завершенных партнерских выплат пока нет.",
-    heroBadge: "Некастодиальная партнерская программа · 20% от комиссии протокола",
-    heroTitle: "Партнерская программа Payvify: Зарабатывайте 20% в USDC и USDT",
+    heroBadge: "Некастодиальная партнерская программа · {{affiliate_share}} от комиссии протокола",
+    heroTitle: "Партнерская программа Payvify: Зарабатывайте {{affiliate_share}} в USDC и USDT",
     heroSubtitle:
-      "Рекомендуйте Payvify SaaS-проектам, магазинам WooCommerce, агентствам и фрилансерам. Получайте регулярную долю от каждого расчета в сетях EVM Layer-2, Solana и Bitcoin с единым порогом выплаты $10.",
+      "Рекомендуйте Payvify SaaS-проектам, магазинам WooCommerce, агентствам и фрилансерам. Получайте регулярную долю от каждого расчета в сетях EVM Layer-2, Solana и Bitcoin с единым порогом выплаты {{affiliate_min_payout}}.",
     heroCtaPrimary: "Создать партнерский аккаунт",
     heroCtaSecondary: "Открыть панель рефералов",
     calcHeading: "Интерактивный калькулятор дохода партнера",
     calcSubheading:
-      "Оцените ваш ежемесячный и годовой доход в USDC при стандартной доле 20% от протокольной комиссии 0.50%.",
+      "Оцените ваш ежемесячный и годовой доход в USDC при стандартной доле {{affiliate_share}} от протокольной комиссии {{fee_percent,dp2}}.",
     calcMerchantsLabel: "Активные приглашенные мерчанты",
     calcVolumeLabel: "Средний месячный оборот мерчанта",
     calcGrossVolumeLabel: "Суммарный оборот рефералов",
@@ -441,7 +441,7 @@ export const ru: TranslationDictionary = {
     merchantOnboarding: "Регистрация мерчанта",
     merchantDashboard: "Панель управления",
     wooPlugin: "Плагин WooCommerce",
-    affiliatesLink: "Партнерская программа (20%)",
+    affiliatesLink: "Партнерская программа ({{affiliate_share}})",
     researchBlog: "Исследовательский блог",
     guidesLink: "Практические руководства (/guides)",
     glossaryLink: "Глоссарий криптоплатежей",

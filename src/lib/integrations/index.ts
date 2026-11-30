@@ -40,12 +40,15 @@ export const WOOCOMMERCE_DOCS_PATH = "/docs/woocommerce";
  * file under ./platforms. Pure data: safe to import from client components,
  * but prefer server components (the entries carry long code samples).
  *
- * The fee balance limit is written as the {{fee_limit}} settings token (see
- * settings-text.ts), never as an amount: the guide page (IntegrationGuide)
- * replaces it with the limit set in the super admin. The hub, the llms files
- * and the dashboard show name, heroTitle, heroSubtitle, metaDescription,
- * summary, requirements and limitations without the guide page, so those
- * fields hold no tokens (tests/integrations-pages.test.ts checks it).
+ * Values set in the super admin are written as settings tokens (see
+ * settings-text.ts), never as amounts: {{fee_limit}}, {{fee_percent}},
+ * {{invoice_expiry}}, {{rail_count}}. Every place that shows entry text
+ * replaces them with the current values: the guide page (IntegrationGuide),
+ * the hub (heroTitle, heroSubtitle, metaDescription) and llms.txt and
+ * llms-full.txt (metaDescription, summary, requirements, limitations), whose
+ * routes pass their whole text through applySettingsText. The dashboard and
+ * the footer show only name, method, difficulty and time, and metadata uses
+ * metaTitle: those fields hold no tokens (tests/integrations-pages.test.ts).
  */
 export const INTEGRATION_ENTRIES: readonly IntegrationPageEntry[] = [
   // E-commerce plugins
@@ -192,10 +195,14 @@ export function integrationGroupOf(entry: Pick<IntegrationPageEntry, "category">
   return INTEGRATION_GROUPS.find((g) => g.categories.includes(entry.category));
 }
 
-export function integrationsInGroup(groupId: IntegrationGroupId): IntegrationPageEntry[] {
+/** The entries of one hub group; `entries` lets the hub pass entries whose tokens it has replaced. */
+export function integrationsInGroup(
+  groupId: IntegrationGroupId,
+  entries: readonly IntegrationPageEntry[] = INTEGRATION_ENTRIES
+): IntegrationPageEntry[] {
   const group = INTEGRATION_GROUPS.find((g) => g.id === groupId);
   if (!group) return [];
-  return INTEGRATION_ENTRIES.filter((e) => group.categories.includes(e.category));
+  return entries.filter((e) => group.categories.includes(e.category));
 }
 
 // ---------------------------------------------------------------------------

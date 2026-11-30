@@ -1,6 +1,7 @@
 import React from "react";
 import { ArrowDown, ArrowRight } from "lucide-react";
 import type { IntegrationCategory, IntegrationMethod } from "@/lib/integrations/types";
+import { applySettingsText, type SettingsTextValues } from "@/lib/settings-text";
 
 interface FlowNode {
   title: string;
@@ -56,9 +57,13 @@ export function flowNodesFor(method: IntegrationMethod, category: IntegrationCat
   ];
 }
 
-/** The fee sentence under the flow of every plugin and API page. */
+/**
+ * The fee sentence under the flow of every plugin and API page. It quotes
+ * the platform fee as the {{fee_percent}} settings token: PaymentFlowFigure
+ * replaces it with the fee set in the super admin (settings-text.ts).
+ */
 export const FLOW_FEE_CAPTION =
-  "The 0.5% fee is split off inside the payment for USDC and USDT on the EVM networks and for every Solana coin; on Bitcoin, Litecoin, Dogecoin, TRON and the native coins ETH, POL and BNB you receive the full amount and the fee is added to your fee balance. EURC on Base is split inside the payment only when the Payvify router contract lists EURC; otherwise its fee goes on your fee balance too.";
+  "The {{fee_percent}} fee is split off inside the payment for USDC and USDT on the EVM networks and for every Solana coin; on Bitcoin, Litecoin, Dogecoin, TRON and the native coins ETH, POL and BNB you receive the full amount and the fee is added to your fee balance. EURC on Base is split inside the payment only when the Payvify router contract lists EURC; otherwise its fee goes on your fee balance too.";
 
 const TONE_CLASS: Record<FlowNode["tone"], string> = {
   neutral: "border-white/[0.1] bg-carbon-900",
@@ -80,16 +85,19 @@ const NUMBER_CLASS: Record<FlowNode["tone"], string> = {
  * "How the payment flows": customer, Payvify payment page, the merchant's
  * wallet, the signal back, the order. An ordered list, so the sequence is
  * announced by screen readers; the arrows are decorative. Pure CSS layout:
- * nothing moves after the page loads.
+ * nothing moves after the page loads. `settingsText` holds the current super
+ * admin values (getSettingsTextValues on the server) for the fee caption.
  */
 export function PaymentFlowFigure({
   name,
   method,
   category,
+  settingsText,
 }: {
   name: string;
   method: IntegrationMethod;
   category: IntegrationCategory;
+  settingsText: SettingsTextValues;
 }) {
   const nodes = flowNodesFor(method, category);
   const captionId = `flow-caption-${method}`;
@@ -127,7 +135,7 @@ export function PaymentFlowFigure({
         How a payment flows with {name}.{" "}
         {method === "payment-link"
           ? "No message reaches your website with this method, so orders elsewhere are not updated automatically."
-          : FLOW_FEE_CAPTION}
+          : applySettingsText(FLOW_FEE_CAPTION, settingsText)}
       </figcaption>
     </figure>
   );

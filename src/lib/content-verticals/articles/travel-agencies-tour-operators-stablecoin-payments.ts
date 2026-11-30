@@ -26,7 +26,7 @@ const article: VerticalArticleBody = {
     {
       question: "What happens if a client misses the payment window?",
       answer:
-        "Invoices expire after a set window, 30 minutes by default. Issue a new invoice with a new order ID and keep the booking reference in metadata, so both attempts tie to the same booking. Ask the client not to send funds to an expired invoice.",
+        "Invoices expire after a set window, {{invoice_expiry}} by default. Issue a new invoice with a new order ID and keep the booking reference in metadata, so both attempts tie to the same booking. Ask the client not to send funds to an expired invoice.",
     },
     {
       question: "Should a euro-priced tour be paid in EURC or USDC?",
@@ -89,13 +89,13 @@ Three features of travel make card processors cautious.
 
 - **The service comes much later.** Money is taken weeks or months before departure. If the business or a key supplier fails before the trip, travellers can dispute the charges and the processor may have to refund them. To cover that exposure, processors often hold a rolling reserve, delay settlement until after travel, or ask for collateral.
 - **Clients and suppliers are international.** Clients abroad pay with foreign cards, and many card price lists add charges for international cards and currency conversion. The agency then pays hotels, ground handlers or yacht owners in USD or EUR, often by wire, and converts again. The comparison of [stablecoin settlement and SWIFT wires](/blog/b2b-stablecoin-settlement-vs-swift-wire-transfers) covers that supplier leg.
-- **Tickets are large.** At a published US online card rate of 2.9% + $0.30, collecting a $12,000 charter balance costs $348.30 before any international or conversion surcharge. Payvify's 0.5% on the same amount is $60.
+- **Tickets are large.** At a published US online card rate of 2.9% + $0.30, collecting a $12,000 charter balance costs $348.30 before any international or conversion surcharge. Payvify's {{fee_percent}} on the same amount is {{fee_of:12000}}.
 
 For many operators the reserve hurts more than the fee: money held back on deposits cannot pay the supplier deposits for the same trips.
 
 ## How a stablecoin deposit and balance work
 
-A Payvify invoice is priced in USD or EUR. The client pays from their own wallet straight to your payout address. Payvify never holds the money: there is no Payvify balance, no withdrawal and no payout schedule, so nothing can be frozen or held in reserve. The fee is 0.5% per payment, with no monthly or setup fee.
+A Payvify invoice is priced in USD or EUR. The client pays from their own wallet straight to your payout address. Payvify never holds the money: there is no Payvify balance, no withdrawal and no payout schedule, so nothing can be frozen or held in reserve. The fee is {{fee_percent}} per payment, with no monthly or setup fee.
 
 Before a payment counts, Payvify checks the token contract, exact amount, your address and confirmations, and refuses a transaction already used for another invoice. That takes seconds on Base, Polygon, Arbitrum One and BNB Smart Chain, about a second on Solana and about a minute on TRON.
 
@@ -108,7 +108,7 @@ Send either one as a link to the hosted payment page, as a PDF invoice with a QR
 
 ### Invoice expiry and re-issuing
 
-Invoices expire after a set window, 30 minutes by default, so a balance invoice should not go out weeks before the due date. Two approaches work:
+Invoices expire after a set window, {{invoice_expiry}} by default, so a balance invoice should not go out weeks before the due date. Two approaches work:
 
 - Email a reminder linking to the client's booking page, where a "Pay balance" button creates the invoice at that moment.
 - Create the invoice in the dashboard when the client confirms they are ready, for example during a call.
@@ -119,7 +119,7 @@ If an invoice expires unpaid, issue a new one with a new order ID, such as \`BK-
 
 | | Card processor | Custodial crypto gateway | Payvify |
 |---|---|---|---|
-| Fees | Percentage plus fixed fee, often with international and conversion extras | Percentage fee, often plus conversion or withdrawal costs | 0.5% per payment, no monthly or setup fee |
+| Fees | Percentage plus fixed fee, often with international and conversion extras | Percentage fee, often plus conversion or withdrawal costs | {{fee_percent}} per payment, no monthly or setup fee |
 | Custody | Holds funds until payout | Holds funds until you withdraw | None: the client pays your wallet |
 | Reserves | Common when travel is months away | Possible under the gateway's terms | None: there is no balance to hold |
 | When you have the money | Days later, or after travel if settlement is delayed | After a withdrawal request | On confirmation: seconds on most networks, about 10 minutes on Bitcoin |
@@ -165,8 +165,8 @@ The [API documentation](/docs) has the full reference, and the guides to the [in
 Match the coin to the currency of the price and, where you can, of your supplier costs.
 
 - **EURC on Base or Solana** for euro-priced trips. A euro invoice paid in a euro stablecoin stays in euros from price to payment. See [accepting EURC](/accept/eurc).
-- **USDC or USDT on Base, Polygon, Arbitrum One, BNB Smart Chain or Solana** for dollar trips. On the first four, the PayvifyRouter contract sends 99.5% to you and 0.5% to Payvify in the same transaction; on Solana, the checkout builds one transaction with both transfers. See [accepting USDC](/accept/usdc) and the [Base network page](/networks/base).
-- **USDT on TRON** if clients already hold it there. The whole payment reaches you and the 0.5% goes to your fee balance. Once it reaches {{fee_limit}}, TRON, Bitcoin, Litecoin, Dogecoin and native ETH, POL and BNB payments pause until you pay it in USDC or USDT from the dashboard. A $9,000 balance adds $45, and {{fee_limit_sales}} of such payments is enough to reach {{fee_limit}}, so pay the fee balance as it builds up; router and Solana payments keep working. See [TRON](/networks/tron).
+- **USDC or USDT on Base, Polygon, Arbitrum One, BNB Smart Chain or Solana** for dollar trips. On the first four, the PayvifyRouter contract sends {{net_percent}} to you and {{fee_percent}} to Payvify in the same transaction; on Solana, the checkout builds one transaction with both transfers. See [accepting USDC](/accept/usdc) and the [Base network page](/networks/base).
+- **USDT on TRON** if clients already hold it there. The whole payment reaches you and the {{fee_percent}} goes to your fee balance. Once it reaches {{fee_limit}}, TRON, Bitcoin, Litecoin, Dogecoin and native ETH, POL and BNB payments pause until you pay it in USDC or USDT from the dashboard. A $9,000 balance adds {{fee_of:9000}}, and {{fee_limit_sales}} of such payments is enough to reach {{fee_limit}}, so pay the fee balance as it builds up; router and Solana payments keep working. See [TRON](/networks/tron).
 
 BTC, ETH, SOL and other coins with a market price are converted from the invoice price at the live rate when the client chooses them. After that, the value you hold moves with the market: if a coin fell 5% before you paid the supplier, a €20,000 booking would be worth €19,000. For large bookings with fixed supplier costs, fix the invoice to a stablecoin with \`currency\` and \`network\`.
 
@@ -218,9 +218,9 @@ This article is general information, not legal or tax advice.
 1. Review your booking terms: deposit, balance date, termination fees and refund method.
 2. Ask your bond provider, insurer or trustee how stablecoin prepayments are treated.
 3. [Create an account](/register), add payout wallets and turn on two-factor authentication.
-4. Test with a small real payment: create a $1 invoice and pay it with USDC on Base or Solana, where the network fee is under a cent and the 0.5% fee is half a cent. The payment page, checks and webhook behave exactly as they will for travellers.
+4. Test with a small real payment: create a $1 invoice and pay it with USDC on Base or Solana, where the network fee is under a cent and the {{fee_percent}} fee is {{fee_of:1,cents}}. The payment page, checks and webhook behave exactly as they will for travellers.
 
-The [fee calculator](/#calculator) shows what 0.5% means on your own booking values.`,
+The [fee calculator](/#calculator) shows what {{fee_percent}} means on your own booking values.`,
 };
 
 export default article;

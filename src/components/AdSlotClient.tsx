@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef } from "react";
 import { useCookieConsent } from "./CookieConsentProvider";
+import { useSettingsText } from "./SettingsTextProvider";
 
 interface AdSlotClientProps {
   slotKey: string;
@@ -82,11 +83,17 @@ export function AdSlotClient({
   className = "",
 }: AdSlotClientProps) {
   const { consent } = useCookieConsent();
+  const { t } = useSettingsText();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const trackedRef = useRef(false);
 
+  // Settings tokens in the slot's HTML ({{fee_percent}}, {{coin_count}}, ...)
+  // become the values set in the super admin. AdSlotBanner already replaces
+  // them on the server; this covers slots passed in directly (the checkout's
+  // verifying slot, the admin preview).
+  const html = t(htmlCode);
   const isAllowedToRender = !requiresConsent || consent.analytics_ads === true;
-  const requiresSandboxedIframe = /<(iframe|script)\b/i.test(htmlCode);
+  const requiresSandboxedIframe = /<(iframe|script)\b/i.test(html);
 
   useEffect(() => {
     if (!isAllowedToRender) return;
@@ -103,16 +110,16 @@ export function AdSlotClient({
   useEffect(() => {
     if (!isAllowedToRender) return;
     if (!requiresSandboxedIframe && containerRef.current) {
-      safeSetSanitizedHtml(containerRef.current, htmlCode).catch(() => {});
+      safeSetSanitizedHtml(containerRef.current, html).catch(() => {});
     }
-  }, [htmlCode, requiresSandboxedIframe, isAllowedToRender]);
+  }, [html, requiresSandboxedIframe, isAllowedToRender]);
 
-  if (!isAllowedToRender || !htmlCode.trim()) {
+  if (!isAllowedToRender || !html.trim()) {
     return null;
   }
 
   if (requiresSandboxedIframe) {
-    const srcDoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;overflow:hidden;font-family:system-ui,sans-serif;}</style></head><body>${htmlCode}</body></html>`;
+    const srcDoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;overflow:hidden;font-family:system-ui,sans-serif;}</style></head><body>${html}</body></html>`;
     return (
       <div className={`w-full overflow-hidden ${className}`}>
         <iframe

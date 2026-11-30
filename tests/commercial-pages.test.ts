@@ -38,7 +38,13 @@ import {
 } from "../src/lib/webhooks";
 import type { InvoiceRow, PlatformSettingsRow } from "../src/lib/db";
 import { buildSearchTitle } from "../src/lib/schema";
-import { SETTINGS_TOKENS, hasSettingsTokens, type SettingsTextValues } from "../src/lib/settings-text";
+import {
+  SETTINGS_TOKENS,
+  applySettingsText,
+  findSettingsTokens,
+  hasSettingsTokens,
+  type SettingsTextValues,
+} from "../src/lib/settings-text";
 import { VERIFY_WEBHOOK as HOME_WEBHOOK_SAMPLE } from "../src/components/home/DeveloperShowcase";
 import { MoneyFlowSchematic, SettlementLaneFigure } from "../src/components/home/MoneyFlowSchematic";
 import { buildHomeFaqs } from "../src/components/home/home-faqs";
@@ -219,12 +225,15 @@ test("titles and descriptions of the network and coin pages fit search results",
     const key = `${"symbol" in p ? "accept" : "networks"}/${p.slug}`;
     assert.ok(!slugs.has(key), `duplicate ${key}`);
     slugs.add(key);
-    assert.ok(p.metaDescription.length >= 70 && p.metaDescription.length <= 155, `${key}: description is ${p.metaDescription.length} characters`);
+    // Measured as rendered (settings tokens such as {{fee_percent}} at the values the text was written with).
+    const description = applySettingsText(p.metaDescription);
+    assert.ok(description.length >= 70 && description.length <= 155, `${key}: description is ${description.length} characters`);
     assert.ok(!/[\u{1F300}-\u{1FAFF}]/u.test(p.heroTitle + p.metaDescription), `${key}: emoji`);
   }
   // Longer descriptions are cut with an ellipsis by clampDescription.
   for (const s of SOLUTIONS_INDUSTRY_LIST) {
-    assert.ok(s.metaDescription.length <= 155, `solutions/${s.slug}: description is ${s.metaDescription.length} characters`);
+    const description = applySettingsText(s.metaDescription);
+    assert.ok(description.length <= 155, `solutions/${s.slug}: description is ${description.length} characters`);
   }
 });
 
@@ -642,7 +651,9 @@ test("the examples use the real formats and add up", () => {
 });
 
 test("the reference page text fits search results and makes no false claims", () => {
-  assert.ok(apiRef.DOCS_META_DESCRIPTION.length >= 110 && apiRef.DOCS_META_DESCRIPTION.length <= 155, `${apiRef.DOCS_META_DESCRIPTION.length} characters`);
+  // Measured as rendered: the description quotes the coin and network counts as settings tokens.
+  const docsDescription = applySettingsText(apiRef.DOCS_META_DESCRIPTION);
+  assert.ok(docsDescription.length >= 110 && docsDescription.length <= 155, `${docsDescription.length} characters`);
   assert.ok(buildSearchTitle(apiRef.DOCS_META_TITLE).length <= 60);
   assert.equal(apiRef.DOCS_UPDATED_AT, "2026-11-30");
   const text = strings([
@@ -730,9 +741,12 @@ test("the commercial pages and the API reference write the fee balance limit as 
   assert.ok(tokens >= 7, `${tokens} {{fee_limit}} tokens`);
   // The example prices ($5 API credits, a $5 tip, a $5.00 order) are prices, not the limit, and stay.
   assert.ok(examples >= 5, `${examples} example prices of $5`);
-  // The meta titles and descriptions hold no token (they are also read without the pages, by llms.txt).
+  // The meta titles and descriptions may quote settings ({{fee_percent}}): generateMetadata renders
+  // them with the current values, and no token is left after rendering. (llms.txt never prints an
+  // /accept meta description: every coin page has its own line there, see tests/seo.test.ts.)
   for (const page of [...NETWORKS_COMMERCIAL_LIST, ...ACCEPT_TOKEN_LIST, ...SOLUTIONS_INDUSTRY_LIST, ...COMPARE_PAGES_LIST]) {
-    assert.ok(!hasSettingsTokens(page.metaTitle + page.metaDescription), `${page.slug}: a token in the search title or description`);
+    const rendered = applySettingsText(`${page.metaTitle}\n${page.metaDescription}`, SETTINGS_150);
+    assert.deepEqual(findSettingsTokens(rendered), [], `${page.slug}: a token left in the search title or description`);
   }
 });
 
@@ -849,8 +863,8 @@ test("the home and about pages read the limit from the super admin settings", ()
   assert.match(home, /buildHomeFaqs\(activeFee, settingsText\)/);
   assert.match(home, /<MoneyFlowSchematic feePercent=\{activeFee\} feeLimitUsd=\{settingsText\.feeLimitUsd\} \/>/);
   // Stored posts may carry tokens once the content corrections run.
-  assert.match(home, /title: applySettingsText\(post\.title, settingsText\)/);
-  assert.match(home, /meta_description: applySettingsText\(post\.meta_description, settingsText\)/);
+  // Every text field of the latest posts (title, description, category, author) is replaced.
+  assert.match(home, /applySettingsTextDeep\(\{ \.\.\.post \}, settingsText\)/);
   const about = readFileSync(join(ROOT, "src", "app", "about", "page.tsx"), "utf8");
   assert.match(about, /getSettingsTextValues\(\)/);
   assert.match(about, /When that balance reaches \{\{fee_limit\}\}, those payment methods pause/);

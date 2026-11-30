@@ -94,7 +94,7 @@ const entry: IntegrationPageEntry = {
     },
     {
       symptom: "A payment stays pending",
-      cause: "The customer has not finished paying, or the invoice window (30 minutes by default) ended first.",
+      cause: "The customer has not finished paying, or the invoice window ({{invoice_expiry}} by default) ended first.",
       fix: "Wait for the status to change. If the invoice expired, the customer can open the link again: each visit starts a new invoice.",
     },
   ],
@@ -117,12 +117,12 @@ const entry: IntegrationPageEntry = {
     {
       question: "What does it cost?",
       answer:
-        "0.5% per payment and no monthly fee. On USDC and USDT on Base, Polygon, Arbitrum and BNB Smart Chain, and on every Solana coin, the fee is split off inside the payment. On Bitcoin, Litecoin, Dogecoin, TRON and the native coins ETH, POL and BNB you receive the full amount and the fee is added to your fee balance. EURC on Base is split inside the payment only when the Payvify router contract lists EURC; otherwise its fee goes on your fee balance too.",
+        "{{fee_percent}} per payment and no monthly fee. On USDC and USDT on Base, Polygon, Arbitrum and BNB Smart Chain, and on every Solana coin, the fee is split off inside the payment. On Bitcoin, Litecoin, Dogecoin, TRON and the native coins ETH, POL and BNB you receive the full amount and the fee is added to your fee balance. EURC on Base is split inside the payment only when the Payvify router contract lists EURC; otherwise its fee goes on your fee balance too.",
     },
     {
       question: "Does a payment link expire?",
       answer:
-        "No. The link keeps working. Each time someone opens it and pays, Payvify creates a new invoice that stays open for the invoice window, 30 minutes by default.",
+        "No. The link keeps working. Each time someone opens it and pays, Payvify creates a new invoice that stays open for the invoice window, {{invoice_expiry}} by default.",
     },
     {
       question: "How do refunds work?",

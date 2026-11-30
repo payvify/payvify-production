@@ -7,14 +7,14 @@ const article: VerticalArticleBody = {
     "Litecoin and Dogecoin confirm in minutes for network fees of about a cent. This guide explains how Payvify prices, matches and confirms LTC and DOGE payments, which addresses it accepts and who these coins suit.",
   meta_title: "Litecoin and Dogecoin Payments for Merchants",
   meta_description:
-    "Accept Litecoin and Dogecoin straight to your wallet: block times, network fees, confirmations, address formats, volatility and the 0.5% fee explained.",
+    "Accept Litecoin and Dogecoin straight to your wallet: block times, network fees, confirmations, address formats, volatility and the {{fee_percent}} fee explained.",
   focus_keyword: "Litecoin and Dogecoin payments",
   category: "Multi-Chain Payments",
   tags: ["Litecoin", "Dogecoin", "LTC and DOGE", "Small payments", "Bitcoin alternatives"],
   key_takeaways: [
     "Litecoin produces a block about every 2.5 minutes and Dogecoin about every minute, and network fees on both are usually around a cent, so they suit small orders where Bitcoin's fee and wait can be out of proportion.",
     "Payvify prices each invoice in USD or EUR, converts it at the live rate when the customer picks LTC or DOGE, and matches the payment by that exact amount at your address or by a transaction ID the customer pastes.",
-    "Payments count after 2 confirmations on Litecoin, about 5 minutes, and 6 on Dogecoin, about 6 minutes; the full amount goes to your wallet and 0.5% is added to a fee balance that pauses these methods at {{fee_limit}} until you pay it in USDC or USDT.",
+    "Payments count after 2 confirmations on Litecoin, about 5 minutes, and 6 on Dogecoin, about 6 minutes; the full amount goes to your wallet and {{fee_percent}} is added to a fee balance that pauses these methods at {{fee_limit}} until you pay it in USDC or USDT.",
     "Both coins are volatile and Payvify does not convert them, so decide before you start whether to hold what you receive or move it into a stablecoin yourself, and state in your refund policy whether refunds are made in coins or in dollars.",
   ],
   faqs: [
@@ -39,9 +39,9 @@ const article: VerticalArticleBody = {
         "Payments are matched by the exact amount, so a short payment does not complete the invoice. The coins are still in your wallet, so you can refund them or settle the difference with the customer. Customers paying from an exchange should add the withdrawal fee so the exact amount arrives.",
     },
     {
-      question: "How is the 0.5% fee collected on Litecoin and Dogecoin?",
+      question: "How is the {{fee_percent}} fee collected on Litecoin and Dogecoin?",
       answer:
-        "The whole payment goes to your address and 0.5% of its value is added to your Payvify fee balance. When the balance reaches {{fee_limit}}, Litecoin, Dogecoin and the other fee-balance methods pause until you pay it in USDC or USDT from the dashboard. They turn back on when that payment confirms.",
+        "The whole payment goes to your address and {{fee_percent}} of its value is added to your Payvify fee balance. When the balance reaches {{fee_limit}}, Litecoin, Dogecoin and the other fee-balance methods pause until you pay it in USDC or USDT from the dashboard. They turn back on when that payment confirms.",
     },
     {
       question: "Which Dogecoin addresses can I use?",
@@ -87,7 +87,7 @@ This guide is for merchants who accept Bitcoin, or plan to, and want cheaper opt
 
 Card pricing combines a percentage with a fixed fee per transaction, and the fixed part weighs most on small orders. At the standard US online rate of 2.9% plus $0.30, a $5 order loses about $0.45, close to 9%, before any extra for a foreign card or currency conversion. Chargebacks are a second problem for sellers of digital goods: a dispute can arrive weeks after the download, and its fee can exceed the order itself. Bank transfers are slow across borders, carry fixed fees and are impractical for a $5 purchase or a tip.
 
-With Payvify the fee is 0.5% per payment, so a $5 order costs 2.5 cents, plus a network fee of about a cent that the customer pays. [The true cost of card processing](/blog/true-cost-of-card-processing-hidden-fees-2026) and [crypto vs cards and wires](/compare/crypto-vs-cards-and-wires) go through the numbers.
+With Payvify the fee is {{fee_percent}} per payment, so a $5 order costs {{fee_of:5,cents}}, plus a network fee of about a cent that the customer pays. [The true cost of card processing](/blog/true-cost-of-card-processing-hidden-fees-2026) and [crypto vs cards and wires](/compare/crypto-vs-cards-and-wires) go through the numbers.
 
 ## Litecoin and Dogecoin next to Bitcoin
 
@@ -105,7 +105,7 @@ Dogecoin's six blocks do not make it slower: each block covers less time, so bot
 Payvify never holds the coins. The customer pays from their own wallet or exchange straight to your address, and Payvify watches the chain:
 
 1. You create an invoice in USD or EUR, with the coin fixed or left to the customer.
-2. When the customer picks LTC or DOGE, the price is converted at the live rate into an exact coin amount. The invoice stays open for a set window, 30 minutes by default.
+2. When the customer picks LTC or DOGE, the price is converted at the live rate into an exact coin amount. The invoice stays open for a set window, {{invoice_expiry}} by default.
 3. The payment page shows your address and the exact amount. The customer's wallet adds the network fee on top, so the full amount arrives.
 4. Payvify finds the transaction that pays exactly that amount to your address. If the customer pastes a transaction ID instead, Payvify checks that transaction.
 5. After 2 confirmations on Litecoin or 6 on Dogecoin, and once the checks pass, the invoice is marked paid and your webhook is sent.
@@ -125,15 +125,15 @@ Payout addresses are checked for format and checksum before they are saved.
 
 Use wallets where you hold the keys. With two-factor authentication on, changing a payout address needs a one-time code.
 
-### How the 0.5% fee is collected
+### How the {{fee_percent}} fee is collected
 
-The whole payment goes to your address and 0.5% of its value is added to your fee balance: a $20 order adds $0.10. When the balance reaches {{fee_limit}}, which takes {{fee_limit_sales}} of such payments, Bitcoin, Litecoin, Dogecoin, TRON and native ETH, POL and BNB payments pause until you pay the balance in USDC or USDT from the dashboard. They turn back on when that payment confirms, and router and Solana payments keep working in the meantime.
+The whole payment goes to your address and {{fee_percent}} of its value is added to your fee balance: a $20 order adds {{fee_of:20}}. When the balance reaches {{fee_limit}}, which takes {{fee_limit_sales}} of such payments, Bitcoin, Litecoin, Dogecoin, TRON and native ETH, POL and BNB payments pause until you pay the balance in USDC or USDT from the dashboard. They turn back on when that payment confirms, and router and Solana payments keep working in the meantime.
 
 ## Card processor, custodial gateway and Payvify
 
 | Item | Card processor | Custodial crypto gateway | Payvify |
 |---|---|---|---|
-| Fees | Typically a percentage plus a fixed fee | Often a percentage, sometimes plus conversion or withdrawal fees | 0.5% per payment, no monthly or setup fee |
+| Fees | Typically a percentage plus a fixed fee | Often a percentage, sometimes plus conversion or withdrawal fees | {{fee_percent}} per payment, no monthly or setup fee |
 | Who holds the money | The processor, until payout | The gateway, until you withdraw | Nobody: coins land in your wallet |
 | Chargebacks | Yes, often weeks after the sale | No card chargebacks | None: payments cannot be reversed |
 | Payout timing | On a schedule, often days | When you withdraw | No payout step |
@@ -218,7 +218,7 @@ See [how Payvify approaches compliance](/no-kyc-compliance). This article is gen
 ## Next steps
 
 1. [Create an account](/register) and add your Litecoin and Dogecoin addresses.
-2. Test with a small real payment: create a $1 invoice and pay it with USDC on Base or Solana, where the network fee is under a cent and the 0.5% fee is half a cent. The payment page, checks and webhook behave exactly as they do for customers.
+2. Test with a small real payment: create a $1 invoice and pay it with USDC on Base or Solana, where the network fee is under a cent and the {{fee_percent}} fee is {{fee_of:1,cents}}. The payment page, checks and webhook behave exactly as they do for customers.
 3. Pay a small LTC or DOGE invoice yourself to see the confirmation wait.
 4. Offer LTC and DOGE next to Bitcoin and a stablecoin, and see which your customers choose.
 5. Estimate your costs with the [fee calculator](/#calculator).`,

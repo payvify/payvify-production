@@ -3,14 +3,15 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import type { Metadata } from "next";
 import { BookOpen, ShieldCheck } from "lucide-react";
-import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
+import { LOCALE_COOKIE_NAME, resolveLocale } from "@/i18n";
+import { getSettingsDictionary } from "@/i18n/server";
 import { query as dbQuery, type BlogPostRow } from "@/lib/db";
 import {
   buildLiveContentWhereClause,
   filterLiveBlogPosts,
 } from "@/lib/content-visibility";
 import { buildPageMetadata } from "@/lib/schema";
-import { applySettingsTextDeep } from "@/lib/settings-text";
+import { applySettingsText, applySettingsTextDeep } from "@/lib/settings-text";
 import { getSettingsTextValues } from "@/lib/settings-text-server";
 import { JsonLd } from "@/components/JsonLd";
 import { AdSlotBanner } from "@/components/AdSlotBanner";
@@ -49,7 +50,7 @@ export default async function BlogIndexPage({
 
   const cookieStore = await cookies();
   const locale = resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
-  const dict = getDictionary(locale);
+  const dict = await getSettingsDictionary(locale);
 
   const { clause: liveClause, nowIso } = buildLiveContentWhereClause(
     undefined,
@@ -106,8 +107,11 @@ export default async function BlogIndexPage({
         webPage={{
           type: "CollectionPage",
           name: "Payvify Fintech Economics & Non-Custodial Engineering Research Blog",
-          description:
-            "Peer-reviewed editorial research covering global payment economics, card interchange vs. 0.5% Layer-2 stablecoins, B2B treasury architecture, and smart contract security.",
+          // The stablecoin rate is Payvify's fee, set in the super admin.
+          description: applySettingsText(
+            "Peer-reviewed editorial research covering global payment economics, card interchange vs. {{fee_percent}} Layer-2 stablecoins, B2B treasury architecture, and smart contract security.",
+            settingsText
+          ),
           path: "/blog",
         }}
         itemList={{

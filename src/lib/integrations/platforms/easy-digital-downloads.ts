@@ -165,7 +165,7 @@ const entry: IntegrationPageEntry = {
     {
       question: "What does it cost?",
       answer:
-        "The plugin is free. Payvify charges a platform fee on each payment, 0.5% by default, and there is no monthly fee. On USDC and USDT through the Payvify router and on Solana the fee is split off in the same transaction; on Bitcoin, Litecoin, Dogecoin, TRON and native coins it is added to your fee balance, which you pay from the dashboard.",
+        "The plugin is free. Payvify charges a platform fee on each payment, {{fee_percent}} by default, and there is no monthly fee. On USDC and USDT through the Payvify router and on Solana the fee is split off in the same transaction; on Bitcoin, Litecoin, Dogecoin, TRON and native coins it is added to your fee balance, which you pay from the dashboard.",
     },
     {
       question: "How do I refund a buyer?",
@@ -212,7 +212,7 @@ const entry: IntegrationPageEntry = {
   limitations: [
     "Each shop needs its own Payvify store and API key. Two shops sharing one key can be refused an invoice that belongs to the other shop, so create one store per site in Dashboard > Developers.",
     "Refunds are manual: you send them from your own wallet.",
-    "One open invoice per order. Paying again reuses it while it can still be paid; after it expires (30 minutes by default) a new one is created.",
+    "One open invoice per order. Paying again reuses it while it can still be paid; after it expires ({{invoice_expiry}} by default) a new one is created.",
     "Prices must be in US dollars or euros; other store currencies hide the gateway.",
     "Recurring payments (the Recurring Payments extension) are not supported; each order is paid by the buyer.",
     "The Easy Digital Downloads test mode has no effect on Payvify: payments are always real.",

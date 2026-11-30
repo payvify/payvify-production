@@ -27,7 +27,7 @@ const guide: VerticalGuideBody = {
   ],
   intro_markdown: `A paid community sells one thing: access. That makes it a good fit for an invoice-and-webhook integration, because code can grant access the moment a payment is final and take it away when the paid period ends. This guide is for developers and community owners who can run a small Node.js service. It covers selling entry to a private Telegram group or channel, or a role that opens members-only channels on a Discord server.
 
-Payvify has no built-in Telegram or Discord bot. You run a small bot of your own that talks to two APIs: the Payvify REST API, to create invoices and receive signed webhooks, and the Telegram Bot API or the Discord API, to grant and remove access. Customers pay from their own wallet straight to your payout address. Payvify never holds the funds and charges 0.5% per payment, with no monthly fee and no setup fee.
+Payvify has no built-in Telegram or Discord bot. You run a small bot of your own that talks to two APIs: the Payvify REST API, to create invoices and receive signed webhooks, and the Telegram Bot API or the Discord API, to grant and remove access. Customers pay from their own wallet straight to your payout address. Payvify never holds the funds and charges {{fee_percent}} per payment, with no monthly fee and no setup fee.
 
 The flow you will build:
 
@@ -54,7 +54,7 @@ Treat both like passwords. Keep them in environment variables, never in source c
 
 Next, add a payout address for each network you want to accept. Payments go straight to these addresses, so use wallets you control; if self-custody is new to you, read [how to set up a non-custodial wallet](/guides/what-is-non-custodial-wallet-setup-guide) first. Payvify checks each address for format and checksum before saving it. When an invoice does not fix the coin and network, the buyer picks one on the hosted payment page from the networks you have added.
 
-For a fixed monthly price, stablecoins are the simplest choice. [USDC](/accept/usdc) and [USDT](/accept/usdt) on Base, Polygon, Arbitrum One and BNB Smart Chain go through the PayvifyRouter contract, which sends 99.5% to you and 0.5% to Payvify in the same transaction. On Bitcoin, Litecoin, Dogecoin and TRON, and for ETH, POL and BNB sent as native coins, the full payment reaches you and the 0.5% is added to your fee balance. When that balance reaches {{fee_limit}}, those methods pause until you pay it in USDC or USDT from the dashboard.
+For a fixed monthly price, stablecoins are the simplest choice. [USDC](/accept/usdc) and [USDT](/accept/usdt) on Base, Polygon, Arbitrum One and BNB Smart Chain go through the PayvifyRouter contract, which sends {{net_percent}} to you and {{fee_percent}} to Payvify in the same transaction. On Bitcoin, Litecoin, Dogecoin and TRON, and for ETH, POL and BNB sent as native coins, the full payment reaches you and the {{fee_percent}} is added to your fee balance. When that balance reaches {{fee_limit}}, those methods pause until you pay it in USDC or USDT from the dashboard.
 
 Make sure Base or Solana is among the networks you add, because Step 7 tests the whole flow with a $1 USDC payment on one of them. Finally, turn on two-factor authentication: with 2FA on, changing a payout wallet needs a one-time code.`,
       verification:
@@ -143,7 +143,7 @@ export async function createInvoice(platform, userId) {
 
 A successful call returns HTTP 201 with \`invoice_id\`, \`order_id\`, \`status\` (\`pending\`), \`payment_url\` and \`expires_at\`. The code leaves out \`currency\` and \`network\`, so the buyer chooses on the hosted payment page; set both to allow only one way to pay. Coins with a market price are converted at the live rate when the buyer picks them.
 
-Send \`payment_url\` privately: on Telegram in the user's chat with the bot, on Discord in a reply only that user can see. Invoices expire after a set window, 30 minutes by default, so say so in the message; \`/join\` simply creates a new one. The [invoice lifecycle guide](/guides/rest-api-invoice-lifecycle-idempotent-checkout) covers the statuses in detail.`,
+Send \`payment_url\` privately: on Telegram in the user's chat with the bot, on Discord in a reply only that user can see. Invoices expire after a set window, {{invoice_expiry}} by default, so say so in the message; \`/join\` simply creates a new one. The [invoice lifecycle guide](/guides/rest-api-invoice-lifecycle-idempotent-checkout) covers the statuses in detail.`,
       verification:
         "Sending /join from a test account returns a link that starts with https://payvify.io/pay/, and your database holds a pending record with the same invoice_id and order_id.",
     },
@@ -259,7 +259,7 @@ async function grantAccess(event) {
       title: "Handle expiry, renewals and removal",
       body_markdown: `Payvify has no automatic debits. Each period is a new invoice the member pays from their own wallet, so your bot keeps time itself. Store \`paid_until\` in UTC for each member and run a scheduled job, for example every hour, that does two things.
 
-**Renewals.** A few days before \`paid_until\`, send the member a renewal invoice made with the Step 3 code. An invoice expires after a set window, 30 minutes by default, so offer a \`/renew\` command that creates a fresh one on demand, and record each reminder so the job sends it once. A paid renewal extends from the later of now and \`paid_until\`, so paying early never costs days.
+**Renewals.** A few days before \`paid_until\`, send the member a renewal invoice made with the Step 3 code. An invoice expires after a set window, {{invoice_expiry}} by default, so offer a \`/renew\` command that creates a fresh one on demand, and record each reminder so the job sends it once. A paid renewal extends from the later of now and \`paid_until\`, so paying early never costs days.
 
 **Removal.** When \`paid_until\` has passed, plus any grace period you announce, take access away:
 
@@ -299,7 +299,7 @@ A failed removal stays on the list and runs again next time. On Telegram, a ban 
     {
       step_number: 7,
       title: "Test with one small real payment, then go live",
-      body_markdown: `Run the whole flow once with a small real payment before you announce the bot. Point the bot at a private test group or a test server that only you use: set \`TELEGRAM_CHAT_ID\`, or \`DISCORD_GUILD_ID\` and \`DISCORD_PAID_ROLE_ID\`, to the test space, and set \`PRICE_USD=1\`. Pay the invoice yourself with USDC on Base or Solana, from a wallet other than your payout wallet. The network fee, paid in ETH on Base or SOL on Solana, is usually under a cent, and the 0.5% Payvify fee on $1 is half a cent. Then check each path:
+      body_markdown: `Run the whole flow once with a small real payment before you announce the bot. Point the bot at a private test group or a test server that only you use: set \`TELEGRAM_CHAT_ID\`, or \`DISCORD_GUILD_ID\` and \`DISCORD_PAID_ROLE_ID\`, to the test space, and set \`PRICE_USD=1\`. Pay the invoice yourself with USDC on Base or Solana, from a wallet other than your payout wallet. The network fee, paid in ETH on Base or SOL on Solana, is usually under a cent, and the {{fee_percent}} Payvify fee on $1 is {{fee_of:1,cents}}. Then check each path:
 
 1. Send \`/join\` from a second account that does not have access yet, and pay the $1 invoice on the hosted payment page.
 2. Confirm the webhook arrives and passes the signature check.
@@ -393,7 +393,7 @@ This guide is not legal or tax advice; ask a qualified adviser where you operate
     {
       question: "Which coins should a paid community accept?",
       answer:
-        "Stablecoins keep a fixed price simple: USDC and USDT on Base, Polygon, Arbitrum One, BNB Smart Chain and Solana, USDT on TRON, and EURC on Base and Solana if you price in euros. Coins with a market price, such as BTC or SOL, are converted at the live rate when the buyer chooses them. Payments on Bitcoin, Litecoin, Dogecoin and TRON, and ETH, POL and BNB sent as native coins, add the 0.5% fee to your fee balance, and those methods pause when it reaches {{fee_limit}} until you pay it in USDC or USDT.",
+        "Stablecoins keep a fixed price simple: USDC and USDT on Base, Polygon, Arbitrum One, BNB Smart Chain and Solana, USDT on TRON, and EURC on Base and Solana if you price in euros. Coins with a market price, such as BTC or SOL, are converted at the live rate when the buyer chooses them. Payments on Bitcoin, Litecoin, Dogecoin and TRON, and ETH, POL and BNB sent as native coins, add the {{fee_percent}} fee to your fee balance, and those methods pause when it reaches {{fee_limit}} until you pay it in USDC or USDT.",
     },
     {
       question: "How long after paying does a member get access?",

@@ -1693,7 +1693,8 @@ export async function createInvoiceForMerchant(
 
 /**
  * Locks a client-entered USD amount onto an open-amount invoice (`allow_open_amount === 1`)
- * and starts the 30-minute deterministic payment window.
+ * and starts the deterministic payment window (the invoice window set in the super admin,
+ * 30 minutes by default).
  */
 export async function lockOpenInvoiceAmount(
   invoiceId: string,

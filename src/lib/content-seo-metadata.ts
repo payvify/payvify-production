@@ -9,6 +9,11 @@
  * description was edited in the admin since is left as it is. The original is
  * kept in content_corrections_backup (see applyContentSeoMetadata in db.ts), so
  * a change can be reversed by copying it back.
+ *
+ * A `to` text states admin settings as tokens ({{fee_percent}}, settings-text.ts),
+ * which the pages replace with the current values; a `from` text stays literal.
+ * db.ts compares `from` with the stored text as that reads at the WRITTEN
+ * settings, so a stored text written with tokens is matched as well.
  */
 
 export const CONTENT_SEO_METADATA_MARKER_KEY = "content_seo_metadata_v1";
@@ -158,7 +163,7 @@ export const CONTENT_SEO_METADATA_CHANGES: ReadonlyArray<SeoMetadataChange> = [
     },
     description: {
       from: "Replace 4%–6% international SWIFT wire and PayPal fees with 0.5% non-custodial USDC invoicing on Base, Arbitrum, and Polygon. Includes client onboarding copy and PDF QR workflow.",
-      to: "Replace 4-6% SWIFT and PayPal costs with 0.5% non-custodial USDC invoices on Base, Arbitrum and Polygon, with client onboarding copy and a QR workflow.",
+      to: "Replace 4-6% SWIFT and PayPal costs with {{fee_percent}} non-custodial USDC invoices on Base, Arbitrum and Polygon, with client onboarding copy and a QR workflow.",
     },
   },
   {
@@ -182,7 +187,7 @@ export const CONTENT_SEO_METADATA_CHANGES: ReadonlyArray<SeoMetadataChange> = [
     },
     description: {
       from: "Practical accounting workflow for businesses accepting USDC and USDT: zero volatility cost-basis tracking, exporting Payvify CSV ledgers, deductibility of 0.5% fees, and audit trails.",
-      to: "An accounting workflow for USDC and USDT revenue: stable cost basis, Payvify CSV exports, deducting the 0.5% fee and keeping an audit-ready trail.",
+      to: "An accounting workflow for USDC and USDT revenue: stable cost basis, Payvify CSV exports, deducting the {{fee_percent}} fee and keeping an audit-ready trail.",
     },
   },
   {
@@ -202,7 +207,7 @@ export const CONTENT_SEO_METADATA_CHANGES: ReadonlyArray<SeoMetadataChange> = [
     slug: "payvify-router-atomic-split-smart-contract-architecture",
     title: {
       from: "Inside PayvifyRouter.sol: Atomic 99.5% / 0.5% Smart Contract Architecture",
-      to: "Inside PayvifyRouter.sol: Atomic 0.5% Split Architecture",
+      to: "Inside PayvifyRouter.sol: Atomic {{fee_percent}} Split Architecture",
     },
     description: {
       from: "Expert smart contract engineering guide dissecting PayvifyRouter.sol: zero-custody TVL invariants, basis-points math, SafeERC20, reentrancy guards, and event logs.",
@@ -314,7 +319,7 @@ export const CONTENT_SEO_METADATA_CHANGES: ReadonlyArray<SeoMetadataChange> = [
     },
     description: {
       from: "Quantitative 2026 breakdown of credit card interchange, cross-border assessments, FX spreads, dispute fees, and rolling reserves vs. 0.5% non-custodial USDC.",
-      to: "A 2026 breakdown of card interchange, cross-border assessments, FX spreads, dispute fees and rolling reserves, compared with 0.5% non-custodial USDC.",
+      to: "A 2026 breakdown of card interchange, cross-border assessments, FX spreads, dispute fees and rolling reserves, compared with {{fee_percent}} non-custodial USDC.",
     },
   },
   {
@@ -382,7 +387,7 @@ export const CONTENT_SEO_METADATA_CHANGES: ReadonlyArray<SeoMetadataChange> = [
     },
     description: {
       from: "Mathematical breakdown of why the $0.30 fixed card fee destroys sub-$10 digital commerce and how Layer-2 USDC micropayments at 0.5% unlock pay-per-use models.",
-      to: "Why the $0.30 fixed card fee breaks sub-$10 digital sales, and how Layer-2 USDC payments at 0.5% make pay-per-use pricing viable.",
+      to: "Why the $0.30 fixed card fee breaks sub-$10 digital sales, and how Layer-2 USDC payments at {{fee_percent}} make pay-per-use pricing viable.",
     },
   },
   {
@@ -398,7 +403,7 @@ export const CONTENT_SEO_METADATA_CHANGES: ReadonlyArray<SeoMetadataChange> = [
     slug: "creator-economy-monetization-without-platform-cuts",
     title: {
       from: "Direct Creator Monetization: Keep 99.5% Without 10%-30% Platform Cuts",
-      to: "Creator Monetization: Keep 99.5% Without Platform Cuts",
+      to: "Creator Monetization: Keep {{net_percent}} Without Platform Cuts",
     },
   },
   {
@@ -638,7 +643,7 @@ export const CONTENT_SEO_METADATA_CHANGES: ReadonlyArray<SeoMetadataChange> = [
     },
     description: {
       from: "B2B SaaS unit-economics breakdown comparing $10k-$50k enterprise annual contract settlement via 0.5% non-custodial USDC/EURC vs. corporate cards and SWIFT wires.",
-      to: "Unit economics of settling $10k-$50k enterprise SaaS contracts with 0.5% non-custodial USDC or EURC, compared with corporate cards and SWIFT wires.",
+      to: "Unit economics of settling $10k-$50k enterprise SaaS contracts with {{fee_percent}} non-custodial USDC or EURC, compared with corporate cards and SWIFT wires.",
     },
   },
   {
@@ -650,7 +655,7 @@ export const CONTENT_SEO_METADATA_CHANGES: ReadonlyArray<SeoMetadataChange> = [
     },
     description: {
       from: "Why VPS hosting, VPN, AI/RPC API, and digital-license providers face 1.2%+ card dispute ratios and account closures—and how 0.5% non-custodial USDC/USDT protects revenue.",
-      to: "Why hosting, VPN, API and license sellers face 1.2%+ card dispute ratios and account closures, and how 0.5% non-custodial USDC and USDT protects revenue.",
+      to: "Why hosting, VPN, API and license sellers face 1.2%+ card dispute ratios and account closures, and how {{fee_percent}} non-custodial USDC and USDT protects revenue.",
     },
   },
   {
@@ -662,7 +667,7 @@ export const CONTENT_SEO_METADATA_CHANGES: ReadonlyArray<SeoMetadataChange> = [
     },
     description: {
       from: "How independent software engineers, security auditors, and open-source maintainers bill global B2B retainers and sponsorships at 0.5% via non-custodial USDC/EURC.",
-      to: "How independent engineers, security auditors and open-source maintainers bill global retainers and sponsorships at 0.5% with non-custodial USDC or EURC.",
+      to: "How independent engineers, security auditors and open-source maintainers bill global retainers and sponsorships at {{fee_percent}} with non-custodial USDC or EURC.",
     },
   },
   {

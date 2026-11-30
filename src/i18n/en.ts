@@ -1,3 +1,12 @@
+/**
+ * The interface text in every language. A string that states a super admin
+ * setting writes it as a settings token ({{fee_percent}}, {{affiliate_share}},
+ * {{affiliate_min_payout,dp2}}; see src/lib/settings-text.ts), with the flags
+ * that keep the language's own format: "0,5 %" is {{fee_percent,dc,sp}},
+ * "10,00 $" is {{affiliate_min_payout,dp2,dc,sp}}. Pages read a dictionary
+ * through getSettingsDictionary (src/i18n/server.ts), which puts the current
+ * values in, so a token never reaches a visitor.
+ */
 export interface TranslationDictionary {
   localeName: string;
   nav: {
@@ -472,7 +481,7 @@ export const en: TranslationDictionary = {
   },
   hero: {
     badge: "Non-custodial crypto payment gateway for merchants",
-    title: "Accept USDC, USDT, SOL & BTC Globally with Zero Custody and 0.5% Routing",
+    title: "Accept USDC, USDT, SOL & BTC Globally with Zero Custody and {{fee_percent}} Routing",
     subtitle:
       "Route payments directly from customer wallets into your merchant treasury across Base, Solana, Bitcoin, TRON, Polygon, Arbitrum, BNB Smart Chain, Litecoin and Dogecoin. Zero chargebacks, zero rolling reserves, zero KYC lockups.",
     ctaPrimary: "Create Merchant Account",
@@ -489,7 +498,7 @@ export const en: TranslationDictionary = {
       "Every layer of Payvify is architected to eliminate intermediary fund holds, legacy card disputes, and single-endpoint RPC downtime.",
     custodyTitle: "Zero-Custody Atomic Smart Contract Split",
     custodyDesc:
-      "PayvifyRouter.sol routes 99.5% of gross stablecoins directly into your 0x hardware or multisig treasury and 0.5% to the protocol in one atomic EVM transaction.",
+      "PayvifyRouter.sol routes {{net_percent}} of gross stablecoins directly into your 0x hardware or multisig treasury and {{fee_percent}} to the protocol in one atomic EVM transaction.",
     custodyHeldLabel: "Custodial Balance Held by Payvify",
     noKycTitle: "No-KYC / No-KYB Onboarding + Real AML Hygiene",
     noKycDesc:
@@ -539,16 +548,16 @@ export const en: TranslationDictionary = {
     ctaCustody: "Non-Custodial vs. Custodial",
   },
   calculator: {
-    heading: "Interactive 0.5% Fee & Cross-Border Savings Comparator",
+    heading: "Interactive {{fee_percent}} Fee & Cross-Border Savings Comparator",
     subheading:
-      "Adjust your monthly payment volume via slider or direct input to compare Payvify 0.5% atomic routing against 2.9% + $0.30 card processors and ~4.5% international wire gateways.",
+      "Adjust your monthly payment volume via slider or direct input to compare Payvify {{fee_percent}} atomic routing against 2.9% + $0.30 card processors and ~4.5% international wire gateways.",
     monthlyVolume: "Monthly Payment Volume (USD)",
     directVolumeInputLabel: "Enter exact monthly USD volume",
     avgOrderValue: "Average Order Size",
     legacyCardLabel: "Card Processors (2.9% + $0.30)",
     custodialCryptoLabel: "Custodial Crypto Gateway (1.5%)",
     wireCrossBorderLabel: "International Wires / FX (~4.5%)",
-    payvifyLabel: "Payvify Non-Custodial Router (0.5%)",
+    payvifyLabel: "Payvify Non-Custodial Router ({{fee_percent}})",
     payvifySubnote: "Instant direct-to-wallet settlement · Zero chargebacks",
     cardSubnote: "Rolling reserves + $15-$25 chargeback exposure",
     wireSubnote: "2-5 business day settlement delay + FX spread",
@@ -584,7 +593,7 @@ export const en: TranslationDictionary = {
     modeDeveloper: "Developer & Stores",
     onboardingTitle: "Select Your Primary Workspace Workflow",
     onboardingDesc:
-      "Both modes share the exact same wallets, invoices, and 0.5% non-custodial router. Switch in 1 click anytime.",
+      "Both modes share the exact same wallets, invoices, and {{fee_percent}} non-custodial router. Switch in 1 click anytime.",
     useFreelancerBtn: "Start in Freelancer Mode (No-Code)",
     useDeveloperBtn: "Start in Developer & Store Mode",
     dismissBanner: "Dismiss",
@@ -638,7 +647,7 @@ export const en: TranslationDictionary = {
       "Triple-credential authentication protects your store webhooks and payout configurations.",
     registerTitle: "Deploy Your Non-Custodial Merchant Account",
     registerSubtitle:
-      "Start accepting USDC and USDT across 5 networks in under 60 seconds. No corporate onboarding waitlists.",
+      "Start accepting USDC and USDT across 6 networks in under 60 seconds. No corporate onboarding waitlists.",
     usernameLabel: "Account Username",
     passwordLabel: "Master Password",
     personalKeyLabel: "Personal Access API Key (pvf_user_...)",
@@ -776,7 +785,7 @@ export const en: TranslationDictionary = {
     badge: "Peer-Reviewed Fintech & Security Library",
     heading: "Non-Custodial Payment Economics & Cryptographic Research",
     subheading:
-      "Answer-first financial benchmarks and architectural analyses comparing global card interchange, FX spreads, and SWIFT wires against 0.5% Layer-2 stablecoin settlement.",
+      "Answer-first financial benchmarks and architectural analyses comparing global card interchange, FX spreads, and SWIFT wires against {{fee_percent}} Layer-2 stablecoin settlement.",
     searchPlaceholder:
       "Search research (e.g., Interchange, SWIFT, Friendly Fraud, EURC, PayvifyRouter)...",
     allCategories: "All",
@@ -809,10 +818,10 @@ export const en: TranslationDictionary = {
   affiliates: {
     referralCodeOptionalLabel: "Partner Referral Code (Optional)",
     adminTabLabel: "Affiliates & Payouts",
-    dashboardTab: "Affiliates (20%)",
+    dashboardTab: "Affiliates ({{affiliate_share}})",
     panelHeading: "Referral Links & Multi-Chain Revenue Share",
     panelSubheading:
-      "Earn a recurring 20% share of Payvify's protocol routing fee on every settled invoice across EVM Layer-2s, Solana, and Bitcoin—paid directly to your wallet starting at $10.00.",
+      "Earn a recurring {{affiliate_share}} share of Payvify's protocol routing fee on every settled invoice across EVM Layer-2s, Solana, and Bitcoin—paid directly to your wallet starting at {{affiliate_min_payout,dp2}}.",
     programTermsLink: "Partner Program Overview",
     landingLinkLabel: "Primary Homepage Referral Link",
     directSignupLinkLabel: "Direct Merchant Registration Link",
@@ -826,7 +835,7 @@ export const en: TranslationDictionary = {
     thresholdReadyBadge: "Eligible for Batch Payout",
     payoutSettingsTitle: "Preferred Non-Custodial Affiliate Payout Wallet",
     payoutSettingsDesc:
-      "Configure your preferred network and self-custody wallet to receive USDC or USDT once your unified balance reaches $10.00.",
+      "Configure your preferred network and self-custody wallet to receive USDC or USDT once your unified balance reaches {{affiliate_min_payout,dp2}}.",
     payoutNetworkLabel: "Payout Network",
     payoutAssetLabel: "Stablecoin Asset",
     payoutAddressLabel: "Destination Wallet Address",
@@ -836,10 +845,10 @@ export const en: TranslationDictionary = {
     payoutHistoryHeading: "Completed Payout Receipts",
     emptyCommissions: "No referral commissions accrued yet. Share your link to start earning.",
     emptyPayouts: "No completed affiliate payouts recorded yet.",
-    heroBadge: "Non-Custodial Partner Program · 20% Recurring Protocol Fee Share",
-    heroTitle: "Payvify Affiliate Program: Earn 20% Recurring Revenue Share in USDC & USDT",
+    heroBadge: "Non-Custodial Partner Program · {{affiliate_share}} Recurring Protocol Fee Share",
+    heroTitle: "Payvify Affiliate Program: Earn {{affiliate_share}} Recurring Revenue Share in USDC & USDT",
     heroSubtitle:
-      "Refer SaaS founders, WooCommerce stores, agencies, and freelancers to Payvify. Earn 20% of protocol fees across EVM Layer-2s, Solana, and Bitcoin with a unified $10.00 payout threshold and zero custody lockups.",
+      "Refer SaaS founders, WooCommerce stores, agencies, and freelancers to Payvify. Earn {{affiliate_share}} of protocol fees across EVM Layer-2s, Solana, and Bitcoin with a unified {{affiliate_min_payout,dp2}} payout threshold and zero custody lockups.",
     heroCtaPrimary: "Get Your Partner Referral Link",
     heroCtaSecondary: "Open Referral Dashboard",
     calcHeading: "Interactive Partner Earnings Estimator",
@@ -862,7 +871,7 @@ export const en: TranslationDictionary = {
     merchantOnboarding: "Merchant Onboarding",
     merchantDashboard: "Merchant Dashboard",
     wooPlugin: "WooCommerce Plugin",
-    affiliatesLink: "Affiliate Program (20%)",
+    affiliatesLink: "Affiliate Program ({{affiliate_share}})",
     researchBlog: "Engineering Research Blog",
     guidesLink: "Operational Playbooks (/guides)",
     glossaryLink: "Crypto Payments Glossary",

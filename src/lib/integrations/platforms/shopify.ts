@@ -105,7 +105,7 @@ const entry: IntegrationPageEntry = {
     },
     {
       symptom: "The payment has been pending for a long time",
-      cause: "The customer has not paid yet, or the invoice window (30 minutes by default) ended before a payment arrived.",
+      cause: "The customer has not paid yet, or the invoice window ({{invoice_expiry}} by default) ended before a payment arrived.",
       fix: "Ask the customer to open the link again: each visit starts a new invoice for the same amount. An expired invoice never turns paid by itself.",
     },
     {
@@ -138,7 +138,7 @@ const entry: IntegrationPageEntry = {
     {
       question: "What does it cost?",
       answer:
-        "Payvify charges 0.5% per payment and no monthly fee. On USDC and USDT on Base, Polygon, Arbitrum and BNB Smart Chain, and on every Solana coin, the fee is split off inside the payment. On Bitcoin, Litecoin, Dogecoin, TRON and the native coins ETH, POL and BNB you receive the full amount and the fee is added to your fee balance, which you pay from the dashboard. EURC on Base is split inside the payment only when the Payvify router contract lists EURC; otherwise its fee goes on your fee balance too. Check your Shopify plan for any fee Shopify charges on orders paid outside Shopify Payments.",
+        "Payvify charges {{fee_percent}} per payment and no monthly fee. On USDC and USDT on Base, Polygon, Arbitrum and BNB Smart Chain, and on every Solana coin, the fee is split off inside the payment. On Bitcoin, Litecoin, Dogecoin, TRON and the native coins ETH, POL and BNB you receive the full amount and the fee is added to your fee balance, which you pay from the dashboard. EURC on Base is split inside the payment only when the Payvify router contract lists EURC; otherwise its fee goes on your fee balance too. Check your Shopify plan for any fee Shopify charges on orders paid outside Shopify Payments.",
     },
     {
       question: "Do customers need a Payvify account or a special wallet?",
@@ -153,7 +153,7 @@ const entry: IntegrationPageEntry = {
     {
       question: "Does a payment link expire?",
       answer:
-        "No. A payment link keeps working. Each time someone opens it and pays, Payvify creates a new invoice that stays open for the invoice window, 30 minutes by default.",
+        "No. A payment link keeps working. Each time someone opens it and pays, Payvify creates a new invoice that stays open for the invoice window, {{invoice_expiry}} by default.",
     },
     {
       question: "Is Payvify custodial?",

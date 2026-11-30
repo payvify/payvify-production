@@ -52,7 +52,7 @@ export const fr: TranslationDictionary = {
   },
   hero: {
     badge: "Passerelle de paiement crypto non custodiale pour les marchands",
-    title: "Acceptez USDC, USDT, SOL et BTC dans le Monde Entier avec 0.5% de Frais",
+    title: "Acceptez USDC, USDT, SOL et BTC dans le Monde Entier avec {{fee_percent}} de Frais",
     subtitle:
       "Acheminez les paiements directement du portefeuille client vers votre trésorerie marchande sur Base, Solana, Bitcoin, TRON, Polygon, Arbitrum, BNB Smart Chain, Litecoin et Dogecoin. Zéro rétrofacturation, zéro réserve bloquée.",
     ctaPrimary: "Créer un Compte Marchand",
@@ -69,7 +69,7 @@ export const fr: TranslationDictionary = {
       "Chaque brique de Payvify élimine la garde de fonds par des tiers, les rétrofacturations cartes et les pannes RPC.",
     custodyTitle: "Division Atomique Smart Contract Zéro Garde",
     custodyDesc:
-      "PayvifyRouter.sol achemine 99,5 % directement vers votre trésorerie 0x hardware ou multisig et 0,5 % au protocole en une transaction atomique.",
+      "PayvifyRouter.sol achemine {{net_percent,dc,sp}} directement vers votre trésorerie 0x hardware ou multisig et {{fee_percent,dc,sp}} au protocole en une transaction atomique.",
     custodyHeldLabel: "Solde Détenu par Payvify",
     noKycTitle: "Accès Sans KYC / KYB + Hygiène AML Temps Réel",
     noKycDesc:
@@ -119,16 +119,16 @@ export const fr: TranslationDictionary = {
     ctaCustody: "Non-Custodial vs Custodial",
   },
   calculator: {
-    heading: "Comparateur Interactif de Frais 0.5% et d'Économies",
+    heading: "Comparateur Interactif de Frais {{fee_percent}} et d'Économies",
     subheading:
-      "Ajustez votre volume mensuel via le curseur ou la saisie directe pour comparer Payvify (0.5%) aux processeurs cartes (2.9% + 0.30$) et aux virements internationaux (~4.5%).",
+      "Ajustez votre volume mensuel via le curseur ou la saisie directe pour comparer Payvify ({{fee_percent}}) aux processeurs cartes (2.9% + 0.30$) et aux virements internationaux (~4.5%).",
     monthlyVolume: "Volume Mensuel des Paiements (USD)",
     directVolumeInputLabel: "Saisir le volume mensuel exact en USD",
     avgOrderValue: "Panier Moyen",
     legacyCardLabel: "Processeurs Cartes (2.9% + 0.30$)",
     custodialCryptoLabel: "Passerelle Crypto Custodiale (1.5%)",
     wireCrossBorderLabel: "Virements Internationaux / Change (~4.5%)",
-    payvifyLabel: "Routeur Non-Custodial Payvify (0.5%)",
+    payvifyLabel: "Routeur Non-Custodial Payvify ({{fee_percent}})",
     payvifySubnote: "Règlement direct instantané · Zéro rétrofacturation",
     cardSubnote: "Réserves bloquées + frais de litige de 15$ à 25$",
     wireSubnote: "Délai de 2 à 5 jours ouvrés + marge de change",
@@ -164,7 +164,7 @@ export const fr: TranslationDictionary = {
     modeDeveloper: "Développeur & Boutiques",
     onboardingTitle: "Choisissez Votre Mode d'Espace de Travail",
     onboardingDesc:
-      "Les deux modes partagent les mêmes portefeuilles, factures et routeur 0.5%. Basculez en 1 clic à tout moment.",
+      "Les deux modes partagent les mêmes portefeuilles, factures et routeur {{fee_percent}}. Basculez en 1 clic à tout moment.",
     useFreelancerBtn: "Mode Freelance (No-Code)",
     useDeveloperBtn: "Mode Développeur & Boutiques",
     dismissBanner: "Fermer",
@@ -218,7 +218,7 @@ export const fr: TranslationDictionary = {
       "L'authentification à triple facteur protège vos webhooks et adresses de paiement.",
     registerTitle: "Déployer Votre Compte Marchand Non-Custodial",
     registerSubtitle:
-      "Acceptez USDC et USDT sur 5 réseaux en moins de 60 secondes sans intermédiaire.",
+      "Acceptez USDC et USDT sur 6 réseaux en moins de 60 secondes sans intermédiaire.",
     usernameLabel: "Nom d'Utilisateur",
     passwordLabel: "Mot de Passe Principal",
     personalKeyLabel: "Clé API d'Accès Personnel (pvf_user_...)",
@@ -355,7 +355,7 @@ export const fr: TranslationDictionary = {
     badge: "Bibliothèque Fintech & Sécurité Évaluée par les Pairs",
     heading: "Économie des Paiements Non-Custodiaux & Recherche Cryptographique",
     subheading:
-      "Analyses financières comparant les frais cachés des cartes, les spreads FX et les virements SWIFT au règlement stablecoin Layer-2 à 0,5 %.",
+      "Analyses financières comparant les frais cachés des cartes, les spreads FX et les virements SWIFT au règlement stablecoin Layer-2 à {{fee_percent,dc,sp}}.",
     searchPlaceholder:
       "Rechercher une étude (Interchange, SWIFT, Rétrofacturations, EURC, PayvifyRouter)...",
     allCategories: "Tous",
@@ -388,10 +388,10 @@ export const fr: TranslationDictionary = {
   affiliates: {
     referralCodeOptionalLabel: "Code de Parrainage (Optionnel)",
     adminTabLabel: "Affiliés & Paiements",
-    dashboardTab: "Affiliation (20%)",
+    dashboardTab: "Affiliation ({{affiliate_share,dc}})",
     panelHeading: "Liens de Parrainage & Revenus Multi-Chaînes",
     panelSubheading:
-      "Percevez 20 % récurrents des frais de protocole Payvify sur chaque facture réglée par vos marchands affiliés sur EVM, Solana et Bitcoin — versés directement dès 10,00 $.",
+      "Percevez {{affiliate_share,dc,sp}} récurrents des frais de protocole Payvify sur chaque facture réglée par vos marchands affiliés sur EVM, Solana et Bitcoin — versés directement dès {{affiliate_min_payout,dp2,dc,sp}}.",
     programTermsLink: "Conditions du Programme",
     landingLinkLabel: "Lien d'Affiliation Principal",
     directSignupLinkLabel: "Lien d'Inscription Directe",
@@ -405,7 +405,7 @@ export const fr: TranslationDictionary = {
     thresholdReadyBadge: "Éligible au Paiement",
     payoutSettingsTitle: "Portefeuille de Réception des Commissions",
     payoutSettingsDesc:
-      "Choisissez votre réseau et adresse non-custodiale pour recevoir vos versements USDC ou USDT dès 10,00 $.",
+      "Choisissez votre réseau et adresse non-custodiale pour recevoir vos versements USDC ou USDT dès {{affiliate_min_payout,dp2,dc,sp}}.",
     payoutNetworkLabel: "Réseau de Paiement",
     payoutAssetLabel: "Jeton Stablecoin",
     payoutAddressLabel: "Adresse du Portefeuille",
@@ -415,10 +415,10 @@ export const fr: TranslationDictionary = {
     payoutHistoryHeading: "Historique des Versements",
     emptyCommissions: "Aucune commission enregistrée pour le moment. Partagez votre lien.",
     emptyPayouts: "Aucun versement affilié complété pour le moment.",
-    heroBadge: "Programme Partenaire Non-Custodial · 20 % de Revenu Récurrent",
-    heroTitle: "Programme d'Affiliation Payvify : Gagnez 20 % Récurrents en USDC & USDT",
+    heroBadge: "Programme Partenaire Non-Custodial · {{affiliate_share,dc,sp}} de Revenu Récurrent",
+    heroTitle: "Programme d'Affiliation Payvify : Gagnez {{affiliate_share,dc,sp}} Récurrents en USDC & USDT",
     heroSubtitle:
-      "Recommandez Payvify aux éditeurs SaaS, boutiques WooCommerce, agences et freelances. Touchez 20 % des frais de protocole sur EVM Layer-2, Solana et Bitcoin avec un seuil unifié de 10 $.",
+      "Recommandez Payvify aux éditeurs SaaS, boutiques WooCommerce, agences et freelances. Touchez {{affiliate_share,dc,sp}} des frais de protocole sur EVM Layer-2, Solana et Bitcoin avec un seuil unifié de {{affiliate_min_payout,dc,sp}}.",
     heroCtaPrimary: "Obtenir Mon Lien Partenaire",
     heroCtaSecondary: "Ouvrir l'Espace Affiliation",
     calcHeading: "Simulateur de Revenus Partenaire",
@@ -441,7 +441,7 @@ export const fr: TranslationDictionary = {
     merchantOnboarding: "Inscription Marchand",
     merchantDashboard: "Tableau de Bord",
     wooPlugin: "Plugin WooCommerce",
-    affiliatesLink: "Programme d'Affiliation (20%)",
+    affiliatesLink: "Programme d'Affiliation ({{affiliate_share,dc}})",
     researchBlog: "Blog de Recherche",
     guidesLink: "Guides Opérationnels (/guides)",
     glossaryLink: "Glossaire Paiements Crypto",

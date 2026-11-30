@@ -1,7 +1,8 @@
 import React from "react";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
+import { LOCALE_COOKIE_NAME, resolveLocale } from "@/i18n";
+import { getSettingsDictionary } from "@/i18n/server";
 import { buildPageMetadata } from "@/lib/schema";
 import { JsonLd } from "@/components/JsonLd";
 import { LoginFormClient } from "@/components/LoginFormClient";
@@ -19,7 +20,7 @@ export function generateMetadata(): Metadata {
 export default async function LoginPage() {
   const cookieStore = await cookies();
   const locale = resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
-  const dict = getDictionary(locale);
+  const dict = await getSettingsDictionary(locale);
 
   return (
     <>

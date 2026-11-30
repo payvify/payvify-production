@@ -17,7 +17,7 @@ const entry: IntegrationPageEntry = {
     "Free OpenCart 4 extension for USDC, USDT, Bitcoin, Ethereum, Solana and more, paid straight into your own wallet. Orders update when paid.",
   heroTitle: "Crypto payments for OpenCart",
   heroSubtitle:
-    "Upload one file in Extensions > Installer, paste two keys, and your customers can pay with USDC, USDT, Bitcoin, Ethereum, Solana and more, across 22 network and coin pairs. Every payment goes straight to your own wallet.",
+    "Upload one file in Extensions > Installer, paste two keys, and your customers can pay with USDC, USDT, Bitcoin, Ethereum, Solana and more, across {{rail_count}} network and coin pairs. Every payment goes straight to your own wallet.",
   summary:
     "You add a \"Pay with crypto\" option to your OpenCart checkout. When a customer confirms the order, it is saved as Pending and the customer pays on the Payvify payment page. Once the payment is confirmed on the network, the order moves to Processing by itself, with the transaction on the order page.",
   bestFor: [
@@ -176,7 +176,7 @@ const entry: IntegrationPageEntry = {
     {
       question: "What does it cost?",
       answer:
-        "The extension is free. Payvify charges a fee per payment, 0.5% by default. On USDC and USDT paid through the Payvify router on Base, Polygon, Arbitrum One and BNB Smart Chain, and on Solana payments, the fee is split off in the same transaction. On Bitcoin, Litecoin, Dogecoin, TRON, native ETH, POL or BNB and direct transfers, the whole payment reaches you and the fee goes on your fee balance; those payments pause at {{fee_limit}} owed until you pay it.",
+        "The extension is free. Payvify charges a fee per payment, {{fee_percent}} by default. On USDC and USDT paid through the Payvify router on Base, Polygon, Arbitrum One and BNB Smart Chain, and on Solana payments, the fee is split off in the same transaction. On Bitcoin, Litecoin, Dogecoin, TRON, native ETH, POL or BNB and direct transfers, the whole payment reaches you and the fee goes on your fee balance; those payments pause at {{fee_limit}} owed until you pay it.",
     },
     {
       question: "How do refunds work?",

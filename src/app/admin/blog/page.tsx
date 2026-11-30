@@ -1,6 +1,7 @@
 import React from "react";
 import { cookies } from "next/headers";
-import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
+import { LOCALE_COOKIE_NAME, resolveLocale } from "@/i18n";
+import { getSettingsDictionary } from "@/i18n/server";
 import { query, type BlogPostRow, type GuideRow } from "@/lib/db";
 import { getUnlockedSuperAdmin } from "@/lib/admin-guard";
 import { AdminBlogClient } from "@/components/AdminBlogClient";
@@ -14,7 +15,7 @@ export default async function AdminBlogPage() {
 
   const cookieStore = await cookies();
   const locale = resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
-  const dict = getDictionary(locale);
+  const dict = await getSettingsDictionary(locale);
 
   const [posts, guides] = await Promise.all([
     query<BlogPostRow>("SELECT * FROM blog_posts ORDER BY published_at DESC"),

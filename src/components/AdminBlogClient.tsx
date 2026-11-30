@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import type { BlogPostRow, GuideRow } from "@/lib/db";
+import { useSettingsText } from "./SettingsTextProvider";
 
 interface FaqItem {
   question: string;
@@ -109,7 +110,7 @@ function createEmptyForm(): ArticleFormState {
     category: "Architecture & Security",
     tags: ["Non-Custodial", "USDC", "Smart Contracts"],
     keyTakeaways: [
-      "Non-custodial routing delivers 99.5% of gross stablecoin payments directly to the merchant payout wallet.",
+      "Non-custodial routing delivers {{net_percent}} of gross stablecoin payments directly to the merchant payout wallet.",
     ],
     faqs: [
       {
@@ -217,6 +218,9 @@ export function AdminBlogClient({
   labels?: Partial<AdminAutoDripLabels>;
 }) {
   const router = useRouter();
+  // Settings tokens in the meta fields, shown in the search preview with the
+  // current values, as the published page shows them.
+  const { t: settingsText } = useSettingsText();
   const resolvedLabels: AdminAutoDripLabels = {
     ...DEFAULT_ADMIN_DRIP_LABELS,
     ...labels,
@@ -620,8 +624,8 @@ export function AdminBlogClient({
     .split(/\s+/)
     .filter(Boolean).length;
 
-  const metaTitleLen = form.meta_title.length;
-  const metaDescLen = form.meta_description.length;
+  const metaTitleLen = settingsText(form.meta_title).length;
+  const metaDescLen = settingsText(form.meta_description).length;
 
   return (
     <div className="space-y-6">
@@ -1415,11 +1419,11 @@ export function AdminBlogClient({
                     {form.slug || "article-slug"}
                   </div>
                   <div className="text-sm font-semibold text-sky-400 truncate">
-                    {form.meta_title || form.title || "Untitled Research Guide"}
+                    {settingsText(form.meta_title || form.title || "Untitled Research Guide")}
                   </div>
                   <div className="text-xs text-slate-300 line-clamp-2 leading-relaxed">
-                    {form.meta_description ||
-                      "Enter a clear, answer-first meta description..."}
+                    {settingsText(form.meta_description ||
+                      "Enter a clear, answer-first meta description...")}
                   </div>
                 </div>
               </div>
@@ -1517,7 +1521,17 @@ export function AdminBlogClient({
                   className="w-full p-3.5 rounded-xl bg-carbon-950 border border-slate-800 font-mono text-xs text-slate-200 leading-relaxed"
                 />
                 <p id="blog-body-settings-hint" className="mt-1.5 text-[11px] text-slate-500 leading-relaxed">
-                  Write <code className="font-mono text-slate-300">{"{{fee_limit}}"}</code> for the platform fee balance limit and <code className="font-mono text-slate-300">{"{{fee_limit_sales}}"}</code> for the sales that reach it; published pages show the current values from Settings.
+                  Settings tokens show the current values from the super admin settings on the published page, in any
+                  text field of the article: <code className="font-mono text-slate-300">{"{{fee_percent}}"}</code> the platform fee, <code className="font-mono text-slate-300">{"{{net_percent}}"}</code> what the merchant
+                  receives, <code className="font-mono text-slate-300">{"{{fee_limit}}"}</code> the platform fee balance limit and <code className="font-mono text-slate-300">{"{{fee_limit_sales}}"}</code> the sales
+                  that reach it, <code className="font-mono text-slate-300">{"{{invoice_expiry}}"}</code> the invoice window, <code className="font-mono text-slate-300">{"{{min_invoice}}"}</code> and <code className="font-mono text-slate-300">{"{{max_invoice}}"}</code> the
+                  invoice limits, <code className="font-mono text-slate-300">{"{{wl_surcharge}}"}</code> and <code className="font-mono text-slate-300">{"{{wl_free_threshold}}"}</code> the white-label surcharge and the
+                  volume after which it is free, <code className="font-mono text-slate-300">{"{{affiliate_share}}"}</code> and <code className="font-mono text-slate-300">{"{{affiliate_min_payout}}"}</code> the affiliate
+                  share and minimum payout, <code className="font-mono text-slate-300">{"{{network_count}}"}</code>, <code className="font-mono text-slate-300">{"{{coin_count}}"}</code> and <code className="font-mono text-slate-300">{"{{rail_count}}"}</code> the
+                  networks, coins and network and coin pairs switched on, and <code className="font-mono text-slate-300">{"{{confirmations:bitcoin}}"}</code> the
+                  confirmations a network waits for (any network name after the colon). Add <code className="font-mono text-slate-300">,dp2</code> before the
+                  closing braces for two decimals, as in <code className="font-mono text-slate-300">{"{{fee_percent,dp2}}"}</code>. Write the tokens with no
+                  spaces inside the braces.
                 </p>
               </div>
 

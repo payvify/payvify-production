@@ -21,6 +21,13 @@ import {
   VERTICAL_ARTICLES,
   VERTICAL_GUIDES,
 } from "./content-verticals";
+import {
+  SETTINGS_TOKEN_KEY_COLUMN,
+  SETTINGS_TOKEN_TABLES,
+  planSettingsTokenRow,
+  readsTheSame,
+  selectSettingsTokenRows,
+} from "./content-settings-tokens";
 
 export interface PlatformSettingsRow {
   id: number;
@@ -1288,6 +1295,8 @@ const PAGE_VIEWS_DDL = `
  * Round 3 (one marker, every statement idempotent). The only data change is
  * the header banner text, and only while it still holds the seeded wording
  * (USDC and USDT on four networks); a banner the admin edited is left alone.
+ * The new wording states the coin and network counts and the fee as settings
+ * tokens (settings-text.ts), as seed-ad-slots.ts does.
  *
  * - idx_invoices_open_amount_unique: no two open invoices ask for the same
  *   amount of the same coin on the same address (see unique-amounts.ts). It
@@ -1320,7 +1329,7 @@ const SCHEMA_ROUND3_DDL = `
   UPDATE ad_slots
      SET html_code = REPLACE(REPLACE(html_code,
            'Accept USDC & USDT Globally at 0.50% Flat Fee',
-           'Accept 11 Coins on 9 Networks at a 0.50% Flat Fee'),
+           'Accept {{coin_count}} Coins on {{network_count}} Networks at a {{fee_percent,dp2}} Flat Fee'),
            'Instant Layer-2 settlement straight to your own wallet on Base, Polygon, Arbitrum & BSC.',
            'USDC, USDT, BTC, ETH, SOL and more, straight to your own wallet: no custody, no chargebacks.'),
          updated_at = to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
@@ -1463,9 +1472,11 @@ async function applyStoredContentCorrections(): Promise<boolean> {
 /**
  * Applies the search titles and descriptions in content-seo-metadata.ts. A
  * change applies only while the stored text is still the text it replaces,
- * and the original is copied to content_corrections_backup first. Safe to run
- * again: once applied, no change matches. Returns false when it could not
- * complete, so the marker is not recorded and a later cold start tries again.
+ * read at the WRITTEN settings (a seed text that states the fee as
+ * {{fee_percent}} matches the "0.5%" of the text it replaces), and the
+ * original is copied to content_corrections_backup first. Safe to run again:
+ * once applied, no change matches. Returns false when it could not complete,
+ * so the marker is not recorded and a later cold start tries again.
  */
 export async function applyContentSeoMetadata(): Promise<{ ok: boolean; changed: number }> {
   try {
@@ -1490,17 +1501,25 @@ export async function applyContentSeoMetadata(): Promise<{ ok: boolean; changed:
       ] as const;
       for (const [column, edit] of edits) {
         if (!edit) continue;
-        await rawExecute(
-          `INSERT INTO content_corrections_backup (table_name, row_id, column_name, original, corrected_at)
-           SELECT $1, id, $2, ${column}, $3 FROM ${table} WHERE slug = $4 AND ${column} = $5
-           ON CONFLICT (table_name, row_id, column_name) DO NOTHING`,
-          [table, column, now, change.slug, edit.from]
+        const rows = await rawQuery<{ id: string; value: string | null }>(
+          `SELECT id, ${column} AS value FROM ${table} WHERE slug = $1`,
+          [change.slug]
         );
-        const res = await rawExecute(
-          `UPDATE ${table} SET ${column} = $1 WHERE slug = $2 AND ${column} = $3`,
-          [edit.to, change.slug, edit.from]
-        );
-        changed += res.rowCount;
+        for (const row of rows) {
+          if (typeof row.value !== "string" || row.value === edit.to || !readsTheSame(row.value, edit.from)) continue;
+          await rawExecute(
+            `INSERT INTO content_corrections_backup (table_name, row_id, column_name, original, corrected_at)
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (table_name, row_id, column_name) DO NOTHING`,
+            [table, row.id, column, row.value, now]
+          );
+          // The exact value read: a title edited meanwhile is left alone.
+          const res = await rawExecute(
+            `UPDATE ${table} SET ${column} = $1 WHERE id = $2 AND ${column} = $3`,
+            [edit.to, row.id, row.value]
+          );
+          changed += res.rowCount;
+        }
       }
     }
     if (changed > 0) {
@@ -1715,6 +1734,114 @@ export async function applyContentVerticals(): Promise<{ ok: boolean; inserted: 
   }
 }
 
+/** A row changed between the read and the write; it is left for a later run. */
+class ContentRowChangedError extends Error {}
+
+/**
+ * Writes settings tokens into the stored articles and guides, the header
+ * banner and the blog sidebar ad (content-settings-tokens.ts): every
+ * visitor-facing column then reads exactly as before at the WRITTEN settings,
+ * and follows the super admin from then on.
+ * Row by row, each in a short transaction with a lock timeout, so no row stays
+ * locked for long. The UPDATE names the exact values it read: a row edited
+ * meanwhile is left alone and the step reports itself incomplete. Before a
+ * column changes, its stored text is copied to content_corrections_backup,
+ * under the column's own name when that column has no backup yet (the table
+ * keeps a column's first original, as every content step does) and otherwise
+ * under "<column>@<marker key>". Safe to run again: a converted column has
+ * nothing left to convert. ok is false when a row could not be written, so the
+ * marker is not recorded and a later cold start tries again. Runs once per
+ * CONTENT_CORRECTIONS_MARKER_KEY: once that marker is recorded, a bootstrap
+ * started for another missing marker leaves the stored text alone, so a
+ * figure the admin writes later stays as the admin wrote it.
+ */
+export async function applyContentSettingsTokens(): Promise<{ ok: boolean; changed: number; failed: number }> {
+  try {
+    const done = await rawQueryOne<{ n: number }>(
+      "SELECT COUNT(*)::int AS n FROM system_settings WHERE key = $1",
+      [CONTENT_CORRECTIONS_MARKER_KEY]
+    );
+    if (Number(done?.n) > 0) return { ok: true, changed: 0, failed: 0 };
+    await rawExecute(
+      `CREATE TABLE IF NOT EXISTS content_corrections_backup (
+         table_name TEXT NOT NULL,
+         row_id TEXT NOT NULL,
+         column_name TEXT NOT NULL,
+         original TEXT NOT NULL,
+         corrected_at TEXT NOT NULL,
+         PRIMARY KEY (table_name, row_id, column_name)
+       )`
+    );
+    const now = new Date().toISOString();
+    let changed = 0;
+    let failed = 0;
+    for (const table of SETTINGS_TOKEN_TABLES) {
+      const keyColumn = SETTINGS_TOKEN_KEY_COLUMN[table];
+      const select = selectSettingsTokenRows(table);
+      const rows = await rawQuery<Record<string, unknown>>(select.sql, select.params);
+      for (const row of rows) {
+        const rowKey = String(row[keyColumn] ?? "");
+        try {
+          // Planned inside the try: a row the planner cannot handle is logged
+          // and counted as failed, and the other rows still go ahead.
+          const plan = planSettingsTokenRow(table, row);
+          // Table and column names come from the fixed lists of the planner; checked again here.
+          const changes = plan.changes.filter((c) => /^[a-z_][a-z0-9_]*$/.test(c.column));
+          if (changes.length === 0) continue;
+          await withRawTransaction(async (client) => {
+            // Short waits only: a row another writer holds is left for a later run.
+            await client.query("SET LOCAL lock_timeout = '2s'; SET LOCAL statement_timeout = '20s'");
+            for (const change of changes) {
+              const first = await rawExecute(
+                `INSERT INTO content_corrections_backup (table_name, row_id, column_name, original, corrected_at)
+                 VALUES ($1, $2, $3, $4, $5)
+                 ON CONFLICT (table_name, row_id, column_name) DO NOTHING`,
+                [table, plan.key, change.column, change.original, now],
+                client
+              );
+              if (first.rowCount === 0) {
+                await rawExecute(
+                  `INSERT INTO content_corrections_backup (table_name, row_id, column_name, original, corrected_at)
+                   VALUES ($1, $2, $3, $4, $5)
+                   ON CONFLICT (table_name, row_id, column_name) DO NOTHING`,
+                  [table, plan.key, `${change.column}@${CONTENT_CORRECTIONS_MARKER_KEY}`, change.original, now],
+                  client
+                );
+              }
+            }
+            const n = changes.length;
+            const sets = changes.map((c, i) => `${c.column} = $${i + 1}`).join(", ");
+            const guards = changes.map((c, i) => `${c.column} = $${n + 2 + i}`).join(" AND ");
+            const res = await rawExecute(
+              `UPDATE ${table} SET ${sets} WHERE ${keyColumn} = $${n + 1} AND ${guards}`,
+              [...changes.map((c) => c.updated), plan.key, ...changes.map((c) => c.original)],
+              client
+            );
+            if (res.rowCount !== 1) throw new ContentRowChangedError("the row changed since it was read");
+          });
+          changed += changes.length;
+        } catch (err) {
+          failed++;
+          console.error(
+            `[Payvify DB] Settings tokens: ${table} ${rowKey} left for a later run:`,
+            err instanceof Error ? err.message : err
+          );
+        }
+      }
+    }
+    if (changed > 0) {
+      console.log(`[Payvify DB] Settings tokens written into ${changed} stored column(s).`);
+    }
+    return { ok: failed === 0, changed, failed };
+  } catch (err) {
+    console.error(
+      "[Payvify DB] Settings tokens step failed:",
+      err instanceof Error ? err.message : err
+    );
+    return { ok: false, changed: 0, failed: 0 };
+  }
+}
+
 async function runBootstrap(forceFullSeed: boolean): Promise<void> {
   if (!forceFullSeed) {
     try {
@@ -1770,15 +1897,9 @@ async function runBootstrap(forceFullSeed: boolean): Promise<void> {
      ON CONFLICT (key) DO NOTHING`,
     [CONTENT_SEED_MARKER_KEY, new Date().toISOString()]
   );
-  // After seeding, so a fresh install's seeded text is corrected as well.
-  if (await applyStoredContentCorrections()) {
-    await rawExecute(
-      `INSERT INTO system_settings (key, value, updated_at)
-       VALUES ($1, 'applied', $2)
-       ON CONFLICT (key) DO NOTHING`,
-      [CONTENT_CORRECTIONS_MARKER_KEY, new Date().toISOString()]
-    );
-  }
+  // After seeding, so a fresh install's seeded text is corrected as well. Its
+  // marker is recorded at the end, once the settings tokens are written too.
+  const contentCorrected = await applyStoredContentCorrections();
   // After the corrections, whose rules may have touched the same text.
   if ((await applyContentSeoMetadata()).ok) {
     await rawExecute(
@@ -1802,6 +1923,17 @@ async function runBootstrap(forceFullSeed: boolean): Promise<void> {
        VALUES ($1, 'applied', $2)
        ON CONFLICT (key) DO NOTHING`,
       [CONTENT_VERTICALS_MARKER_KEY, new Date().toISOString()]
+    );
+  }
+  // Last, after every content step above (the calendar included): the stored
+  // articles, guides and seeded ad slots state the admin settings as tokens.
+  // CONTENT_CORRECTIONS_MARKER_KEY stands for the corrections and this step.
+  if (contentCorrected && (await applyContentSettingsTokens()).ok) {
+    await rawExecute(
+      `INSERT INTO system_settings (key, value, updated_at)
+       VALUES ($1, 'applied', $2)
+       ON CONFLICT (key) DO NOTHING`,
+      [CONTENT_CORRECTIONS_MARKER_KEY, new Date().toISOString()]
     );
   }
   globalThis.__payvifyDbReady = true;

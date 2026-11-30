@@ -14,39 +14,23 @@ import { SEED_GUIDES_TRACK_2 } from "./seed-guides-track2";
 import { SEED_GUIDES_TRACK_3 } from "./seed-guides-track3";
 import { SEED_GUIDES_TRACK_4 } from "./seed-guides-track4";
 import { encryptAesGcm, generateId } from "./security";
+import { DEFAULT_AD_SLOTS } from "./seed-ad-slots";
+import { WRITTEN_SETTINGS_TEXT_VALUES, applySettingsText } from "./settings-text";
+
+/**
+ * The length of a module text as visitors read it. Settings tokens
+ * ({{fee_percent}} is 15 characters for "0.5%") make the module text longer
+ * than the stored text it reads the same as, so the "seed text is longer, the
+ * stored text must be an older, shorter version" checks below compare what
+ * the texts read, at the values the seed text was written with.
+ */
+function readLength(text: string): number {
+  return applySettingsText(text, WRITTEN_SETTINGS_TEXT_VALUES).length;
+}
 
 const DEFAULT_TREASURY =
   process.env.TREASURY_WALLET_BASE ||
   "0x71C7656EC7ab88b098defB751B7401B5f6d8976F";
-
-function buildDefaultAdHtml(params: {
-  badge: string;
-  headline: string;
-  subtext: string;
-  cta: string;
-  href: string;
-  compact?: boolean;
-}): string {
-  if (params.compact) {
-    return `<div style="font-family:Inter,system-ui,-apple-system,sans-serif;background:linear-gradient(90deg,#0c1322 0%,#111c30 100%);border:1px solid #1e293b;border-radius:10px;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;color:#f8fafc;box-sizing:border-box;">
-  <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-    <span style="font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;background:#064e3b;color:#34d399;padding:3px 8px;border-radius:999px;white-space:nowrap;">${params.badge}</span>
-    <span style="font-size:13px;color:#cbd5e1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong style="color:#ffffff;">${params.headline}</strong> — ${params.subtext}</span>
-  </div>
-  <a href="${params.href}" target="_top" style="font-size:12px;font-weight:600;color:#10b981;text-decoration:none;white-space:nowrap;border:1px solid rgba(16,185,129,0.4);padding:5px 12px;border-radius:6px;">${params.cta}</a>
-</div>`;
-  }
-
-  return `<div style="font-family:Inter,system-ui,-apple-system,sans-serif;background:linear-gradient(135deg,#0b1320 0%,#101f33 100%);border:1px solid #1e293b;border-radius:12px;padding:18px;color:#f8fafc;box-sizing:border-box;">
-  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-    <span style="font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;background:#064e3b;color:#34d399;padding:3px 8px;border-radius:999px;">${params.badge}</span>
-    <span style="font-size:11px;color:#64748b;">Sponsored Web3 Placement</span>
-  </div>
-  <div style="font-size:15px;font-weight:700;color:#ffffff;margin-bottom:6px;">${params.headline}</div>
-  <div style="font-size:13px;line-height:1.5;color:#94a3b8;margin-bottom:12px;">${params.subtext}</div>
-  <a href="${params.href}" target="_top" style="display:inline-block;font-size:12px;font-weight:600;background:#10b981;color:#052e16;text-decoration:none;padding:7px 14px;border-radius:7px;">${params.cta}</a>
-</div>`;
-}
 
 /**
  * Recorded in `system_settings` once the starter content has been seeded.
@@ -473,112 +457,15 @@ export async function seedDatabaseIfNeeded(options?: {
     }
   }
 
-  // 4. Seed all 6 configurable crypto ad slots idempotently
+  // 4. Seed all 6 configurable crypto ad slots idempotently (seed-ad-slots.ts;
+  // the header banner and the blog sidebar state the counts and the fee as
+  // settings tokens, replaced with the current values where slots are shown)
   const adSlotCountRow = await rawQueryOne<{ count: number }>(
     "SELECT COUNT(*)::int AS count FROM ad_slots"
   );
   if (Number(adSlotCountRow?.count ?? 0) < 6) {
-    const defaultSlots = [
-      {
-        slot_key: "header_banner",
-        label: "Global Header Leaderboard Banner",
-        dimensions: "728x90 / Responsive Bar",
-        is_enabled: 1,
-        requires_consent: 0,
-        html_code: buildDefaultAdHtml({
-          badge: "Zero Custody",
-          headline: "Accept 11 Coins on 9 Networks at a 0.50% Flat Fee",
-          subtext:
-            "USDC, USDT, BTC, ETH, SOL and more, straight to your own wallet: no custody, no chargebacks.",
-          cta: "Launch Merchant Store",
-          href: "/register",
-          compact: true,
-        }),
-      },
-      {
-        slot_key: "checkout_top",
-        label: "Checkout Page Top Placement",
-        dimensions: "468x60 / Compact Banner",
-        is_enabled: 0,
-        requires_consent: 0,
-        html_code: buildDefaultAdHtml({
-          badge: "Merchant Network",
-          headline: "Powered by Payvify Atomic Router",
-          subtext:
-            "Want to accept stablecoins on your site with zero chargebacks?",
-          cta: "Explore API",
-          href: "/docs",
-          compact: true,
-        }),
-      },
-      {
-        slot_key: "checkout_verifying",
-        label: "Checkout On-Chain Verifying State Slot",
-        dimensions: "320x100 / Status Card",
-        is_enabled: 0,
-        requires_consent: 0,
-        html_code: buildDefaultAdHtml({
-          badge: "Hardware Security",
-          headline: "Protect Your Merchant Revenue with Cold Storage",
-          subtext:
-            "Route Payvify stablecoin payouts directly to a hardware or multisig treasury address.",
-          cta: "Read Security Guide",
-          href: "/security",
-        }),
-      },
-      {
-        slot_key: "checkout_bottom",
-        label: "Checkout Footer Placement",
-        dimensions: "468x60 / Responsive Card",
-        is_enabled: 0,
-        requires_consent: 0,
-        html_code: buildDefaultAdHtml({
-          badge: "WooCommerce Ready",
-          headline:
-            "Run a WordPress Store? Add No-KYC USDC Checkout in 5 Minutes",
-          subtext:
-            "Download our single-file HMAC-signed WooCommerce gateway plugin.",
-          cta: "Download Plugin",
-          href: "/docs/woocommerce",
-          compact: true,
-        }),
-      },
-      {
-        slot_key: "blog_sidebar",
-        label: "Editorial Blog Sidebar Unit",
-        dimensions: "300x250 / Sticky Sidebar Card",
-        is_enabled: 1,
-        requires_consent: 0,
-        html_code: buildDefaultAdHtml({
-          badge: "0.5% Processing",
-          headline: "Stop Losing 2.9% + $0.30 on Every Digital Order",
-          subtext:
-            "Switch to deterministic smart contract payment routing. Zero rolling reserves, zero custody, instant settlement.",
-          cta: "Create Free Merchant Account",
-          href: "/register",
-        }),
-      },
-      {
-        slot_key: "footer_banner",
-        label: "Sitewide Pre-Footer Leaderboard",
-        dimensions: "970x90 / Full Width Banner",
-        is_enabled: 1,
-        requires_consent: 0,
-        html_code: buildDefaultAdHtml({
-          badge: "Developer API v1",
-          headline:
-            "Integrate Non-Custodial Stablecoin Invoices with 12 Lines of Code",
-          subtext:
-            "REST API, HMAC-SHA256 webhooks, Base Sepolia sandbox, and open-source Solidity router included.",
-          cta: "View API Reference",
-          href: "/docs",
-          compact: true,
-        }),
-      },
-    ];
-
     await withRawTransaction(async (client) => {
-      for (const slot of defaultSlots) {
+      for (const slot of DEFAULT_AD_SLOTS) {
         await rawExecute(
           `INSERT INTO ad_slots (
             slot_key, label, dimensions, html_code, is_enabled, requires_consent, impressions, updated_at
@@ -669,7 +556,7 @@ export async function seedDatabaseIfNeeded(options?: {
         enrich &&
         (!existing.key_takeaways_json ||
           existing.key_takeaways_json === "[]" ||
-          existing.content.length < article.content.length)
+          readLength(existing.content) < readLength(article.content))
       ) {
         await rawExecute(
           `UPDATE blog_posts
@@ -719,13 +606,13 @@ export async function seedDatabaseIfNeeded(options?: {
 
   await withRawTransaction(async (client) => {
     for (const item of expandedBlogArticles) {
-      const existingLot = await rawQueryOne<{ id: string; len: number }>(
-        "SELECT id, LENGTH(content)::int AS len FROM blog_posts WHERE id = $1",
+      const existingLot = await rawQueryOne<{ id: string; content: string }>(
+        "SELECT id, content FROM blog_posts WHERE id = $1",
         [item.id],
         client
       );
       if (existingLot) {
-        if (Number(existingLot.len) < item.content.length) {
+        if (readLength(existingLot.content ?? "") < readLength(item.content)) {
           await rawExecute(
             "UPDATE blog_posts SET content = $1 WHERE id = $2",
             [item.content, item.id],

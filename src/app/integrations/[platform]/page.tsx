@@ -9,13 +9,15 @@ import {
 import { buildPageMetadata } from "@/lib/schema";
 import { applySettingsText } from "@/lib/settings-text";
 import { getSettingsTextValues } from "@/lib/settings-text-server";
+import { getPausedRailKeys } from "@/lib/integrations/rail-status";
 import { IntegrationGuide } from "@/components/integrations/IntegrationGuide";
 
 export const dynamicParams = false;
 
 /**
  * Rendered on each request: the guide quotes the super admin settings (the
- * fee balance limit), read from the database, which a build never touches.
+ * fee, the fee balance limit, the invoice window, the pairs switched on),
+ * read from the database, which a build never touches.
  */
 export const dynamic = "force-dynamic";
 
@@ -60,8 +62,9 @@ export async function generateMetadata({
 }
 
 /**
- * The guide quotes the settings as they are now: the fee balance limit follows
- * a change in the super admin within the 15 seconds the runtime settings are cached.
+ * The guide quotes the settings as they are now: a change in the super admin
+ * shows within the 15 seconds the runtime settings are cached, and a pair
+ * switched off is marked Paused in the coin grid.
  */
 export default async function IntegrationPlatformPage({
   params,
@@ -71,7 +74,7 @@ export default async function IntegrationPlatformPage({
   const { platform } = await params;
   const entry = routedEntry(platform);
   if (!entry) notFound();
-  const settingsText = await getSettingsTextValues();
+  const [settingsText, pausedRails] = await Promise.all([getSettingsTextValues(), getPausedRailKeys()]);
 
   return (
     <IntegrationGuide
@@ -79,6 +82,7 @@ export default async function IntegrationPlatformPage({
       release={pluginReleaseFor(entry)}
       path={integrationHref(entry)}
       settingsText={settingsText}
+      pausedRails={pausedRails}
     />
   );
 }

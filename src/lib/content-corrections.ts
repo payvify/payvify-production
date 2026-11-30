@@ -15,14 +15,26 @@
  * Applying the rules twice gives the same text as applying them once. No rule
  * introduces a quote, backslash or line break, so text inside JSON columns stays
  * valid JSON.
+ *
+ * Stored text and the seed modules may state admin settings as tokens
+ * ({{fee_percent}}, {{min_invoice}}, see settings-text.ts). A rule matches text
+ * as it reads at the WRITTEN settings, so a phrase written with "0.5%" also
+ * matches the same phrase written with {{fee_percent}} (see correctContentText).
  */
+
+import { WRITTEN_SETTINGS_TEXT_VALUES, renderSettingsToken } from "./settings-text";
 
 /**
  * Recorded once the rules below have run. The rules run only during a full
  * bootstrap, which starts when a marker is missing, so a new version of the
  * key makes the next deploy apply the rules added since (v2: FEE_LIMIT_RULES).
- * Rules that already ran find nothing left to change.
+ * Rules that already ran find nothing left to change. v3: after the rules, the
+ * bootstrap writes settings tokens into the stored articles, guides and seeded
+ * ad slots (content-settings-tokens.ts); the key is recorded once both are done.
  */
+// Stays at v2 for one deploy: the code that renders every settings token goes
+// live first, and the next deploy moves the key to v3, so the stored text is
+// converted while that code is already serving it (no raw token in between).
 export const CONTENT_CORRECTIONS_MARKER_KEY = "content_corrections_v2";
 
 interface CorrectionRule {
@@ -453,7 +465,7 @@ export const PLUGIN_AND_API_RULES: ReadonlyArray<CorrectionRule> = [
   // Payvify has nine networks; four of them are EVM networks.
   {
     pattern: phrase("While Payvify supports all four production mainnets simultaneously,"),
-    replacement: "While Payvify accepts payments on all nine of its networks at the same time,",
+    replacement: "While Payvify accepts payments on all {{network_count,word}} of its networks at the same time,",
   },
   {
     pattern: phrase("across all four production mainnets supported natively in Payvify's"),
@@ -606,7 +618,8 @@ export const FEE_LIMIT_RULES: ReadonlyArray<CorrectionRule> = [
   { pattern: limitPhrase("sits at its $5 limit"), replacement: "sits at its {{fee_limit}} limit" },
   {
     pattern: limitPhrase("**The fee balance has a $5 limit.**"),
-    replacement: "**The fee balance has a {{fee_limit}} limit.**",
+    // "an $8 limit" at a limit of $8: the article comes with the value.
+    replacement: "**The fee balance has {{fee_limit,a}} limit.**",
   },
   { pattern: limitPhrase("pause when it reaches $5 until"), replacement: "pause when it reaches {{fee_limit}} until" },
   {
@@ -692,12 +705,127 @@ const RULES: ReadonlyArray<CorrectionRule> = [
   ...FEE_LIMIT_RULES,
 ];
 
-/** Applies every correction rule to a piece of stored text. */
+/** A settings token as stored text writes it (settings-text.ts). */
+// The token shape of settings-text.ts (an argument may carry a sign: {{invoice_expiry:+2}}).
+const STORED_TOKEN = /\{\{[a-z][a-z0-9_]*(?::[+-]?[a-z0-9_.]+)?(?:,[a-z0-9]+)*\}\}/g;
+
+/** Where one token sits in the text and where its figure sits in the reading. */
+interface TokenSpan {
+  start: number;
+  end: number;
+  viewStart: number;
+  viewEnd: number;
+}
+
+/**
+ * The text as it reads at the WRITTEN settings, with the place of every valid
+ * token in both; null when the text holds no valid token.
+ */
+function writtenReading(text: string): { view: string; tokens: TokenSpan[] } | null {
+  if (!text.includes("{{")) return null;
+  const tokens: TokenSpan[] = [];
+  let view = "";
+  let at = 0;
+  for (const m of text.matchAll(STORED_TOKEN)) {
+    const figure = renderSettingsToken(m[0], WRITTEN_SETTINGS_TEXT_VALUES);
+    if (figure === null) continue;
+    view += text.slice(at, m.index);
+    tokens.push({ start: m.index, end: m.index + m[0].length, viewStart: view.length, viewEnd: view.length + figure.length });
+    view += figure;
+    at = m.index + m[0].length;
+  }
+  if (tokens.length === 0) return null;
+  return { view: view + text.slice(at), tokens };
+}
+
+/** The text index of a reading index; -1 inside a token's figure. */
+function textIndexOf(tokens: TokenSpan[], viewIndex: number): number {
+  let shift = 0;
+  for (const t of tokens) {
+    if (viewIndex <= t.viewStart) return viewIndex + shift;
+    if (viewIndex < t.viewEnd) return -1;
+    shift = t.end - t.viewEnd;
+  }
+  return viewIndex + shift;
+}
+
+/**
+ * A replacement string with its $ sequences expanded the way
+ * String.prototype.replace expands them ("$$" is a dollar sign, "$&" the
+ * matched text). Capture groups hold the text as it reads at the WRITTEN
+ * settings; no rule uses one.
+ */
+function expandReplacement(replacement: string, m: RegExpMatchArray, matched: string, before: string, after: string): string {
+  if (!replacement.includes("$")) return replacement;
+  const groupCount = m.length - 1;
+  return replacement.replace(
+    /\$(\$|&|`|'|<([^>]*)>|(\d)(\d)?)/g,
+    (whole: string, sym: string, name: string | undefined, d1: string | undefined, d2: string | undefined) => {
+      if (sym === "$") return "$";
+      if (sym === "&") return matched;
+      if (sym === "`") return before;
+      if (sym === "'") return after;
+      if (name !== undefined) return m.groups ? String(m.groups[name] ?? "") : whole;
+      if (d1 !== undefined) {
+        if (d2 !== undefined) {
+          const two = Number(d1 + d2);
+          if (two >= 1 && two <= groupCount) return m[two] ?? "";
+        }
+        const one = Number(d1);
+        if (one >= 1 && one <= groupCount) return (m[one] ?? "") + (d2 ?? "");
+      }
+      return whole;
+    }
+  );
+}
+
+/**
+ * One rule over text that holds settings tokens: the rule matches the text as
+ * it reads at the WRITTEN settings, and a match replaces the tokens inside it
+ * with the rest of the phrase. A match that starts or ends inside a token's
+ * figure is left alone.
+ */
+function applyRuleToTokenizedText(text: string, reading: { view: string; tokens: TokenSpan[] }, rule: CorrectionRule): string {
+  const pattern = rule.pattern.global ? rule.pattern : new RegExp(rule.pattern.source, `${rule.pattern.flags}g`);
+  let out = "";
+  let at = 0;
+  for (const m of reading.view.matchAll(pattern)) {
+    const start = textIndexOf(reading.tokens, m.index);
+    const end = textIndexOf(reading.tokens, m.index + m[0].length);
+    if (start < 0 || end < 0 || start < at) continue;
+    out += text.slice(at, start) + expandReplacement(rule.replacement, m, text.slice(start, end), text.slice(0, start), text.slice(end));
+    at = end;
+  }
+  return out + text.slice(at);
+}
+
+/**
+ * Applies every correction rule to a piece of stored text. Text without
+ * settings tokens is matched as it is. Text with tokens is matched as it reads
+ * at the WRITTEN settings (settings-text.ts): a phrase written with "0.5%"
+ * also corrects the same phrase written with {{fee_percent}}, and the tokens
+ * outside a match stay as they are.
+ */
 export function correctContentText(text: string): string {
   if (!text) return text;
   let result = text;
+  // The reading is worked out again only after a rule changed the text.
+  let reading = writtenReading(result);
   for (const rule of RULES) {
-    result = result.replace(rule.pattern, rule.replacement);
+    let next: string;
+    if (!reading) {
+      next = result.replace(rule.pattern, rule.replacement);
+    } else {
+      rule.pattern.lastIndex = 0;
+      const matches = rule.pattern.test(reading.view);
+      rule.pattern.lastIndex = 0;
+      if (!matches) continue;
+      next = applyRuleToTokenizedText(result, reading, rule);
+    }
+    if (next !== result) {
+      result = next;
+      reading = writtenReading(result);
+    }
   }
   return result;
 }

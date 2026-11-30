@@ -7,7 +7,8 @@ import { getRuntimeConfig } from "@/lib/runtime-config";
 import { toSafeStore } from "@/lib/merchant-scope";
 import { readPaymentLinkQuery, verifyPaymentLink } from "@/lib/payment-links";
 import { listStoreRails } from "@/app/dashboard/links/store-rails";
-import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
+import { LOCALE_COOKIE_NAME, resolveLocale } from "@/i18n";
+import { getSettingsDictionary } from "@/i18n/server";
 import {
   PublicProfileClient,
   type PublicProfileRail,
@@ -117,7 +118,7 @@ export default async function PublicFreelancerProfilePage({
 
   const cookieStore = await cookies();
   const locale = resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
-  const dict = getDictionary(locale);
+  const dict = await getSettingsDictionary(locale);
 
   return (
     <>

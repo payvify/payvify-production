@@ -10,6 +10,7 @@ Document de lucru pentru proprietarul platformei. Scop: să poți dovedi, de la 
   - Taxa platformei (implicit 0,5%) pe Bitcoin, Litecoin, Dogecoin, TRON, monedele native (ETH, POL, BNB) și pe transferurile directe EVM se înregistrează pe soldul de taxe al comerciantului (fee balance). Când soldul atinge limita, aceste metode se pun pe pauză până la plată. Limita este a platformei (implicit 5 USD; o schimbi în Admin > Kill-Switches & Fees, „Fee balance limit (USD)”), iar un cont poate avea o limită proprie, setată din fișa lui. Mai jos, „limita” înseamnă limita care se aplică contului testat (o vezi în dashboard, „Your limit”). Bitcoin se oprește la aceeași limită, exact ca Litecoin, Dogecoin și TRON. Paginile publice, documentația, ghidurile și articolele arată singure limita platformei (TC-ADM-49).
   - Contractul PayvifyRouter nu este auditat. Nu scrie nicăieri, nici în rezultate de test, că ar fi auditat.
   - Payvify nu ține niciodată banii clienților: plata merge direct în portofelul comerciantului.
+- Valorile din setări se schimbă din super admin: taxa platformei, limita soldului de taxe, suprataxa white-label și pragul de la care white-label e gratuit, fereastra facturii, minimul și maximul unei facturi, cota și pragul de plată al afiliaților, rețelele, monedele și perechile pornite, confirmările fiecărei rețele. Paginile publice, documentația, ghidurile și blogul le citează prin tokenuri (`{{fee_percent}}` și celelalte, vezi `README.md`, „Settings in public text”) și arată valoarea nouă în cel mult 15 secunde, fără deploy (TC-ADM-49, TC-ADM-50); dashboardul, checkout-ul, turul ghidat și emailurile folosesc și ele valorile curente acolo unde le afișează. Valorile citate în acest document sunt cele implicite (taxa 0,5%, limita 5 USD, white-label 0,5% până la 20.000 USD decontați, fereastra 30 de minute, minim 0,50 USD, maxim 1.000.000 USD, afiliați 20% și 10 USD, 9 rețele, 11 monede și 22 de perechi pornite). Dacă le-ai schimbat, așteaptă-te la valorile tale.
 
 ## Cuprins
 
@@ -66,7 +67,7 @@ Cum citești un caz de test:
 
 ### 0.3 Ce costă un test real
 
-| Test | Sumă factură | Taxa rețelei (orientativ) | Taxa Payvify (0,5%) | Unde ajung banii |
+| Test | Sumă factură | Taxa rețelei (orientativ) | Taxa Payvify (implicit 0,5%) | Unde ajung banii |
 |---|---|---|---|---|
 | USDC pe Base (recomandat) | 1,00 USD | sub 0,01 USD (plătită în ETH) | 0,005 USD, separată on-chain de router | portofelul tău de plată, minus taxa |
 | USDC pe Solana (recomandat) | 1,00 USD | sub 0,01 USD (plătită în SOL) | 0,005 USD, al doilea transfer în aceeași tranzacție | portofelul tău Solana, minus taxa |
@@ -75,7 +76,7 @@ Cum citești un caz de test:
 | LTC / DOGE / TRX | 1 USD | câțiva cenți | pe soldul de taxe | portofelul tău, integral |
 | ETH / POL / BNB nativ | 1 USD | sub 0,10 USD | pe soldul de taxe | portofelul tău, integral |
 
-- Banii unui test ajung în propriul tău portofel de plată, deci costul real al testului este doar taxa rețelei plus 0,5%.
+- Banii unui test ajung în propriul tău portofel de plată, deci costul real al testului este doar taxa rețelei plus taxa Payvify (implicit 0,5%).
 - Nota BTC: minimul monedei este 0,00001 BTC. Dacă prețul BTC trece de 100.000 USD, 1 USD este sub acest minim și factura e refuzată cu `AMOUNT_BELOW_COIN_MINIMUM`. Folosește 5 USD pentru BTC.
 - Nota DOGE și TRX: minimul este 1 DOGE, respectiv 1 TRX. La prețurile obișnuite 1 USD trece de minim; dacă nu, crește suma.
 - Un set complet al celor 22 de perechi costă, în total, aproximativ 30-40 USD în taxe de rețea (mai ales BTC și TRON). Restul banilor rămân la tine.
@@ -296,7 +297,7 @@ Ce acoperă fiecare fișier din `tests/` (pentru a ști ce să rulezi când o zo
 - **Pași:**
   1. Rulează `npm run verify -- --http --base https://payvify.io` (pentru un preview: `--base https://<preview>.vercel.app`).
   2. Opțional: `--max-pages 50` pentru o rulare rapidă.
-- **Rezultat așteptat:** PASS pentru `http.reachable`, `http.robots`, `http.llms`, `http.llms-full`, `http.sitemap`, `http.pages.status`, `http.pages.title`, `http.pages.description`, `http.pages.h1`, `http.pages.canonical`, `http.pages.json-ld`, `http.pages.og-image`, `http.pages.hreflang`, `http.pages.headings`, `http.pages.images-alt`, `http.pages.email-rewrite`, `http.pages.duplicates`, `http.links`, `http.security-headers`, `http.api.unauthenticated`, `http.health`, `http.plugin-downloads`, `http.woocommerce-plugin-route`. (Verificările de pagină se adaugă pe măsură ce suita crește; orice id nou din raport trebuie să fie PASS.)
+- **Rezultat așteptat:** PASS pentru `http.reachable`, `http.robots`, `http.llms`, `http.llms-full`, `http.sitemap`, `http.pages.status`, `http.pages.title`, `http.pages.description`, `http.pages.h1`, `http.pages.canonical`, `http.pages.json-ld`, `http.pages.og-image`, `http.pages.hreflang`, `http.pages.headings`, `http.pages.images-alt`, `http.pages.email-rewrite`, `http.pages.settings-tokens`, `http.pages.duplicates`, `http.links`, `http.security-headers`, `http.api.unauthenticated`, `http.health`, `http.plugin-downloads`, `http.woocommerce-plugin-route`. (Verificările de pagină se adaugă pe măsură ce suita crește; orice id nou din raport trebuie să fie PASS.)
 - **Unde verific:** `verify-report.md`; pentru un FAIL pe pagini, detaliul listează URL-ul și problema.
 - **Automatizat de:** Suita `--http`.
 
@@ -452,7 +453,7 @@ Testele din această secțiune nu costă nimic. Rulează-le pe desktop (1280 px 
   2. Verifică pe rând secțiunile „How a payment reaches your wallet”, „Where the money goes”, grila „Sovereign Settlement Engineered Without Custodial Bottlenecks”, „Nine networks, eleven ways to pay”, comparația cu procesatorii, calculatorul „Interactive 0.5% Fee & Cross-Border Savings Comparator”, „One request to charge, one check to trust it”, „Security that doesn't ask you to trust us with funds”, „Guides and research from the team”, întrebările frecvente și „Take your first crypto payment today”.
   3. În calculator mută cursorul de volum și scrie o valoare în câmpul „Enter exact monthly USD volume”.
   4. În „Nine networks, eleven ways to pay” apasă pe câteva celule (monede și rețele).
-- **Rezultat așteptat:** Matricea arată exact 9 rețele și 11 monede (22 de perechi), linkurile duc la `/accept/<monedă>` și `/networks/<rețea>`. Calculatorul se actualizează la fiecare schimbare. Nicio mențiune de testnet, sandbox sau „audited”. ID-urile de factură din exemple au formatul `inv_` + 20 de caractere hex.
+- **Rezultat așteptat:** Matricea arată exact 9 rețele și 11 monede (22 de perechi; titlurile le numără doar pe cele pornite, deci 9 și 11 când totul e pornit), linkurile duc la `/accept/<monedă>` și `/networks/<rețea>`. Calculatorul se actualizează la fiecare schimbare. Nicio mențiune de testnet, sandbox sau „audited”. ID-urile de factură din exemple au formatul `inv_` + 20 de caractere hex.
 - **Unde verific:** Browser.
 - **Automatizat de:** `tests/commercial-pages.test.ts`, `static.coverage.network-pages`, `static.coverage.accept-pages` (parțial).
 
@@ -513,7 +514,7 @@ Testele din această secțiune nu costă nimic. Rulează-le pe desktop (1280 px 
 - **Pași:**
   1. Deschide `/solutions/freelancers`, `/solutions/saas`, `/solutions/woocommerce`, `/solutions/digital-products`, `/solutions/agencies`, `/solutions/creators`.
   2. Deschide `/compare/non-custodial-vs-custodial`, `/compare/crypto-vs-cards-and-wires`, `/compare/payvify-vs-traditional-gateways`.
-- **Rezultat așteptat:** 200 pe toate. Pagina WooCommerce menționează webhook-ul `?wc-api=wc_payvify_gateway`, magazine în USD sau EUR și toate cele 22 de perechi. Nicio mențiune de testnet sau „audited”.
+- **Rezultat așteptat:** 200 pe toate. Pagina WooCommerce menționează webhook-ul `?wc-api=wc_payvify_gateway`, magazine în USD sau EUR și toate cele 22 de perechi (când toate sunt pornite). Nicio mențiune de testnet sau „audited”.
 - **Unde verific:** Browser.
 - **Automatizat de:** `tests/commercial-pages.test.ts`, `http.pages.*`.
 
@@ -646,7 +647,7 @@ Testele din această secțiune nu costă nimic. Rulează-le pe desktop (1280 px 
 - **Automatizat de:** Manual.
 
 #### TC-PUB-21 — Programul de afiliere `/affiliates` și captura `?ref=` (P3)
-- **Scop:** Pagina publică explică programul (20%) și un link cu `?ref=` este reținut la înregistrare.
+- **Scop:** Pagina publică explică programul (cota afiliaților din setări, implicit 20%) și un link cu `?ref=` este reținut la înregistrare.
 - **Precondiții:** Codul de referință al lui `qa_merchant_a` (din Dashboard, modul „Affiliates (20%)”).
 - **Pași:**
   1. Deschide `/affiliates`, folosește estimatorul.
@@ -699,7 +700,7 @@ Testele din această secțiune nu costă nimic. Rulează-le pe desktop (1280 px 
 - **Precondiții:** Niciuna.
 - **Pași:**
   1. Trece `/`, `/docs`, `/docs/woocommerce` și o pagină `/integrations/<plugin>` prin Rich Results Test (Google) sau Schema Markup Validator.
-- **Rezultat așteptat:** Niciun bloc invalid; organizația și lista de funcții spun 9 rețele și 11 monede.
+- **Rezultat așteptat:** Niciun bloc invalid; organizația și lista de funcții spun 9 rețele și 11 monede (numărul celor pornite; 9 și 11 când totul e pornit).
 - **Unde verific:** Instrumentul de validare.
 - **Automatizat de:** `http.pages.json-ld`.
 
@@ -726,7 +727,7 @@ Testele din această secțiune nu costă nimic. Rulează-le pe desktop (1280 px 
 - **Precondiții:** Niciuna.
 - **Pași:**
   1. Deschide `/llms.txt` și `/llms-full.txt`; verifică antetul `Content-Type`.
-- **Rezultat așteptat:** `text/plain; charset=utf-8`. Secțiunea Integrations listează pluginurile cu versiunile din manifest (WooCommerce 2.0.0, nu 1.1.0) și cele 22 de perechi.
+- **Rezultat așteptat:** `text/plain; charset=utf-8`. Secțiunea Integrations listează pluginurile cu versiunile din manifest (WooCommerce 2.0.0, nu 1.1.0) și cele 22 de perechi (când toate sunt pornite).
 - **Unde verific:** Browser, DevTools > Network.
 - **Automatizat de:** `http.llms`, `http.llms-full`.
 
@@ -1583,7 +1584,7 @@ Rezultatul comun așteptat (pe lângă ce spune fiecare TC): statusul trece `pen
 - **Precondiții:** Cheie validă.
 - **Pași:**
   1. Trimite cererea A: `order_id` „QA-IDEM-1”, `amount` 1.00, `amount_currency` „USD”, `network` „base”, `currency` „USDC”, `callback_url`, `success_url`, `description` „Test”, `metadata` `{"k": "v"}`.
-  2. Trimite exact aceeași cerere încă o dată, în 30 de minute.
+  2. Trimite exact aceeași cerere încă o dată, cât timp prima factură e deschisă (fereastra facturii, implicit 30 de minute).
 - **Rezultat așteptat:** 1: HTTP 201. 2: HTTP 200 cu același `invoice_id`. Aceeași regulă se aplică pentru alegerea clientului (aceleași filtre de rețea/monedă).
 - **Unde verific:** Răspunsuri; Dashboard > Payments (o singură factură „QA-IDEM-1”).
 - **Automatizat de:** `db.idempotent.create`, `db.idempotent.api`.
@@ -1710,7 +1711,7 @@ Rezultatul comun așteptat (pe lângă ce spune fiecare TC): statusul trece `pen
 - **Pași:**
   1. Generatorul „Invoice link”, fila „Client Enters Amount” (sau API `allow_open_amount: true`, fără `amount`), creează linkul.
   2. Deschide-l: „Enter Payment Amount”, câmpul „Payment Amount in USD”, încearcă 0,40, apoi 1,00 și apasă „Confirm Amount & Continue to Payment”.
-- **Rezultat așteptat:** Generatorul arată „Open-amount link” și „Open until <data> UTC” (30 de zile). La 0,40: „Enter a valid amount of at least $0.50 USD.” După confirmare apar instrucțiunile și numărătoarea inversă de 30 de minute. În dashboard timeline-ul arată „Waiting for the customer to enter the amount”, apoi „Amount entered by the customer”.
+- **Rezultat așteptat:** Generatorul arată „Open-amount link” și „Open until <data> UTC” (30 de zile). La 0,40 (sub minimul din setări, implicit 0,50 USD): „Enter a valid amount of at least $0.50 USD.” (mesajul numește minimul în vigoare). După confirmare apar instrucțiunile și numărătoarea inversă a ferestrei de plată (implicit 30 de minute). În dashboard timeline-ul arată „Waiting for the customer to enter the amount”, apoi „Amount entered by the customer”.
 - **Unde verific:** `/pay/<id>`; Dashboard > Payments > detaliu.
 - **Automatizat de:** `tests/invoice-window.test.ts`.
 
@@ -1924,7 +1925,7 @@ Rezultatul comun așteptat (pe lângă ce spune fiecare TC): statusul trece `pen
 - **Pași:**
   1. Home > cardul „White-label checkout”: bifează „Enable white-label checkout” și apasă „Save white-label settings” fără a bifa declarația.
   2. Bifează „I understand that white-label adds 0.50% per paid invoice to my fee balance until $20,000 of payments are settled, and is free after that.” și salvează.
-- **Rezultat așteptat:** 1: butonul rămâne dezactivat (API: `SURCHARGE_NOT_ACCEPTED`). 2: „White-label settings saved.”, insigna „Active (+0.50%)”.
+- **Rezultat așteptat:** 1: butonul rămâne dezactivat (API: `SURCHARGE_NOT_ACCEPTED`). 2: „White-label settings saved.”, insigna „Active (+0.50%)”. Procentul și pragul din declarație și din insignă sunt cele din setări (implicit 0.50% și $20,000).
 - **Unde verific:** Home.
 - **Automatizat de:** `tests/whitelabel.test.ts`.
 
@@ -1939,11 +1940,11 @@ Rezultatul comun așteptat (pe lângă ce spune fiecare TC): statusul trece `pen
 - **Automatizat de:** `tests/whitelabel.test.ts`, `e2e:whitelabel`.
 
 #### TC-WL-03 — Suprataxa pe fiecare plată sub prag [cost] (P2)
-- **Scop:** Sub pragul de 20.000 USD, fiecare plată plătită adaugă suprataxa pe soldul de taxe; taxa on-chain rămâne neschimbată.
+- **Scop:** Sub prag (implicit 20.000 USD), fiecare plată plătită adaugă suprataxa pe soldul de taxe; taxa on-chain rămâne neschimbată.
 - **Precondiții:** White-label activ; o plată USDC on Base de 1 USD.
 - **Pași:**
   1. Plătește o factură; deschide „Fee balance history”.
-- **Rezultat așteptat:** Intrarea „White-label surcharge” de 0,5% din valoare; routerul a luat oricum 0,5% on-chain.
+- **Rezultat așteptat:** Intrarea „White-label surcharge” egală cu suprataxa din setări (implicit 0,5%) din valoare; routerul a luat oricum taxa lui on-chain (implicit 0,5%).
 - **Unde verific:** Home; Reports („White-label surcharges”).
 - **Automatizat de:** `tests/whitelabel.test.ts`.
 
@@ -2122,7 +2123,7 @@ Două lucruri diferite, cu nume diferite în interfață:
   1. Dashboard > „Payment links” > „One-off invoice links”: „Fixed Price”, 1 USD, rețea și monedă, „Create invoice link”.
   2. Citește nota de expirare înainte și după creare.
   3. Folosește butonul de copiere, „Download QR for PDF Invoice” și „Open checkout”.
-- **Rezultat așteptat:** Nota: „This invoice link is for one payment and expires <30 minutes> after you create it. For a link that never expires, create a payment link.” După creare: „Invoice link ready”, suma, „Expires <dată> UTC”. Fișierul `payvify-qr-<invoice_id>.png`. Tabelul „Which link should I send?” compară corect cele două tipuri.
+- **Rezultat așteptat:** Nota: „This invoice link is for one payment and expires <30 minutes> after you create it. For a link that never expires, create a payment link.” (<30 minutes> este fereastra facturii din setări, implicit 30 de minute). După creare: „Invoice link ready”, suma, „Expires <dată> UTC”. Fișierul `payvify-qr-<invoice_id>.png`. Tabelul „Which link should I send?” compară corect cele două tipuri.
 - **Unde verific:** Dashboard; `/pay/<id>`.
 - **Automatizat de:** Manual.
 
@@ -2569,7 +2570,7 @@ Toate datele din dashboard sunt în UTC. Paginile au `robots: noindex, nofollow`
   1. Citește „Referral Links & Multi-Chain Revenue Share”: „Primary Homepage Referral Link”, „Direct Merchant Registration Link”, butonul „Copy”.
   2. Citește „Total Clicks”, „Referred Merchants”, „Active Share Rate”, „Unpaid Balance”, „Lifetime Earned” și bara „Progress Toward Minimum Payout Threshold”.
   3. În „Preferred Non-Custodial Affiliate Payout Wallet” alege „Payout Network”, „Stablecoin Asset”, completează „Destination Wallet Address” și apasă „Save Affiliate Payout Wallet”.
-- **Rezultat așteptat:** „Affiliate payout destination verified and saved.” Linkurile conțin `?ref=<cod>`. Pragul de plată este 10 USD. Listele „Recent Commission Ledger” și „Completed Payout Receipts” (sau mesajele goale).
+- **Rezultat așteptat:** „Affiliate payout destination verified and saved.” Linkurile conțin `?ref=<cod>`. Pragul de plată este cel din setări (implicit 10 USD). Listele „Recent Commission Ledger” și „Completed Payout Receipts” (sau mesajele goale).
 - **Unde verific:** Home.
 - **Automatizat de:** `e2e:guards` (plata comisioanelor de către admin).
 
@@ -2581,9 +2582,9 @@ Toate datele din dashboard sunt în UTC. Paginile au `robots: noindex, nofollow`
   2. „Start on this page”, apoi „Next” / „Back” (și săgețile tastaturii), „Close”.
   3. „Start from the beginning”; la finalul unei pagini „Continue to <pagina următoare>”; bifează „Don't show the guide automatically again”; „Close guide”.
   4. „Show the guide automatically again”.
-- **Rezultat așteptat:** Fiecare pas evidențiază elementul descris pe pagina corectă. Escape închide. Alegerea „nu mai arăta” se păstrează pe cont și în browser.
+- **Rezultat așteptat:** Fiecare pas evidențiază elementul descris pe pagina corectă. Escape închide. Alegerea „nu mai arăta” se păstrează pe cont și în browser. Pașii „Fee balance” și „White-label checkout” citează taxa, suprataxa și pragul din setări (implicit 0.5%, 0.5% și $20,000); nicăieri nu apare `{{`.
 - **Unde verific:** Dashboard.
-- **Automatizat de:** `tests/tour.test.ts` (toate țintele `data-tour` există).
+- **Automatizat de:** `tests/tour.test.ts` (toate țintele `data-tour` există; tokenurile sunt valide și înlocuite), `tests/dynamic-g56.test.ts`.
 
 #### TC-DASH-27 — Dashboard pe telefon și tipărire (P2)
 - **Scop:** Dashboard-ul este utilizabil la 360 px și se tipărește curat.
@@ -2721,7 +2722,7 @@ Pregătire comună: un magazin Payvify dedicat fiecărei platforme (de ex. „QA
 - **Scop:** O factură deschisă este refolosită; după expirare se creează una nouă, iar plata veche întârziată este încă recunoscută.
 - **Precondiții:** O comandă neplătită.
 - **Pași:**
-  1. Revino la plată pentru aceeași comandă în 30 de minute.
+  1. Revino la plată pentru aceeași comandă cât timp factura e deschisă (fereastra facturii, implicit 30 de minute).
   2. După expirare, încearcă din nou.
 - **Rezultat așteptat:** 1: aceeași factură („...was already open for this order and is used again...”). 2: notă „Payvify invoice expired without payment” (o dată), apoi factură nouă.
 - **Unde verific:** Notele comenzii.
@@ -3370,7 +3371,7 @@ Regulă generală: orice acțiune sensibilă cere „step-up” (PIN-ul master s
   1. „Invoice Expiry Window (Minutes)” = 5; „Minimum Invoice Amount (USD)” = 1; „Maximum Invoice Amount (USD)” = 1000; „Save Fee & Invoice Policy”.
   2. Pune minimul peste maxim.
   3. Readu 30 / 0.50 / 1000000.
-- **Rezultat așteptat:** „Saved the fee and invoice policy. New invoices use it at once.” Minim peste maxim: „The minimum invoice amount cannot be above the maximum.” Audit Trail `UPDATE_INVOICE_POLICY`. Valorile permise: expirare 5-1440 minute.
+- **Rezultat așteptat:** „Saved the fee and invoice policy. New invoices use it at once, and the public pages, docs and guides show the new values within 15 seconds.” Minim peste maxim: „The minimum invoice amount cannot be above the maximum.” Audit Trail `UPDATE_INVOICE_POLICY`. Valorile permise: expirare 5-1440 minute.
 - **Unde verific:** Fila; facturi noi.
 - **Automatizat de:** Manual.
 
@@ -3433,7 +3434,7 @@ Regulă generală: orice acțiune sensibilă cere „step-up” (PIN-ul master s
 - **Pași:**
   1. „Consent-Aware Ad Slots Manager (6 Placements)”: alege un slot, bifează „Slot Active” și „Requires Advertising Cookie Consent (GDPR / ePrivacy)”, salvează; vezi „Isolated Admin Sandbox Preview”.
   2. Pe site, fără consimțământ la publicitate, verifică slotul.
-- **Rezultat așteptat:** Fără consimțământ slotul nu se încarcă; cu „Accept All” se încarcă. Audit Trail `UPDATE_AD_SLOT`.
+- **Rezultat așteptat:** Fără consimțământ slotul nu se încarcă; cu „Accept All” se încarcă. Audit Trail `UPDATE_AD_SLOT`. Sub câmpul „Ad HTML / Sandboxed Iframe Snippet” o notă listează tokenurile de setări; un token pus în HTML (de ex. `{{fee_percent}}`) apare pe site și în previzualizare cu valoarea în vigoare, niciodată ca `{{fee_percent}}`.
 - **Unde verific:** Site; Audit Trail.
 - **Automatizat de:** Manual.
 
@@ -3442,7 +3443,7 @@ Regulă generală: orice acțiune sensibilă cere „step-up” (PIN-ul master s
 - **Precondiții:** Un articol de test.
 - **Pași:**
   1. Fila „Blog & Guides CMS” (sau `/admin/blog`): editează, „Publish Now”; programează altul; folosește „Auto-Drip Schedule”.
-- **Rezultat așteptat:** Articolul publicat apare pe `/blog` și în sitemap; cel programat apare doar după ora lui. Audit Trail: `UPDATE_BLOG`, `PUBLISH_NOW_BLOG`, `SCHEDULE_BLOG`, `AUTO_DRIP_SCHEDULE_BLOG` (și echivalentele pentru ghiduri).
+- **Rezultat așteptat:** Articolul publicat apare pe `/blog` și în sitemap; cel programat apare doar după ora lui. Audit Trail: `UPDATE_BLOG`, `PUBLISH_NOW_BLOG`, `SCHEDULE_BLOG`, `AUTO_DRIP_SCHEDULE_BLOG` (și echivalentele pentru ghiduri). Sub corpul articolului o notă listează tokenurile de setări (`{{fee_percent}}`, `{{invoice_expiry}}` și celelalte); un token scris în orice câmp al articolului apare pe pagina publicată cu valoarea în vigoare, iar previzualizarea pentru Google îl arată la fel.
 - **Unde verific:** Site; Audit Trail.
 - **Automatizat de:** `e2e:calendar`.
 
@@ -3587,11 +3588,24 @@ Regulă generală: orice acțiune sensibilă cere „step-up” (PIN-ul master s
 - **Unde verific:** Fila; paginile de mai sus și sursa lor („View page source”); Audit Trail.
 - **Automatizat de:** `tests/integrations-pages.test.ts` și `tests/commercial-pages.test.ts` (paginile redate cu limita 150), `tests/admin-networks.test.ts` (textul filei).
 
+#### TC-ADM-50 — Textele publice urmează toate setările (P1)
+- **Scop:** Fiecare valoare din setări citată pe site (fereastra facturii, minimul și maximul facturii, valorile white-label, rețelele și monedele pornite, taxa, cota afiliaților) apare cu valoarea în vigoare, fără deploy, și niciun token (`{{...}}`) nu ajunge la vizitator.
+- **Precondiții:** Consola deblocată; notează valorile din Kill-Switches & Fees. Nu schimba în producție, doar pentru test, taxa platformei, suprataxa white-label sau cota afiliaților: s-ar schimba facturile și comisioanele reale din acel interval. Acestea sunt acoperite de testele automate de mai jos.
+- **Pași:**
+  1. Kill-Switches & Fees: citește notele de sub taxa platformei, de sub fereastra și limitele facturilor, de sub valorile white-label și de sub comutatoarele per rețea; apoi nota din Networks & Coins și pe cea din Affiliates.
+  2. Schimbă „Invoice Expiry Window (Minutes)” din 30 în 31 și „Maximum Invoice Amount (USD)” din 1000000 în 999999; „Save Fee & Invoice Policy”.
+  3. Așteaptă 15 secunde și deschide `/docs` (fereastra facturii și limitele unei facturi), `/llms-full.txt` și ghidul `/guides/headless-ecommerce-custom-cart-crypto-checkout` (fereastra facturii și cifrele calculate din ea); vezi și sursa paginilor.
+  4. Readu 30 și 1000000.
+  5. Opțional, într-un moment fără trafic: oprește Dogecoin în „Per-Chain Invoice Creation Toggles”, așteaptă 15 secunde, citește bannerul de sus și pagina principală, apoi repornește Dogecoin.
+- **Rezultat așteptat:** Pasul 1: notele spun că paginile publice, documentația și ghidurile citează aceste valori și le actualizează singure. Pasul 2: „Saved the fee and invoice policy. New invoices use it at once, and the public pages, docs and guides show the new values within 15 seconds.” Pasul 3: textele arată „31 minutes” și „$999,999” acolo unde înainte scria „30 minutes” și „$1,000,000”; în ghid se schimbă și cifrele calculate din fereastră („32 minutes” devine „33 minutes”, „1,800 seconds” devine „1,860 seconds”, „29:50” devine „30:50”). Pasul 5: numărul de rețele și de monede scade cu unu (8 rețele și 10 monede fără Dogecoin); ghidurile pluginurilor păstrează lista celor 22 de perechi pe care le suportă pluginul și adaugă „Paused by Payvify right now: DOGE on Dogecoin.” Nicăieri, nici în sursa paginii, nu apare `{{`. Audit Trail `UPDATE_INVOICE_POLICY`.
+- **Unde verific:** Fila; paginile de mai sus și sursa lor; Audit Trail.
+- **Automatizat de:** `tests/settings-text.test.ts` (fiecare token, la valori diferite de cele implicite), `tests/dynamic-g56.test.ts` (turul ghidat, checkout-ul, notele din admin, pluginurile) și celelalte `tests/dynamic-*.test.ts`.
+
 ---
 
 ## 11. Taxe și venit
 
-Cum ajunge taxa de 0,5% la proprietar, pe fiecare cale:
+Cum ajunge taxa platformei (implicit 0,5%) la proprietar, pe fiecare cale:
 
 | Cale | Perechi | Cum se încasează | Unde vezi banii |
 |---|---|---|---|
@@ -3607,7 +3621,7 @@ Cum deschizi o adresă de trezorerie pe explorer (aceleași formate le foloseșt
 - **Precondiții:** Plata din TC-RAIL-01; adresa trezoreriei Base din Admin > Wallets & Contracts.
 - **Pași:**
   1. Deschide tranzacția pe basescan.org; secțiunea „ERC-20 Tokens Transferred” și „Logs”.
-- **Rezultat așteptat:** Două transferuri USDC din aceeași tranzacție: plătitor -> comerciant (aproximativ 99,5%) și plătitor -> trezorerie (aproximativ 0,5%, de ex. 0,005 USDC la 1 USD); evenimentul `PaymentRouted` al routerului cu ID-ul facturii. În dashboard „Platform fee” = aceeași valoare.
+- **Rezultat așteptat:** Două transferuri USDC din aceeași tranzacție, la rata routerului (implicit 0,5%): plătitor -> comerciant (aproximativ 99,5%) și plătitor -> trezorerie (aproximativ 0,5%, de ex. 0,005 USDC la 1 USD); evenimentul `PaymentRouted` al routerului cu ID-ul facturii. În dashboard „Platform fee” = aceeași valoare.
 - **Unde verific:** basescan.org; Dashboard > Payments > detaliu.
 - **Automatizat de:** `db.settle.router`, `tests/evm-payment-logs.test.ts`.
 
@@ -3643,7 +3657,7 @@ Cum deschizi o adresă de trezorerie pe explorer (aceleași formate le foloseșt
 - **Scop:** Fiecare plată directă adaugă exact taxa pe sold.
 - **Precondiții:** Plățile din TC-RAIL-04, 18, 19, 20, 21, 22.
 - **Pași:**
-  1. Compară, pentru fiecare plată, „Fee owed on a payment” din istoricul soldului cu valoarea în USD x 0,5%.
+  1. Compară, pentru fiecare plată, „Fee owed on a payment” din istoricul soldului cu valoarea în USD x taxa platformei în vigoare la crearea facturii (implicit 0,5%).
   2. Admin > panoul „Fees not taken on-chain” > contul de test.
 - **Rezultat așteptat:** Sumele corespund la cent; totalul „Accrued” din admin = suma acumulărilor; fișa comerciantului > „Fee ledger” arată aceleași rânduri cu soldul după fiecare.
 - **Unde verific:** Home comerciant; Admin; fișa comerciantului.

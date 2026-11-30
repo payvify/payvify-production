@@ -14,7 +14,7 @@ const article: VerticalArticleBody = {
   key_takeaways: [
     "Payvify has no pull payments or automatic debits, so sell prepaid credit packs and send renewal invoices for plans. The customer pushes every payment from their own wallet.",
     "Credit an account only after a verified invoice.paid webhook, with the account id in metadata and the invoice id stored under a unique constraint, so a repeated delivery changes nothing.",
-    "USDC and USDT on Base, Arbitrum One, Polygon or Solana suit developers: the 0.5% fee is settled inside the payment, and payments count within seconds.",
+    "USDC and USDT on Base, Arbitrum One, Polygon or Solana suit developers: the {{fee_percent}} fee is settled inside the payment, and payments count within seconds.",
     "Refunds of unused credits are new payments from your wallet, and customer sanctions screening, export rules, VAT and tax invoices remain your responsibility.",
   ],
   faqs: [
@@ -31,7 +31,7 @@ const article: VerticalArticleBody = {
     {
       question: "Which network should I suggest to developers?",
       answer:
-        "USDC or USDT on Base, Arbitrum One or Polygon, or on Solana. On the EVM networks a payment counts after 2 to 3 blocks, which takes seconds, and on Solana in about a second. On all of these the 0.5% fee is settled inside the payment, so nothing goes on your fee balance.",
+        "USDC or USDT on Base, Arbitrum One or Polygon, or on Solana. On the EVM networks a payment counts after 2 to 3 blocks, which takes seconds, and on Solana in about a second. On all of these the {{fee_percent}} fee is settled inside the payment, so nothing goes on your fee balance.",
     },
     {
       question: "How do I refund unused credits?",
@@ -87,7 +87,7 @@ This article is for founders and engineers who run billing for an AI API, a mode
 
 ## Why cards and bank transfers are hard for usage-based AI products
 
-- **Fixed fees on small top-ups.** One widely published US price list charges 2.9% + $0.30 per domestic card payment, plus 1.5% for international cards and another 1% when currency conversion is needed (see the sources below). On a $10 pack paid with a foreign card that needs conversion, that is 5.4% + $0.30, or $0.84: 8.4% of the sale. At Payvify's 0.5%, the same pack costs $0.05, and the customer's wallet pays the network fee.
+- **Fixed fees on small top-ups.** One widely published US price list charges 2.9% + $0.30 per domestic card payment, plus 1.5% for international cards and another 1% when currency conversion is needed (see the sources below). On a $10 pack paid with a foreign card that needs conversion, that is 5.4% + $0.30, or $0.84: 8.4% of the sale. At Payvify's {{fee_percent}}, the same pack costs {{fee_of:10}}, and the customer's wallet pays the network fee.
 - **Cards that fail abroad.** Some banks decline or limit online payments to foreign merchants, so a willing developer still cannot pay.
 - **Card testing.** Fraudsters run stolen card numbers through cheap purchases to find the ones that work. A low-priced credit pack is an easy target, and each fraudulent charge can return as a dispute.
 - **Disputes after the credits are spent.** A customer can buy credits, use them and then dispute the charge. The compute is gone, and proving delivery of a digital service is often hard.
@@ -100,7 +100,7 @@ Payvify has no pull payments and no automatic recurring debits. The customer pus
 
 - **Credit packs.** The customer buys a pack, usage draws it down, and they buy another when it runs low. You never extend credit, so there is no unpaid usage to chase.
 - **Plans.** For monthly or annual plans, send a renewal invoice before the period ends. The [renewal invoice guide](/guides/saas-recurring-crypto-billing-renewal-invoices) walks through reminders, grace periods and plan states.
-- **Low-balance prompts.** When credits run low, email a link to your billing page and create the invoice when the customer clicks, because invoices expire after 30 minutes by default.
+- **Low-balance prompts.** When credits run low, email a link to your billing page and create the invoice when the customer clicks, because invoices expire after {{invoice_expiry}} by default.
 - **Usage billed in arrears.** Billing usage after the fact means carrying the risk of an unpaid bill. A prepaid minimum or a deposit keeps it small.
 
 Because nothing is pulled, the customer approves every payment in their wallet, and there is no card number to test on your top-up page. See [Payvify for SaaS](/solutions/saas) for the wider setup.
@@ -110,7 +110,7 @@ Because nothing is pulled, the customer approves every payment in their wallet, 
 1. The customer picks a pack on your billing page.
 2. Your server creates an invoice with the price, your top-up id as \`order_id\` and the account id in \`metadata\`.
 3. Your app sends the customer to the \`payment_url\`. If you did not fix the coin and network, the customer chooses there.
-4. The customer pays from their own wallet straight to your payout address. For USDC and USDT on Base, Polygon, Arbitrum One and BNB Smart Chain, the PayvifyRouter contract sends 99.5% to you and 0.5% to Payvify in the same transaction. On Solana, the checkout builds one transaction with both transfers.
+4. The customer pays from their own wallet straight to your payout address. For USDC and USDT on Base, Polygon, Arbitrum One and BNB Smart Chain, the PayvifyRouter contract sends {{net_percent}} to you and {{fee_percent}} to Payvify in the same transaction. On Solana, the checkout builds one transaction with both transfers.
 5. Payvify checks the token contract, the exact amount, your address and the confirmations. It refuses a transaction already used for another invoice and screens the paying wallet against sanctions and known-exploit lists.
 6. When the payment is final, Payvify posts a signed \`invoice.paid\` webhook to your callback URL. Your server verifies it, credits the account once and shows the new balance.
 
@@ -124,7 +124,7 @@ Set \`amount_currency\` to \`USD\` or \`EUR\` and price each pack in the currenc
 
 | Feature | Card processor | Custodial crypto gateway | Payvify |
 |---|---|---|---|
-| Fees | Percentage plus fixed fee, more for foreign cards | Typically a percentage, sometimes withdrawal fees | 0.5% per payment, no monthly or setup fee |
+| Fees | Percentage plus fixed fee, more for foreign cards | Typically a percentage, sometimes withdrawal fees | {{fee_percent}} per payment, no monthly or setup fee |
 | Custody | Holds funds until payout | Holds funds in your account with it | Never holds funds |
 | Chargebacks | Customers can dispute through their bank | No card chargebacks; terms vary | None; payments cannot be reversed |
 | Payout timing | Typically days, on a schedule | When you withdraw | Arrives with the payment |
@@ -143,7 +143,7 @@ Cards can charge a customer automatically; Payvify cannot. If some revenue depen
 4. When a customer picks a pack, create the invoice, save the \`invoice_id\` and send the customer to the \`payment_url\`.
 5. On every webhook, verify \`X-Payvify-Signature\` against the raw body. On \`invoice.paid\`, find the top-up by \`invoice_id\` and add the recorded credits in the same database transaction that marks it paid. Payvify makes up to five delivery attempts and the dashboard can resend a webhook, so a repeat must change nothing.
 6. If a webhook seems late, call \`GET https://payvify.io/api/v1/invoices/<invoice_id>\` or open the delivery log in the dashboard.
-7. Before going live, pay a $1 invoice from a second wallet with USDC on Base or Solana. The network fee is under a cent, the 0.5% fee is half a cent, and the payment page, checks and webhook behave exactly as they will for customers.
+7. Before going live, pay a $1 invoice from a second wallet with USDC on Base or Solana. The network fee is under a cent, the {{fee_percent}} fee is {{fee_of:1,cents}}, and the payment page, checks and webhook behave exactly as they will for customers.
 
 \`\`\`js
 import crypto from "node:crypto";
@@ -189,7 +189,7 @@ export async function onPayvifyWebhook(rawBody, signature, creditOnce) {
 - **USDC and USDT on Base, Arbitrum One or Polygon.** These go through the router, so the fee is settled inside the payment and nothing goes on your fee balance. A payment counts after 2 to 3 blocks, which takes seconds, so credits can appear while the customer is still on the page. BNB Smart Chain works the same way. See [Base](/networks/base), [Arbitrum](/networks/arbitrum) and [Polygon](/networks/polygon).
 - **USDC and USDT on Solana.** The checkout builds one transaction with both transfers, and a payment counts in about a second ([Solana](/networks/solana)).
 - **EURC on Base or Solana.** It suits customers who hold euros and packs priced in EUR ([EURC](/accept/eurc)).
-- **TRON, Bitcoin, Litecoin, Dogecoin and native ETH, POL or BNB.** The whole payment reaches you and the 0.5% goes on your fee balance. At {{fee_limit}}, these methods pause until you pay that balance in USDC or USDT from the dashboard; router and Solana payments keep working. Bitcoin also takes about 10 minutes to count, so it suits large packs better than quick top-ups.
+- **TRON, Bitcoin, Litecoin, Dogecoin and native ETH, POL or BNB.** The whole payment reaches you and the {{fee_percent}} goes on your fee balance. At {{fee_limit}}, these methods pause until you pay that balance in USDC or USDT from the dashboard; router and Solana payments keep working. Bitcoin also takes about 10 minutes to count, so it suits large packs better than quick top-ups.
 
 The [stablecoin guide](/guides/understanding-stablecoins-usdc-usdt-eurc) explains how [USDC](/accept/usdc), [USDT](/accept/usdt) and EURC differ.
 

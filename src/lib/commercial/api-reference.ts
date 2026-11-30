@@ -6,9 +6,11 @@
  * webhook builder, the error mapping, the retry schedule and the 22 rails).
  *
  * Text in backticks is shown as code on the page. Pure data: no database, no
- * server-only imports. The fee balance limit is written as the {{fee_limit}}
- * settings token (settings-text.ts); the /docs page replaces it with the limit
- * set in the super admin.
+ * server-only imports. Values set in the super admin are written as settings
+ * tokens (settings-text.ts): {{fee_limit}}, {{min_invoice}}, {{max_invoice}},
+ * {{invoice_expiry}}, {{coin_count}}, {{network_count}}; the /docs page
+ * replaces them with the current values. The example payloads and code
+ * samples stay literal: they show the formats, not the settings.
  */
 import { MAINNET_RAILS } from "../rail-controls";
 import { tokenStandardFor } from "../invoice-rail";
@@ -20,7 +22,7 @@ export const DOCS_UPDATED_AT = "2026-11-30";
 
 export const DOCS_META_TITLE = "API Reference: Crypto Invoices and Signed Webhooks";
 export const DOCS_META_DESCRIPTION =
-  "Payvify API reference: create invoices in USD or EUR, accept 11 coins on 9 networks, read the status and verify signed webhooks in Node, PHP or Python.";
+  "Payvify API reference: create invoices in USD or EUR, accept {{coin_count}} coins on {{network_count}} networks, read the status and verify signed webhooks in Node, PHP or Python.";
 
 export interface ApiField {
   name: string;
@@ -37,7 +39,7 @@ export const CREATE_INVOICE_FIELDS: readonly ApiField[] = [
     type: "number",
     required: "Yes, unless allow_open_amount is true",
     description:
-      "The price, as a JSON number (a string is refused). Rounded to cents. Once converted to US dollars it must be at least the platform minimum, $0.50 by default, and at most the maximum, $1,000,000 by default; a network and coin can have limits of its own.",
+      "The price, as a JSON number (a string is refused). Rounded to cents. Once converted to US dollars it must be at least the platform minimum, {{min_invoice}} by default, and at most the maximum, {{max_invoice}} by default; a network and coin can have limits of its own.",
   },
   {
     name: "amount_currency",
@@ -147,22 +149,59 @@ export interface ApiRailRow {
   currency: SupportedCurrency;
   standard: string;
   feeCollection: string;
+  /** The confirmations the network waits for: the default, or the value set in the super admin. */
   confirmations: number;
+  /** True when the super admin has switched the pair, or its whole network, off. */
+  paused: boolean;
 }
 
-/** The 22 network and coin pairs, in the order the payment page shows them. */
-export function apiRailRows(): ApiRailRow[] {
+/** What the super admin has set for the network table of /docs. */
+export interface ApiRailSettings {
+  /** Confirmations per network (getSettingsTextValues); a network left out keeps its default. */
+  confirmations?: Partial<Record<NetworkKey, number>>;
+  /** Pairs switched off, as "network:CURRENCY" keys (getPausedRailKeys). */
+  pausedRails?: readonly string[];
+}
+
+/**
+ * The 22 network and coin pairs, in the order the payment page shows them.
+ * Without settings: the default confirmations (chain-constants.ts) and every
+ * pair on.
+ */
+export function apiRailRows(settings: ApiRailSettings = {}): ApiRailRow[] {
+  const paused = new Set(settings.pausedRails ?? []);
   return MAINNET_RAILS.map((rail) => {
     const net = ALL_SUPPORTED_NETWORKS[rail.network];
+    const set = settings.confirmations?.[rail.network];
     return {
       network: rail.network,
       networkName: net.name,
       currency: rail.currency,
       standard: tokenStandardFor(rail.network, rail.currency),
       feeCollection: railFeeCollection(rail.network, rail.currency),
-      confirmations: net.confirmationsRequired,
+      confirmations: typeof set === "number" && Number.isFinite(set) && set > 0 ? Math.round(set) : net.confirmationsRequired,
+      paused: paused.has(rail.key),
     };
   });
+}
+
+/** True when every row waits for the default number of confirmations of its network. */
+export function railConfirmationsAreDefaults(rows: readonly Pick<ApiRailRow, "network" | "confirmations">[]): boolean {
+  return rows.every((row) => row.confirmations === ALL_SUPPORTED_NETWORKS[row.network].confirmationsRequired);
+}
+
+/**
+ * The platform fee on a $1 payment, in words, for the Testing section of
+ * /docs: "half a cent" at the 0.5% fee. In cents, the fee on $1 is the fee
+ * rate in percent.
+ */
+export function feeOnOneDollarText(feePercent: number): string {
+  if (!Number.isFinite(feePercent) || feePercent <= 0) return "nothing";
+  const cents = Math.round(feePercent * 100) / 100;
+  if (cents === 0.5) return "half a cent";
+  if (cents < 1) return "under a cent";
+  if (cents === 1) return "one cent";
+  return `${cents} cents`;
 }
 
 export interface ApiHeader {
@@ -263,7 +302,7 @@ export const INVOICE_STATUSES: readonly InvoiceStatusDoc[] = [
   {
     status: "expired",
     meaning:
-      "The payment window ended without a payment, 30 minutes after creation by default. Expiry sends no webhook. For 26 hours afterwards a payment that provably belongs to the invoice (its transaction hash submitted on the payment page, or its Solana reference) can still settle it, and you then receive invoice.paid.",
+      "The payment window ended without a payment, {{invoice_expiry}} after creation by default. Expiry sends no webhook. For 26 hours afterwards a payment that provably belongs to the invoice (its transaction hash submitted on the payment page, or its Solana reference) can still settle it, and you then receive invoice.paid.",
   },
 ];
 

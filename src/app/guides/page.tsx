@@ -9,7 +9,8 @@ import {
   ListChecks,
   ShieldCheck,
 } from "lucide-react";
-import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
+import { LOCALE_COOKIE_NAME, resolveLocale } from "@/i18n";
+import { getSettingsDictionary } from "@/i18n/server";
 import { query, type GuideRow, type GuideStepItem } from "@/lib/db";
 import {
   buildLiveContentWhereClause,
@@ -77,7 +78,7 @@ const DEFAULT_GUIDES_LABELS: GuidesHubLabels = {
 export default async function GuidesHubPage() {
   const cookieStore = await cookies();
   const locale = resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
-  const dict = getDictionary(locale);
+  const dict = await getSettingsDictionary(locale);
 
   const dictGuides = (
     dict as unknown as {

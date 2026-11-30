@@ -266,6 +266,7 @@ run on a schedule.
 | `http.pages.headings` | Heading levels never skip one (no h2 followed by h4). |
 | `http.pages.images-alt` | Every image has an alt attribute (empty is allowed for decoration). |
 | `http.pages.email-rewrite` | No page contains a Cloudflare email-protection link. |
+| `http.pages.settings-tokens` | No page shows a settings token raw (`{{fee_percent}}` and the like); each is replaced by the value set in the super admin. |
 | `http.pages.duplicates` | No two sitemap pages share a title, and no two share a description. |
 | `http.links` | Internal links on those pages resolve (after redirects). |
 | `http.security-headers` | CSP with frame-ancestors, HSTS, nosniff, X-Frame-Options, Referrer-Policy and Permissions-Policy are sent; X-Powered-By is not. |

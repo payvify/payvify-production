@@ -17,7 +17,7 @@
   ],
   "changelog": [
     "First release: Payvify as a payment method in the OpenCart 4 checkout.",
-    "Customer chooses the coin on the Payvify payment page by default, or one of 22 network and coin pairs.",
+    "Customer chooses the coin on the Payvify payment page by default, or the store offers one network and coin pair chosen in the settings.",
     "USD and EUR orders are sent as they are; other currencies are converted to USD with OpenCart's exchange rates and the rate is saved on the order.",
     "Signed webhook with timestamp, invoice and amount checks; an order is marked paid exactly once.",
     "Return-page check, an hourly check through OpenCart's cron and a check URL for orders whose notification was blocked.",

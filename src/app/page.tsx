@@ -12,7 +12,8 @@ import {
   UserCheck,
   Ban,
 } from "lucide-react";
-import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
+import { LOCALE_COOKIE_NAME, resolveLocale } from "@/i18n";
+import { renderSettingsDictionary } from "@/i18n/server";
 import {
   getPlatformSettings,
   getEffectiveFeePercent,
@@ -25,9 +26,10 @@ import {
 } from "@/lib/content-visibility";
 import type { Metadata } from "next";
 import { buildPageMetadata } from "@/lib/schema";
-import { applySettingsText } from "@/lib/settings-text";
+import { applySettingsTextDeep } from "@/lib/settings-text";
 import { getSettingsTextValues } from "@/lib/settings-text-server";
 import { buildHomeFaqs } from "@/components/home/home-faqs";
+import { homeMetaDescription } from "@/components/home/home-meta";
 import { FeeCalculator } from "@/components/FeeCalculator";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { JsonLd } from "@/components/JsonLd";
@@ -43,12 +45,14 @@ import { RevealOnScroll } from "@/components/RevealOnScroll";
 
 export const dynamic = "force-dynamic";
 
-export function generateMetadata(): Metadata {
+export async function generateMetadata(): Promise<Metadata> {
+  const settingsText = await getSettingsTextValues();
   return buildPageMetadata({
     title: "Payvify: Non-Custodial Crypto Payment Gateway for Merchants",
-    description:
-      "Accept USDC, USDT, BTC, SOL, ETH, TRX, LTC and DOGE straight into your own wallet on 9 networks, from Base and Solana to TRON. No custody, no chargebacks.",
+    // Names only the coins and networks switched on in the super admin.
+    description: homeMetaDescription(settingsText),
     path: "/",
+    settingsText,
     keywords: [
       "non-custodial crypto payment gateway",
       "Solana USDC payment processor",
@@ -76,11 +80,12 @@ const HERO_NETWORKS = [
 export default async function HomePage() {
   const cookieStore = await cookies();
   const locale = resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
-  const dict = getDictionary(locale);
 
-  // settingsText: the super admin values public text quotes (the fee balance
-  // limit), so the FAQ, the money-flow diagrams and post excerpts follow a change.
+  // settingsText: the super admin values public text quotes (fee, fee balance
+  // limit, white-label terms, confirmations, coin and network counts), so the
+  // dictionary, the FAQ, the diagrams and post excerpts follow a change.
   const [settings, settingsText] = await Promise.all([getPlatformSettings(), getSettingsTextValues()]);
+  const dict = renderSettingsDictionary(locale, settingsText);
   const activeFee = getEffectiveFeePercent(settings);
 
   const { clause: liveBlogClause, nowIso: liveNowIso } =
@@ -107,12 +112,9 @@ export default async function HomePage() {
     [liveNowIso]
   );
    const allLivePosts = filterLiveBlogPosts(rawLatestPosts);
-   // Stored posts may quote settings as tokens ({{fee_limit}}): never show one raw.
-   const latestPosts = allLivePosts.slice(0, 3).map((post) => ({
-     ...post,
-     title: applySettingsText(post.title, settingsText),
-     meta_description: applySettingsText(post.meta_description, settingsText),
-   }));
+   // Stored posts may quote settings as tokens ({{fee_limit}}) in any text
+   // field (title, description, category, author): never show one raw.
+   const latestPosts = allLivePosts.slice(0, 3).map((post) => applySettingsTextDeep({ ...post }, settingsText));
    const liveArticleCount = allLivePosts.length;
 
   const homeFaqs = buildHomeFaqs(activeFee, settingsText);
@@ -122,6 +124,7 @@ export default async function HomePage() {
       <JsonLd
         includeSoftwareApp
         feePercent={activeFee}
+        settingsText={settingsText}
         breadcrumbs={[{ name: "Home", path: "/" }]}
         faqs={homeFaqs}
         howTo={{
@@ -215,11 +218,11 @@ export default async function HomePage() {
             </div>
 
             <div className="lg:col-span-5 lg:pt-12">
-              <SettlementReceipt feePercent={activeFee} />
+              <SettlementReceipt feePercent={activeFee} baseConfirmations={settingsText.confirmations.base} />
             </div>
           </section>
 
-          <PaymentJourney />
+          <PaymentJourney settingsText={settingsText} />
 
           <MoneyFlowSchematic feePercent={activeFee} feeLimitUsd={settingsText.feeLimitUsd} />
 
@@ -462,7 +465,7 @@ export default async function HomePage() {
           </RevealOnScroll>
 
         {/* NETWORKS, COINS AND HOW EACH ONE SETTLES */}
-        <CoverageMatrix />
+        <CoverageMatrix values={settingsText} />
 
         {/* PAYVIFY AGAINST OTHER WAYS TO GET PAID */}
         <RevealOnScroll className="cv-auto scroll-mt-24">

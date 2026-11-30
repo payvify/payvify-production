@@ -55,7 +55,8 @@ import {
 import { IntegrationGuide } from "../src/components/integrations/IntegrationGuide";
 import { CoinNetworkGrid } from "../src/components/integrations/CoinNetworkGrid";
 import { FLOW_FEE_CAPTION, flowNodesFor } from "../src/components/integrations/PaymentFlowFigure";
-import IntegrationsHubPage, { generateMetadata as hubMetadata } from "../src/app/integrations/page";
+import { generateMetadata as hubMetadata } from "../src/app/integrations/page";
+import { IntegrationsHubView } from "../src/components/integrations/IntegrationsHubView";
 import WooCommerceDocsPage, { dynamic as wooDynamic, generateMetadata as wooMetadata } from "../src/app/docs/woocommerce/page";
 import IntegrationPlatformPage, {
   dynamic as platformDynamic,
@@ -531,7 +532,7 @@ function sentencesOf(html: string): string[] {
     .filter(Boolean);
 }
 
-test("no page says EURC on Base is always split: only when the router lists EURC", () => {
+test("no page says EURC on Base is always split: only when the router lists EURC", async () => {
   const sentences: Array<{ where: string; sentence: string }> = [];
   const add = (where: string, text: string) => {
     for (const sentence of text.split(/\n+|(?<=[.!?])\s+/)) sentences.push({ where, sentence });
@@ -544,7 +545,9 @@ test("no page says EURC on Base is always split: only when the router lists EURC
     for (const sentence of sentencesOf(html)) sentences.push({ where: `${e.slug} page`, sentence });
     assert.ok(html.includes(FEE_BADGE_LABEL["split-when-listed"]), `${e.slug}: EURC on Base has no conditional fee badge`);
   }
-  for (const sentence of sentencesOf(renderToStaticMarkup(createElement(IntegrationsHubPage)))) sentences.push({ where: "hub page", sentence });
+  // The hub page reads the settings on each request; its view is rendered here with the values given.
+  const hubHtml = renderToStaticMarkup(createElement(IntegrationsHubView, { settingsText: SETTINGS_150, pausedRails: [] }));
+  for (const sentence of sentencesOf(hubHtml)) sentences.push({ where: "hub page", sentence });
   for (const f of HUB_FAQS) add("hub FAQ", f.answer);
   add("flow caption", FLOW_FEE_CAPTION);
   add("coin legend", feeLegend());
@@ -846,8 +849,8 @@ test("every integration page renders: one h1, ordered headings, structured data,
   }
 });
 
-test("the hub page renders the comparison, the groups and every card", () => {
-  const html = renderToStaticMarkup(createElement(IntegrationsHubPage));
+test("the hub page renders the comparison, the groups and every card", async () => {
+  const html = renderToStaticMarkup(createElement(IntegrationsHubView, { settingsText: SETTINGS_150, pausedRails: [] }));
   assertHeadingOrder(html, "hub");
   const types = jsonLdTypes(html);
   for (const t of ["CollectionPage", "ItemList", "BreadcrumbList", "FAQPage"]) assert.ok(types.includes(t), `hub: ${t}`);
@@ -925,28 +928,27 @@ test("no integration entry states the fee balance limit as an amount: it is the 
   assert.doesNotMatch(legend, LITERAL_FIVE_DOLLARS);
 });
 
-test("the hub, the llms index and the dashboard show some entry fields as written: those hold no tokens", () => {
+test("the dashboard, the footer and the metadata show some entry fields as written: those hold no tokens", () => {
+  // The hub and the llms routes replace the tokens in the other fields (heroSubtitle,
+  // metaDescription, summary, limitations...) with the current values; see tests/dynamic-G1.test.ts.
   for (const e of INTEGRATION_ENTRIES) {
-    const shownAsWritten = {
-      name: e.name,
-      heroTitle: e.heroTitle,
-      heroSubtitle: e.heroSubtitle,
-      metaTitle: e.metaTitle,
-      metaDescription: e.metaDescription,
-      summary: e.summary,
-      difficulty: e.difficulty,
-      requirements: e.requirements,
-      limitations: e.limitations ?? [],
-    };
+    const shownAsWritten = { name: e.name, metaTitle: e.metaTitle, difficulty: e.difficulty };
     for (const { path, text } of strings(shownAsWritten, e.slug)) {
-      assert.ok(!text.includes("{{"), `${path}: a token here would reach the hub, llms.txt or the dashboard unreplaced`);
+      assert.ok(!text.includes("{{"), `${path}: a token here would reach the dashboard, the footer or the metadata unreplaced`);
+    }
+    for (const { path, text } of strings(e, e.slug)) {
+      for (const m of text.matchAll(/\{\{([^}]*)\}\}/g)) assert.ok(hasSettingsTokens(m[0]), `${path}: unknown token ${m[0]}`);
     }
   }
-  for (const { path, text } of strings({ HUB_META, HUB_WAYS, HUB_DECISIONS, HUB_FAQS }, "hub")) {
-    assert.ok(!text.includes("{{"), `${path}: the hub does not replace tokens`);
+  // The hub metadata is built without the settings.
+  for (const { path, text } of strings({ HUB_META }, "hub")) {
+    assert.ok(!text.includes("{{"), `${path}: the hub metadata does not replace tokens`);
+  }
+  for (const { path, text } of strings({ HUB_WAYS, HUB_DECISIONS, HUB_FAQS }, "hub")) {
+    for (const m of text.matchAll(/\{\{([^}]*)\}\}/g)) assert.ok(hasSettingsTokens(m[0]), `${path}: unknown token ${m[0]}`);
   }
   const llms = buildIntegrationsLlmsSection("https://payvify.io", { detailed: true, releases: [] });
-  assert.ok(!llms.includes("{{"), "the llms section carries a raw token");
+  for (const m of llms.matchAll(/\{\{([^}]*)\}\}/g)) assert.ok(hasSettingsTokens(m[0]), `llms section: unknown token ${m[0]}`);
 });
 
 test("every integration page shows the limit set in the super admin, in the text and in the structured data", () => {

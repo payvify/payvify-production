@@ -54,9 +54,9 @@ export const legalEn: LegalLocaleBundle = {
       },
       {
         id: "section-4",
-        heading: "4. Protocol Routing Fee (0.5%) vs. Blockchain Gas Fees",
+        heading: "4. Protocol Routing Fee ({{fee_percent}}) vs. Blockchain Gas Fees",
         paragraphs: [
-          "Payvify charges $0.00 in monthly subscription or setup fees. When a payment settles via Smart Contract Router Split mode (router_split), the PayvifyRouter.sol smart contract atomically deducts the active protocol routing fee (default 0.50%, and permanently capped in immutable Solidity bytecode at MAX_FEE_BPS = 500 or 5.00%) and transfers the net balance (99.50% at default rate) directly to the merchant's wallet within the same EVM transaction.",
+          "Payvify charges $0.00 in monthly subscription or setup fees. When a payment settles via Smart Contract Router Split mode (router_split), the PayvifyRouter.sol smart contract atomically deducts the active protocol routing fee (default {{fee_percent,dp2}}, and permanently capped in immutable Solidity bytecode at MAX_FEE_BPS = 500 or 5.00%) and transfers the net balance ({{net_percent,dp2}} at default rate) directly to the merchant's wallet within the same EVM transaction.",
           "Protocol routing fees settled on-chain are final and non-refundable. Separate from Payvify's protocol routing fee, every blockchain transaction requires network gas fees paid in the chain's native token (such as ETH on Base/Arbitrum, POL on Polygon, or BNB on BNB Smart Chain) directly to decentralized network validators by the transaction sender.",
         ],
       },

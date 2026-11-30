@@ -177,7 +177,7 @@ Before routing \$5,000+ in business settlements into a brand-new wallet, elite t
     related_links: [
       { label: "Crypto Payments Glossary (25 Terms)", href: "/glossary" },
       { label: "No-KYC & AML Architecture", href: "/no-kyc-compliance" },
-      { label: "Accept USDC With 0.5% Fee", href: "/accept/usdc" },
+      { label: "Accept USDC With {{fee_percent}} Fee", href: "/accept/usdc" },
       { label: "Security Architecture", href: "/security" },
     ],
     author_name: "Marcus Vance",
@@ -209,11 +209,11 @@ Before routing \$5,000+ in business settlements into a brand-new wallet, elite t
       "Fiat-backed payment stablecoins (USDC, USDT, and EURC) maintain a 1:1 peg to sovereign currencies through liquid cash and short-term government treasury reserves—eliminating crypto market volatility for merchant balance sheets.",
       "Circle USDC and EURC emphasize regulated institutional transparency and EU MiCA alignment, whereas Tether USDT offers unmatched retail and cross-border liquidity across Latin America, APAC, MENA, and Eastern Europe.",
       "Always verify canonical native token contract addresses: native Circle USDC on Base, Polygon, and Arbitrum uses 6 decimals, while Binance-Peg USDC and USDT on BNB Smart Chain use 18 decimals.",
-      "Accepting both USDC and USDT at checkout maximizes global buyer conversion while keeping 99.5% of invoice face value inside your own wallet.",
+      "Accepting both USDC and USDT at checkout maximizes global buyer conversion while keeping {{net_percent}} of invoice face value inside your own wallet.",
     ],
     intro_markdown: `The single biggest misconception keeping traditional businesses from adopting blockchain payments is **price volatility**. If a SaaS company or WooCommerce merchant sells a \$1,000 software license with a 25% profit margin, accepting an unhedged volatile asset that can drop 8% overnight puts the business's operating margin at risk. **Fiat-backed stablecoins** completely solve this problem by combining the stability of a US Dollar or Euro bank deposit with the 24/7, 2-second, chargeback-free settlement of modern Layer-2 blockchains.
 
-When a customer pays a \$1,000.00 invoice in [USDC](/accept/usdc) through Payvify's 0.5% atomic router, **995.00 USDC** (worth \$995.00 USD) arrives directly in your wallet before the customer even closes the checkout tab. You can hold that digital dollar balance, pay international contractors in seconds, or redeem it 1:1 into your corporate bank account on your own schedule.
+When a customer pays a \$1,000.00 invoice in [USDC](/accept/usdc) through Payvify's {{fee_percent}} atomic router, **{{net_units:1000,dp2}} USDC** (worth {{net_of:1000,dp2}} USD) arrives directly in your wallet before the customer even closes the checkout tab. You can hold that digital dollar balance, pay international contractors in seconds, or redeem it 1:1 into your corporate bank account on your own schedule.
 
 Not all stablecoins are created equal, however. Algorithmic experiments without real cash reserves failed historically, which is why Payvify exclusively whitelists **100% reserve-backed fiat stablecoins** issued by tier-one custodians—specifically Circle's **USDC** and **EURC**, and Tether's **USDT**. This guide breaks down how their pegs stay anchored at \$1.00 / €1.00, where each asset dominates geographically, and how Payvify protects your treasury from counterfeit or deprecated bridged tokens.`,
     steps: [
@@ -276,7 +276,7 @@ Use the reference matrix below when advising finance stakeholders or selecting d
 | **Strongest Buyer Regions** | US, EU, UK, Global B2B SaaS | LATAM, APAC, MENA, CIS, Global Retail | Eurozone B2B, EU Agencies & SaaS |
 | **Top Settlement Chains** | Base, Arbitrum One, Polygon | BNB Smart Chain, Polygon, Arbitrum | Base Mainnet, Ethereum L2 |
 | **On-Chain Decimals** | 6 (Base/Poly/Arb) · 18 (BSC) | 6 (Base/Poly/Arb) · 18 (BSC) | 6 Decimals |
-| **Payvify Routing Fee** | 0.50% Flat (\$0.00 fixed) | 0.50% Flat (\$0.00 fixed) | 0.50% ERC-20 Router Compatible |
+| **Payvify Routing Fee** | {{fee_percent,dp2}} Flat (\$0.00 fixed) | {{fee_percent,dp2}} Flat (\$0.00 fixed) | {{fee_percent,dp2}} ERC-20 Router Compatible |
 
 ### Numerical Margin Protection Example (\$25,000 Monthly Volume)
 Suppose an international [SaaS platform](/solutions/saas) bills 250 customers \$100.00/month:
@@ -341,7 +341,7 @@ Suppose an international [SaaS platform](/solutions/saas) bills 250 customers \$
     title:
       "Understanding Gas Fees and Layer-2 Networks: Why Modern Crypto Payments Cost Under $0.01",
     subtitle:
-      "Separate blockchain network gas from Payvify's 0.5% protocol routing fee, understand why Layer-2 rollups eliminated $10 Ethereum fees, and prevent buyer gas bottlenecks.",
+      "Separate blockchain network gas from Payvify's {{fee_percent}} protocol routing fee, understand why Layer-2 rollups eliminated $10 Ethereum fees, and prevent buyer gas bottlenecks.",
     meta_title:
       "Crypto Gas Fees & Layer-2 Networks Explained (Base, Arbitrum, Polygon)",
     meta_description:
@@ -354,7 +354,7 @@ Suppose an international [SaaS platform](/solutions/saas) bills 250 customers \$
       "An EVM 0x wallet configured (Guide #1) and basic familiarity with USDC/USDT (Guide #2)",
     ],
     key_takeaways: [
-      "Every crypto payment involves two distinct, transparent numbers: (1) Blockchain Network Gas (<$0.01 on Layer-2, paid by the buyer to network validators) and (2) Payvify's 0.50% Protocol Routing Fee (deducted atomically on-chain with $0.00 monthly or sweep fees).",
+      "Every crypto payment involves two distinct, transparent numbers: (1) Blockchain Network Gas (<$0.01 on Layer-2, paid by the buyer to network validators) and (2) Payvify's {{fee_percent,dp2}} Protocol Routing Fee (deducted atomically on-chain with $0.00 monthly or sweep fees).",
       "Ethereum Layer-2 rollups (Base and Arbitrum One) bundle thousands of transactions using EIP-4844 blob data, inheriting Ethereum security while dropping gas costs by over 99% compared to 2021 Ethereum L1.",
       "Each EVM network requires a tiny fraction of its native gas coin in the sender's wallet to broadcast a transaction: ETH on Base and Arbitrum, POL on Polygon, and BNB on BNB Smart Chain.",
       "Defaulting checkout options to Base or Polygon maximizes conversion on small $5–$50 digital orders because sub-cent gas never triggers buyer sticker shock.",
@@ -367,10 +367,10 @@ This guide explains the exact fee mechanics of an on-chain checkout, which nativ
     steps: [
       {
         step_number: 1,
-        title: "Separate Network Gas Fees From Payvify's 0.5% Protocol Fee",
+        title: "Separate Network Gas Fees From Payvify's {{fee_percent}} Protocol Fee",
         body_markdown: `When a customer buys a **\$100.00** item through Payvify on Base Mainnet, trace where every fraction of a cent goes:
 
-1. **Invoice Amount:** \`100.00 USDC\` leaves the buyer's wallet. Inside \`PayvifyRouter.processPayment()\`, **99.50 USDC** settles straight into your merchant wallet and **0.50 USDC** (0.5%) routes to the Payvify protocol treasury.
+1. **Invoice Amount:** \`100.00 USDC\` leaves the buyer's wallet. Inside \`PayvifyRouter.processPayment()\`, **{{net_units:100,dp2}} USDC** settles straight into your merchant wallet and **{{fee_units:100,dp2}} USDC** ({{fee_percent}}) routes to the Payvify protocol treasury.
 2. **Blockchain Gas Fee:** Roughly **\$0.004 worth of Base ETH** is paid by the buyer's wallet directly to the Base rollup sequencer/validators to include the transaction in a block. Payvify receives \$0.00 of the gas fee, and you (the merchant) pay **\$0.00 in gas** to receive the payment.`,
         verification:
           "Open any settled Base USDC transaction on Basescan.org and compare the 'ERC-20 Tokens Transferred' lines against the 'Transaction Fee' line (~$0.003).",
@@ -404,14 +404,14 @@ Instead of making Ethereum's global validators process one coffee purchase at a 
 - A plain \`ERC20.transfer()\` (used in Payvify's **Direct P2P Micro-Decimal Mode**) consumes roughly \`45,000 – 65,000\` gas units.
 - An atomic \`PayvifyRouter.processPayment()\` split (plus a one-time exact \`approve()\` if not yet approved) consumes roughly \`95,000 – 130,000\` gas units.
 
-On Layer-2 networks like Base, Polygon, and Arbitrum, **both** modes cost less than **\$0.015 USD total**, making atomic 99.5% / 0.5% smart contract settlement virtually free for buyers.`,
+On Layer-2 networks like Base, Polygon, and Arbitrum, **both** modes cost less than **\$0.015 USD total**, making atomic {{net_percent}} / {{fee_percent}} smart contract settlement virtually free for buyers.`,
         verification:
           "Toggle between 'EVM Layer-2 Router' and 'Direct /@username' on the homepage AtomicSplitDiagram to compare live finality and gas profiles.",
       },
       {
         step_number: 5,
         title: "Recommend the Optimal Default Network for Your Average Order Size",
-        body_markdown: `While Payvify accepts payments on all nine of its networks at the same time, choosing a smart default in your [Freelancer Link Generator](/solutions/freelancers) or [WooCommerce settings](/solutions/woocommerce) boosts checkout completion:
+        body_markdown: `While Payvify accepts payments on all {{network_count,word}} of its networks at the same time, choosing a smart default in your [Freelancer Link Generator](/solutions/freelancers) or [WooCommerce settings](/solutions/woocommerce) boosts checkout completion:
 - **Orders under \$25 (Tips, Micro-SaaS, Digital Downloads):** Default to **Base** or **Polygon** (<\$0.005–\$0.01 gas).
 - **Emerging-Market Retail (\$25 – \$500):** Offer **BNB Smart Chain USDT** and **Polygon USDT**.
 - **High-Ticket B2B & DeFi Clients (\$1,000+):** Offer **Arbitrum One** and **Base USDC**.`,
@@ -434,10 +434,10 @@ On Layer-2 networks like Base, Polygon, and Arbitrum, **both** modes cost less t
 2. **Wallet Built-In Gas Refuel:** Modern self-custody wallets like Rabby ("Gas Top Up") and MetaMask ("Gas Station" / Swap) let users convert \$1 of their USDC into native gas in seconds.
 
 ### Concrete Unit-Economics Breakdown Across Order Sizes (Base Mainnet)
-Notice how Layer-2 gas + Payvify's 0.50% flat split outperforms legacy card rails at **every single price point** because there is zero \$0.30 fixed swipe penalty:
-- **\$5.00 Creator Tip:** Card processor takes \$0.45 (8.9% effective fee -> \$4.55 net). Payvify Base USDC takes \$0.025 (0.5% -> **\$4.975 net**), while buyer pays ~\$0.003 gas.
-- **\$49.00 Digital Download:** Card processor takes \$1.72 (3.5% -> \$47.28 net). Payvify Base USDC takes \$0.245 (0.5% -> **\$48.755 net**).
-- **\$2,500.00 Agency Retainer:** Card processor takes \$72.80 (or \$45+ FX wire -> \$2,427.20 net). Payvify Base/Arbitrum USDC takes \$12.50 (0.5% -> **\$2,487.50 net**), settling in 2 seconds on a Sunday afternoon.`,
+Notice how Layer-2 gas + Payvify's {{fee_percent,dp2}} flat split outperforms legacy card rails at **every single price point** because there is zero \$0.30 fixed swipe penalty:
+- **\$5.00 Creator Tip:** Card processor takes \$0.45 (8.9% effective fee -> \$4.55 net). Payvify Base USDC takes \${{fee_units:5}} ({{fee_percent}} -> **\${{net_units:5}} net**), while buyer pays ~\$0.003 gas.
+- **\$49.00 Digital Download:** Card processor takes \$1.72 (3.5% -> \$47.28 net). Payvify Base USDC takes \${{fee_units:49}} ({{fee_percent}} -> **\${{net_units:49}} net**).
+- **\$2,500.00 Agency Retainer:** Card processor takes \$72.80 (or \$45+ FX wire -> \$2,427.20 net). Payvify Base/Arbitrum USDC takes {{fee_of:2500}} ({{fee_percent}} -> **{{net_of:2500}} net**), settling in 2 seconds on a Sunday afternoon.`,
     faqs: [
       {
         question: "Does Payvify ever charge merchants network gas fees to sweep funds?",
@@ -574,7 +574,7 @@ Because this first test uses **Base Sepolia**, scroll to the amber **Base Sepoli
       {
         step_number: 6,
         title: "Switch Network to Base, Polygon, Arbitrum, or BSC for Live Client Payments",
-        body_markdown: `Now that you have verified the end-to-end flow, generate a real client invoice by switching the Network dropdown from \`Base Sepolia\` to **Base Mainnet**, **Polygon**, **Arbitrum One**, or **BNB Smart Chain**. Share the \`/pay/[invoice_id]\` link (or your permanent \`/@username\` page) with your client—99.5% of their USDC or USDT payment will land directly in your \`0x\` wallet within ~2 seconds.`,
+        body_markdown: `Now that you have verified the end-to-end flow, generate a real client invoice by switching the Network dropdown from \`Base Sepolia\` to **Base Mainnet**, **Polygon**, **Arbitrum One**, or **BNB Smart Chain**. Share the \`/pay/[invoice_id]\` link (or your permanent \`/@username\` page) with your client—{{net_percent}} of their USDC or USDT payment will land directly in your \`0x\` wallet within ~2 seconds.`,
         verification:
           "Enable 2FA Wallet-Lock inside the Security drawer of /dashboard so your live payout wallet address cannot be modified without a 6-digit OTP code.",
       },
@@ -585,8 +585,8 @@ Choose the right no-code payment format for each commercial scenario:
 
 | Payment Format | How the Price Is Set | Expiration Window | Best Real-World Use Case |
 | :--- | :--- | :--- | :--- |
-| **Fixed-Price Link (\`/pay/inv_...\`)** | Locked upfront by merchant (e.g., \`\$1,250.00 USDC\`) | 30-minute deterministic quote window | Statement-of-work milestones, product sales, fixed consulting packages |
-| **Open-Amount Link (\`/pay/inv_...\`)** | Client enters & locks USD amount at checkout | Locks 30m timer once client confirms amount | Custom hourly invoices, partial deposits, variable B2B settlements |
+| **Fixed-Price Link (\`/pay/inv_...\`)** | Locked upfront by merchant (e.g., \`\$1,250.00 USDC\`) | {{invoice_expiry,adj}} deterministic quote window | Statement-of-work milestones, product sales, fixed consulting packages |
+| **Open-Amount Link (\`/pay/inv_...\`)** | Client enters & locks USD amount at checkout | Locks {{invoice_expiry,num}}m timer once client confirms amount | Custom hourly invoices, partial deposits, variable B2B settlements |
 | **Public Profile (\`/@username\`)** | Visitor enters amount + note anytime | Reusable permanent evergreen URL | Email signatures, X/GitHub bios, creator sponsorships, retainer portals |
 
 ### Important Note on Direct P2P 4-Decimal Matching
@@ -598,7 +598,7 @@ When \`PayvifyRouter.sol\` is not yet deployed on a chain (or when a store selec
 - **Mistake 3 — Client Rounding Off the 4-Decimal Direct P2P Amount:** If an invoice in \`direct_p2p\` mode requests \`150.0027 USDC\` and a buyer manually types \`150\` instead of clicking the **Copy Exact Amount** button, the funds still land safely in your \`0x\` wallet, though automatic status matching waits for the exact unit amount. Encourage buyers to use either the **1-Click Web3 Wallet** button (which encodes exact units automatically) or the **Copy Exact Amount** button beside the QR code.`,
     faqs: [
       {
-        question: "What happens if a client clicks an expired 30-minute Fixed-Price payment link?",
+        question: "What happens if a client clicks an expired {{invoice_expiry,adj}} Fixed-Price payment link?",
         answer:
           "The checkout page clearly displays 'Invoice Window Expired' and prevents accidental transfers to stale micro-decimal offsets. Simply generate a fresh link in 10 seconds or share your permanent /@username profile URL, which never expires!",
       },
@@ -610,7 +610,7 @@ When \`PayvifyRouter.sol\` is not yet deployed on a chain (or when a store selec
       {
         question: "Is there any fee to generate unpaid payment links or QR codes?",
         answer:
-          "Zero. Creating accounts, stores, /@username profiles, and unlimited payment links costs $0.00. The 0.5% protocol fee applies only when a smart contract split settles.",
+          "Zero. Creating accounts, stores, /@username profiles, and unlimited payment links costs $0.00. The {{fee_percent}} protocol fee applies only when a smart contract split settles.",
       },
       {
         question: "Can I customize my payout wallet differently for Base vs. BNB Smart Chain?",

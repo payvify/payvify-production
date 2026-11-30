@@ -54,9 +54,9 @@ export const legalEs: LegalLocaleBundle = {
       },
       {
         id: "section-4",
-        heading: "4. Comisión de Enrutamiento del Protocolo (0.5%) frente a Comisiones de Gas de Red",
+        heading: "4. Comisión de Enrutamiento del Protocolo ({{fee_percent}}) frente a Comisiones de Gas de Red",
         paragraphs: [
-          "Payvify cobra $0.00 en cuotas mensuales o de alta. Cuando un pago se liquida mediante el modo de división por contrato inteligente (router_split), el contrato PayvifyRouter.sol deduce atómicamente la comisión activa del protocolo (0.50% por defecto, con un límite máximo inmutable compilado en Solidity de MAX_FEE_BPS = 500 o 5.00%) y transfiere el importe neto (99.50% con la tarifa predeterminada) directamente a la billetera del comerciante dentro de la misma transacción EVM.",
+          "Payvify cobra $0.00 en cuotas mensuales o de alta. Cuando un pago se liquida mediante el modo de división por contrato inteligente (router_split), el contrato PayvifyRouter.sol deduce atómicamente la comisión activa del protocolo ({{fee_percent,dp2}} por defecto, con un límite máximo inmutable compilado en Solidity de MAX_FEE_BPS = 500 o 5.00%) y transfiere el importe neto ({{net_percent,dp2}} con la tarifa predeterminada) directamente a la billetera del comerciante dentro de la misma transacción EVM.",
           "Las comisiones de enrutamiento liquidadas en cadena son definitivas y no reembolsables. De forma independiente a la comisión de Payvify, toda transacción en blockchain requiere comisiones de gas pagadas en el token nativo de la red (ETH en Base/Arbitrum, POL en Polygon o BNB en BNB Smart Chain) directamente a los validadores descentralizados por quien envía la transacción.",
         ],
       },

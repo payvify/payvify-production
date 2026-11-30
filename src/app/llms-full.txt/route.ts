@@ -22,7 +22,7 @@ import {
   pluginReleaseFor,
 } from "@/lib/integrations";
 import { BASE_EURC_ADDRESS, SOLANA_EURC_MINT } from "@/lib/chain-constants";
-import { acceptPageUrls, mainnetPairCount } from "../llms.txt/llms-content";
+import { acceptPageUrls } from "../llms.txt/llms-content";
 
 /** The WooCommerce plugin facts, from the plugin manifest (never a hand-written version). */
 function wooCommercePluginText(): string {
@@ -31,7 +31,7 @@ function wooCommercePluginText(): string {
   const zip = release
     ? `the zip ${SITE_BASE_URL}${release.downloadPath} (version ${release.version}, SHA-256 ${release.sha256})`
     : `the zip listed on ${SITE_BASE_URL}${WOOCOMMERCE_DOCS_PATH}`;
-  return `Downloadable as ${zip}, or as the single PHP file \`payvify-woocommerce.php\` from \`GET ${SITE_BASE_URL}/api/docs/woocommerce-plugin\`. It works in stores priced in USD or EUR, with the classic checkout and the Checkout block, and offers each of the ${mainnetPairCount()} network and coin pairs the store has a payout address for. It creates an invoice per order, verifies the HMAC-SHA256 webhook and marks the order paid. Setup guide: ${SITE_BASE_URL}${WOOCOMMERCE_DOCS_PATH}.`;
+  return `Downloadable as ${zip}, or as the single PHP file \`payvify-woocommerce.php\` from \`GET ${SITE_BASE_URL}/api/docs/woocommerce-plugin\`. It works in stores priced in USD or EUR, with the classic checkout and the Checkout block, and offers each of the {{rail_count}} network and coin pairs the store has a payout address for. It creates an invoice per order, verifies the HMAC-SHA256 webhook and marks the order paid. Setup guide: ${SITE_BASE_URL}${WOOCOMMERCE_DOCS_PATH}.`;
 }
 
 export const dynamic = "force-dynamic";
@@ -226,9 +226,10 @@ ${faqsText ? `### Article FAQs\n${faqsText}\n` : ""}${sourcesText ? `### Externa
     })
     .join("\n\n");
 
-  // Settings tokens ({{fee_limit}}) in this text, in the stored guides and
-  // articles and in the integration text become the values set in the super
-  // admin (settings-text.ts). Never throws: defaults on a failure.
+  // Settings tokens ({{fee_limit}}, {{rail_count}}, {{wl_surcharge}}, ...) in
+  // this text, in the stored guides and articles and in the integration text
+  // become the values set in the super admin (settings-text.ts). Never
+  // throws: defaults on a failure.
   const settingsText = await getSettingsTextValues();
 
   const fullCorpus = applySettingsText(`# Payvify — Complete AI & Technical Knowledge Base (llms-full.txt)
@@ -265,12 +266,12 @@ Payvify eliminates custodial intermediary risk, rolling reserves, withdrawal del
    - Generates standard BIP-21 payment URIs for SegWit (\`bc1q...\`), Taproot (\`bc1p...\`), and Base58Check addresses with a strict 546-satoshi dust floor, verified deterministically via redundant Esplora indexers (\`mempool.space\` and \`blockstream.info\`).
 
 4. **Litecoin, Dogecoin and TRON Direct Settlement:**
-   - Litecoin (\`ltc1\`, \`L\` and \`M\` addresses, 2 confirmations) is verified through the Esplora API at litecoinspace.org; Dogecoin (6 confirmations) through dogechain.com, converted to exact koinu without floating point. Payments are matched by the exact amount sent to the merchant's address, or by a pasted transaction ID.
+   - Litecoin (\`ltc1\`, \`L\` and \`M\` addresses, {{confirmations:litecoin,noun}}) is verified through the Esplora API at litecoinspace.org; Dogecoin ({{confirmations:dogecoin,noun}}) through dogechain.com, converted to exact koinu without floating point. Payments are matched by the exact amount sent to the merchant's address, or by a pasted transaction ID.
    - TRON: USDT (TRC-20, contract \`TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\`) is read from the Transfer event in the transaction receipt, never from call data, and TRX from the TransferContract. A payment counts only once its block is solidified (walletsolidity), about a minute after inclusion. Addresses are checksum-validated (Base58Check / bech32 / bech32m) before they are saved.
 
 5. **How the Fee Is Collected on Direct Rails:**
    - An ordinary wallet cannot split a Bitcoin, Litecoin, Dogecoin or TRON payment between two recipients, and a \`direct_p2p\` invoice pays the merchant only, so on those rails the whole payment goes to the merchant and the ${activeFee.toFixed(2)}% fee is added to the merchant's fee balance. Native ETH (Base, Arbitrum One), POL (Polygon) and BNB (BNB Smart Chain) are plain transfers the router does not handle, so they are settled the same way, as is EURC on Base while the router does not list it. When the balance reaches the account's limit ({{fee_limit}} unless the account has its own), those rails pause until the merchant pays it in USDC or USDT; router and Solana payments keep working throughout.
-   - White-label checkout (the merchant's own name, logo and colour on the payment page) adds a 0.5% surcharge until a store has settled $20,000, then it is free.
+   - White-label checkout (the merchant's own name, logo and colour on the payment page) adds {{wl_surcharge,a}} surcharge until a store has settled {{wl_free_threshold}}, then it is free.
 
 6. **Why No-KYC / No-KYB Applies:**
    - Payvify is non-custodial software: it never takes possession or control of customer or merchant funds, which is why it does not collect KYC/KYB documents at signup. This describes how the product works and is not a legal opinion; merchants remain responsible for the rules that apply to them. Payvify screens addresses against published OFAC SDN and known exploit lists when a payout wallet is saved and when a payment is verified.

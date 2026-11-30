@@ -17,7 +17,7 @@
   ],
   "changelog": [
     "First release of the Payvify payment gateway module for WHMCS 8",
-    "Clients choose the coin on the Payvify payment page, or the module offers one of the 22 network and coin pairs",
+    "Clients choose the coin on the Payvify payment page, or the module offers one network and coin pair chosen in its settings",
     "USD and EUR invoices are sent as they are; other currencies are converted with the rates in Configuration > System Settings > Currencies and recorded in the invoice currency",
     "Signed webhooks (HMAC-SHA256, 15-minute window) with an amount check, plus a status check on return, after each cron run and from the admin invoice page",
     "A Payvify invoice is created only when the client clicks Pay now, and an open one is reused for the same balance"

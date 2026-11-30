@@ -20,8 +20,8 @@ Payvify is non-custodial: it never holds your money or your customers' money.
 
 What you get:
 
-* 22 network and coin pairs: USDC, USDT and EURC on Base; ETH on Base; USDC, USDT and POL on Polygon; USDC, USDT and ETH on Arbitrum One; USDC, USDT and BNB on BNB Smart Chain; USDC, USDT, EURC and SOL on Solana; Bitcoin; Litecoin; Dogecoin; USDT and TRX on TRON.
-* By default the customer picks the coin on the Payvify payment page, among every coin you have a payout address for. You can also require one coin for every order.
+* Every network and coin pair Payvify supports: USDC, USDT and EURC on Base; ETH on Base; USDC, USDT and POL on Polygon; USDC, USDT and ETH on Arbitrum One; USDC, USDT and BNB on BNB Smart Chain; USDC, USDT, EURC and SOL on Solana; Bitcoin; Litecoin; Dogecoin; USDT and TRX on TRON.
+* By default the customer picks the coin on the Payvify payment page, among the coins you have a payout address for that are not paused. You can also require one coin for every order.
 * Stores priced in US dollars (USD) or euros (EUR).
 * Works with the classic checkout and with the Cart and Checkout blocks, and with High-Performance Order Storage.
 * Payment messages (webhooks) are checked for their signature, their timestamp, the invoice and the amount before an order changes.
@@ -29,7 +29,7 @@ What you get:
 * Orders paid with the wrong amount, or paid after you cancelled or refunded them, are never marked paid automatically; they get an order note for you to review.
 * WooCommerce does not cancel an unpaid order (Hold stock) while its crypto payment can still arrive: while the Payvify invoice is open, and while a payment waits for network confirmations (the order is then On hold). If a payment still arrives after WooCommerce cancelled the order as unpaid, the order is marked paid again with a note to check your stock.
 
-Fees: Payvify charges a platform fee (0.5% by default) on each payment. There is no monthly fee for the plugin.
+Fees: Payvify charges the platform fee shown in your Payvify dashboard on each payment. There is no monthly fee for the plugin.
 
 == Installation ==
 
@@ -73,7 +73,7 @@ Check that your firewall or Cloudflare allows POST requests from Payvify to the 
 == Changelog ==
 
 = 2.0.0 =
-* All 22 network and coin pairs; by default the customer chooses the coin on the Payvify payment page.
+* Every network and coin pair Payvify supports; by default the customer chooses the coin on the Payvify payment page.
 * Stores priced in euros now work as well as stores priced in US dollars.
 * Cart and Checkout blocks support; High-Performance Order Storage support.
 * Orders are also confirmed when the customer returns and by a check every 10 minutes.

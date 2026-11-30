@@ -8,7 +8,7 @@
   "requires": ["WordPress 6.0+", "WooCommerce 7.0+", "PHP 7.4+", "Store currency USD or EUR"],
   "testedUpTo": ["WordPress 7.1", "WooCommerce 11.3", "PHP 8.3"],
   "changelog": [
-    "All 22 network and coin pairs Payvify accepts; by default the customer chooses the coin on the Payvify payment page.",
+    "Every network and coin pair Payvify accepts; by default the customer chooses the coin on the Payvify payment page.",
     "Stores priced in euros now work as well as stores priced in US dollars.",
     "Works with the Cart and Checkout blocks and with High-Performance Order Storage.",
     "Orders are also confirmed when the customer returns to the store and by a check every 10 minutes, so a blocked webhook no longer leaves an order pending.",

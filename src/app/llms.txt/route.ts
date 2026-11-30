@@ -20,10 +20,12 @@ import {
 } from "@/lib/integrations";
 import {
   buildAcceptLlmsLines,
+  litecoinWaitPhrase,
   mainnetPairCount,
   networkCoinList,
   wooCommerceSolutionSummary,
 } from "./llms-content";
+import { pausedPairsSentence, pausedRailKeysFromValues } from "@/lib/paused-pairs-text";
 
 /** The WooCommerce line, from the registry and the plugin manifest (never hand-written claims). */
 function wooCommerceLine(): string {
@@ -31,7 +33,7 @@ function wooCommerceLine(): string {
   if (!entry) return "";
   const release = pluginReleaseFor(entry);
   const version = release ? ` Version ${release.version}: ${SITE_BASE_URL}${release.downloadPath}.` : "";
-  return `- [WooCommerce Crypto Gateway Plugin](${SITE_BASE_URL}${WOOCOMMERCE_DOCS_PATH}): ${entry.metaDescription} For stores priced in USD or EUR; it offers each of the ${mainnetPairCount()} network and coin pairs the store has a payout address for.${version} Also offered as the single file \`payvify-woocommerce.php\` at ${SITE_BASE_URL}/api/docs/woocommerce-plugin.`;
+  return `- [WooCommerce Crypto Gateway Plugin](${SITE_BASE_URL}${WOOCOMMERCE_DOCS_PATH}): ${entry.metaDescription} For stores priced in USD or EUR; it offers each of the {{rail_count}} network and coin pairs the store has a payout address for.${version} Also offered as the single file \`payvify-woocommerce.php\` at ${SITE_BASE_URL}/api/docs/woocommerce-plugin.`;
 }
 
 export const dynamic = "force-dynamic";
@@ -165,16 +167,20 @@ export async function GET() {
     )
     .join("\n");
 
-  // Settings tokens ({{fee_limit}}) in this text, in stored guide and article
-  // text and in the integration and coin page text become the values set in
-  // the super admin (settings-text.ts). Never throws: defaults on a failure.
+  // Settings tokens ({{fee_limit}}, {{rail_count}}, {{affiliate_share}}, ...)
+  // in this text, in stored guide and article text and in the integration and
+  // coin page text become the values set in the super admin (settings-text.ts).
+  // Never throws: defaults on a failure.
   const settingsText = await getSettingsTextValues();
+  // The intro lists every pair Payvify supports; pairs the super admin has
+  // switched off are named after it, so no reader is offered a paused pair.
+  const pausedNote = pausedPairsSentence(pausedRailKeysFromValues(settingsText));
 
   const markdown = applySettingsText(`# Payvify
 
 > Non-custodial multi-chain stablecoin payment gateway and atomic smart contract router engineered for sovereign, No-KYC / No-KYB internet commerce.
 
-Payvify (${SITE_BASE_URL}) routes ERC-20 USDC and USDT payments through non-upgradeable \`PayvifyRouter.sol\` smart contracts on Base, Polygon, Arbitrum One, and BNB Smart Chain, alongside native SPL/SOL atomic settlement on Solana, direct BIP-21 UTXO settlement on Bitcoin, Litecoin and Dogecoin, and USDT (TRC-20) and TRX on TRON. It also accepts EURC on Base and Solana, and the native coins ETH (Base, Arbitrum One), POL (Polygon) and BNB (BNB Smart Chain): ${mainnetPairCount()} network and coin pairs in all. On the direct rails (Bitcoin, Litecoin, Dogecoin, TRON and the native ETH, POL and BNB, which the router does not handle) the whole payment goes to the merchant and the fee is added to the merchant's fee balance, which pauses those rails once it reaches the account's limit ({{fee_limit}} unless the account has its own) until it is paid in USDC or USDT. On router and Solana payments, merchants receive ${netMerchantPct}% directly into their own self-custodied wallets while ${activeFee.toFixed(2)}% (${feeBps} bps, capped permanently at 500 bps in Solidity) goes to the treasury in the same transaction. Throughout: zero custody of merchant funds, zero rolling reserves, zero chargebacks, real-time OFAC/AML address screening, and constant-time HMAC-SHA256 signed webhooks. For the complete technical specification, verified contract registry, and full guide/article corpus, read [Complete LLM Knowledge Base (llms-full.txt)](${SITE_BASE_URL}/llms-full.txt).
+Payvify (${SITE_BASE_URL}) routes ERC-20 USDC and USDT payments through non-upgradeable \`PayvifyRouter.sol\` smart contracts on Base, Polygon, Arbitrum One, and BNB Smart Chain, alongside native SPL/SOL atomic settlement on Solana, direct BIP-21 UTXO settlement on Bitcoin, Litecoin and Dogecoin, and USDT (TRC-20) and TRX on TRON. It also accepts EURC on Base and Solana, and the native coins ETH (Base, Arbitrum One), POL (Polygon) and BNB (BNB Smart Chain): ${mainnetPairCount()} network and coin pairs in all.${pausedNote ? ` ${pausedNote}` : ""} On the direct rails (Bitcoin, Litecoin, Dogecoin, TRON and the native ETH, POL and BNB, which the router does not handle) the whole payment goes to the merchant and the fee is added to the merchant's fee balance, which pauses those rails once it reaches the account's limit ({{fee_limit}} unless the account has its own) until it is paid in USDC or USDT. On router and Solana payments, merchants receive ${netMerchantPct}% directly into their own self-custodied wallets while ${activeFee.toFixed(2)}% (${feeBps} bps, capped permanently at 500 bps in Solidity) goes to the treasury in the same transaction. Throughout: zero custody of merchant funds, zero rolling reserves, zero chargebacks, real-time OFAC/AML address screening, and constant-time HMAC-SHA256 signed webhooks. For the complete technical specification, verified contract registry, and full guide/article corpus, read [Complete LLM Knowledge Base (llms-full.txt)](${SITE_BASE_URL}/llms-full.txt).
 
 ## Core Platform & Documentation
 
@@ -185,7 +191,7 @@ Payvify (${SITE_BASE_URL}) routes ERC-20 USDC and USDT payments through non-upgr
 ${wooCommerceLine()}
 - [No-KYC / No-KYB & Automated AML Architecture](${SITE_BASE_URL}/no-kyc-compliance): Architectural explanation of non-custodial smart contract routing paired with real-time OFAC and exploit address screening.
 - [Cryptographic & Smart Contract Security](${SITE_BASE_URL}/security): Threat model, \`PayvifyRouter.sol\` invariants, AES-256-GCM vault encryption, replay protection, and Safe Harbor disclosure policy.
-- [Affiliate & Partner Revenue-Share Program](${SITE_BASE_URL}/affiliates): Non-custodial partner program paying a 20% recurring share of settled protocol fees in USDC or USDT.
+- [Affiliate & Partner Revenue-Share Program](${SITE_BASE_URL}/affiliates): Non-custodial partner program paying {{affiliate_share,a}} recurring share of settled protocol fees in USDC or USDT.
 - [Solutions for Freelancers](${SITE_BASE_URL}/solutions/freelancers): Direct wallet invoicing and public payment links without intermediary account holds.
 - [Solutions for SaaS & AI Platforms](${SITE_BASE_URL}/solutions/saas): Programmable stablecoin checkout and HMAC-SHA256 webhook automation for software subscriptions and API credits.
 - [Solutions for WooCommerce Stores](${SITE_BASE_URL}/solutions/woocommerce): ${wooCommerceSolutionSummary()}
@@ -205,8 +211,8 @@ ${wooCommerceLine()}
 - [Solana Mainnet Payment Gateway](${SITE_BASE_URL}/networks/solana): ${networkCoinList("solana")} (SPL tokens and native SOL), confirmed in about a second, with the fee split off in the same transaction.
 - [Bitcoin Mainnet Payment Gateway](${SITE_BASE_URL}/networks/bitcoin): Direct BIP-21 SegWit (\`bc1q\`) and Taproot (\`bc1p\`) BTC UTXO settlement verified via redundant Esplora indexers.
 - [TRON Payment Gateway (USDT TRC-20 and TRX)](${SITE_BASE_URL}/networks/tron): USDT TRC-20 verified from the Transfer event in the transaction receipt and TRX transfers, counted once the block is solidified (about a minute).
-- [Litecoin Payment Gateway](${SITE_BASE_URL}/networks/litecoin): Native LTC to ltc1, L or M addresses, matched by exact amount and counted after two blocks (about five minutes).
-- [Dogecoin Payment Gateway](${SITE_BASE_URL}/networks/dogecoin): Native DOGE to the merchant's own address, counted after six one-minute blocks.
+- [Litecoin Payment Gateway](${SITE_BASE_URL}/networks/litecoin): Native LTC to ltc1, L or M addresses, matched by exact amount and counted after {{blocks:litecoin,word}} (${litecoinWaitPhrase(settingsText.confirmations.litecoin)}).
+- [Dogecoin Payment Gateway](${SITE_BASE_URL}/networks/dogecoin): Native DOGE to the merchant's own address, counted after {{confirmations:dogecoin,word}} one-minute {{blocks:dogecoin,unit}}.
 ${buildAcceptLlmsLines(SITE_BASE_URL, activeFee)}
 
 ## Integrations

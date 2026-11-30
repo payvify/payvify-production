@@ -1,5 +1,19 @@
 import { ImageResponse } from "next/og";
+import { applySettingsText } from "@/lib/settings-text";
+import { getSettingsTextValues } from "@/lib/settings-text-server";
 
+// The card states the fee set in the super admin, so it is drawn on request
+// (never only at build time). Browsers keep it for five minutes and the CDN
+// for ten, then it is drawn again: a change in the admin reaches the card
+// within minutes.
+export const dynamic = "force-dynamic";
+
+const OG_CACHE_CONTROL = "public, max-age=300, s-maxage=600, stale-while-revalidate=300";
+
+// Next.js uses this text only on a page whose metadata names no preview image
+// of its own. The root layout names /opengraph-image with its own alt text,
+// and every page built with buildPageMetadata names its /og card, so this
+// string is not shown anywhere; it stays as written.
 export const alt =
   "Payvify — Non-Custodial Multi-Chain Crypto Payment Gateway (EVM, Solana & Bitcoin · 0.5% Flat Fee)";
 export const size = {
@@ -8,8 +22,9 @@ export const size = {
 };
 export const contentType = "image/png";
 
-export default function OpenGraphImage() {
-  return new ImageResponse(
+export default async function OpenGraphImage() {
+  const settingsText = await getSettingsTextValues();
+  const image = new ImageResponse(
     (
       <div
         style={{
@@ -150,7 +165,7 @@ export default function OpenGraphImage() {
               letterSpacing: "-0.01em",
             }}
           >
-            EVM Layer-2s · Solana (~0.4s) · Bitcoin UTXO · 0.5% Flat Fee
+            {applySettingsText("EVM Layer-2s · Solana (~0.4s) · Bitcoin UTXO · {{fee_percent}} Flat Fee", settingsText)}
           </div>
         </div>
 
@@ -193,4 +208,6 @@ export default function OpenGraphImage() {
       ...size,
     }
   );
+  image.headers.set("Cache-Control", OG_CACHE_CONTROL);
+  return image;
 }

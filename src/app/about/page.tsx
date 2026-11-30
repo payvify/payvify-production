@@ -23,19 +23,20 @@ const DIRECT_SETTLEMENT_TEXT =
 
 export const dynamic = "force-dynamic";
 
-export function generateMetadata(): Metadata {
+export async function generateMetadata(): Promise<Metadata> {
   return buildPageMetadata({
     title:
-      "About Payvify — Non-Custodial Philosophy, 0.5% Revenue Model & Architecture",
+      "About Payvify — Non-Custodial Philosophy, {{fee_percent}} Revenue Model & Architecture",
     description:
-      "Learn about Payvify's mission, strictly non-custodial EVM smart contract routing philosophy, transparent 0.5% fee model with zero spreads or fund custody, and technical architecture.",
+      "Learn about Payvify's mission, strictly non-custodial EVM smart contract routing philosophy, transparent {{fee_percent}} fee model with zero spreads or fund custody, and technical architecture.",
     path: "/about",
     keywords: [
       "About Payvify",
       "non-custodial payment architecture",
-      "0.5% crypto gateway",
+      "{{fee_percent}} crypto gateway",
       "sovereign stablecoin checkout",
     ],
+    settingsText: await getSettingsTextValues(),
   });
 }
 
@@ -46,11 +47,12 @@ export default async function AboutPage() {
   return (
     <>
       <JsonLd
+        settingsText={settingsText}
         webPage={{
           type: "AboutPage",
           name: "About Payvify — Non-Custodial Crypto Payment Infrastructure",
           description:
-            "Mission, non-custodial engineering philosophy, transparent 0.5% revenue model, and technical architecture behind Payvify.io.",
+            "Mission, non-custodial engineering philosophy, transparent {{fee_percent}} revenue model, and technical architecture behind Payvify.io.",
           path: "/about",
         }}
         breadcrumbs={[
@@ -184,7 +186,7 @@ export default async function AboutPage() {
                 <Activity className="w-3.5 h-3.5 text-emerald-400" />
               </div>
               <p className="text-[11px] text-slate-400">
-                Real-time Multi-RPC pool latency and synced block heights across all 5 chains.
+                Real-time Multi-RPC pool latency and synced block heights across every supported chain.
               </p>
             </Link>
           </div>

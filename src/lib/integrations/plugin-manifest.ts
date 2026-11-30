@@ -10,8 +10,8 @@ export const PLUGIN_RELEASES: PluginRelease[] = [
     "version": "1.0.0",
     "fileName": "payvify-easy-digital-downloads.zip",
     "downloadPath": "/downloads/payvify-easy-digital-downloads.zip",
-    "sizeBytes": 23537,
-    "sha256": "bfc22bea6b17c1cb4dddf779b5969367e29a77bad25cf16cb64f3ef37a413b8c",
+    "sizeBytes": 23548,
+    "sha256": "61a0143906f76009a43c3de8c6972f66549d910a42a43bb1b8489dfb2809aac5",
     "releasedAt": "2026-11-30",
     "requires": [
       "WordPress 6.0+",
@@ -25,7 +25,7 @@ export const PLUGIN_RELEASES: PluginRelease[] = [
       "PHP 8.3"
     ],
     "changelog": [
-      "First release: a Payvify gateway for Easy Digital Downloads 3 with all 22 network and coin pairs; by default the customer chooses the coin on the Payvify payment page.",
+      "First release: a Payvify gateway for Easy Digital Downloads 3 with every network and coin pair Payvify accepts; by default the customer chooses the coin on the Payvify payment page.",
       "Stores priced in US dollars or euros.",
       "Orders are completed by a signed webhook, by a status check when the customer returns and by a check every 10 minutes from WP-Cron.",
       "Wrong amounts and orders that are no longer pending get a note for review instead of being completed.",
@@ -58,7 +58,7 @@ export const PLUGIN_RELEASES: PluginRelease[] = [
     ],
     "changelog": [
       "First release: Payvify as a payment method in the Magento 2.4 checkout (Luma and Blank based themes).",
-      "The customer chooses the coin on the Payvify payment page by default, or the store offers one of 22 network and coin pairs.",
+      "The customer chooses the coin on the Payvify payment page by default, or the store offers one network and coin pair chosen in the settings.",
       "USD and EUR orders are sent as they are; other currencies use Magento's base currency or exchange rates, and the rate is saved on the order.",
       "Signed webhook with timestamp, invoice and amount checks; the order is invoiced exactly once and moved to Processing.",
       "Status check when the customer returns and every 5 minutes from Magento cron, for webhooks blocked by a firewall.",
@@ -147,7 +147,7 @@ export const PLUGIN_RELEASES: PluginRelease[] = [
     ],
     "changelog": [
       "First release: Payvify as a payment method in the OpenCart 4 checkout.",
-      "Customer chooses the coin on the Payvify payment page by default, or one of 22 network and coin pairs.",
+      "Customer chooses the coin on the Payvify payment page by default, or the store offers one network and coin pair chosen in the settings.",
       "USD and EUR orders are sent as they are; other currencies are converted to USD with OpenCart's exchange rates and the rate is saved on the order.",
       "Signed webhook with timestamp, invoice and amount checks; an order is marked paid exactly once.",
       "Return-page check, an hourly check through OpenCart's cron and a check URL for orders whose notification was blocked.",
@@ -187,7 +187,7 @@ export const PLUGIN_RELEASES: PluginRelease[] = [
     ],
     "changelog": [
       "First release of the Payvify payment module for PrestaShop 1.7.8, 8 and 9",
-      "The customer chooses the coin on the Payvify payment page, or the shop offers one of the 22 network and coin pairs",
+      "The customer chooses the coin on the Payvify payment page, or the shop offers one network and coin pair chosen in the module settings",
       "USD and EUR prices are sent as they are; other shop currencies are converted to USD with the shop's own exchange rates",
       "Signed webhooks (HMAC-SHA256 with a 15-minute window), plus a status check when the customer returns and from a cron URL",
       "Awaiting Payvify payment order status and an order page panel with the invoice, its status and the transaction link"
@@ -253,7 +253,7 @@ export const PLUGIN_RELEASES: PluginRelease[] = [
     ],
     "changelog": [
       "First release of the Payvify payment gateway module for WHMCS 8",
-      "Clients choose the coin on the Payvify payment page, or the module offers one of the 22 network and coin pairs",
+      "Clients choose the coin on the Payvify payment page, or the module offers one network and coin pair chosen in its settings",
       "USD and EUR invoices are sent as they are; other currencies are converted with the rates in Configuration > System Settings > Currencies and recorded in the invoice currency",
       "Signed webhooks (HMAC-SHA256, 15-minute window) with an amount check, plus a status check on return, after each cron run and from the admin invoice page",
       "A Payvify invoice is created only when the client clicks Pay now, and an open one is reused for the same balance"
@@ -292,8 +292,8 @@ export const PLUGIN_RELEASES: PluginRelease[] = [
     "version": "2.0.0",
     "fileName": "payvify-woocommerce.zip",
     "downloadPath": "/downloads/payvify-woocommerce.zip",
-    "sizeBytes": 27857,
-    "sha256": "fc3a7fbad9b465c1deaa9fe4133585926190c1284d4ed984d006b7a3cfe25944",
+    "sizeBytes": 27865,
+    "sha256": "f522f745811804a84fb9c81d3ccca3791d4bbd77f7c3b097e33a869c7b92f4d6",
     "releasedAt": "2026-11-30",
     "requires": [
       "WordPress 6.0+",
@@ -307,7 +307,7 @@ export const PLUGIN_RELEASES: PluginRelease[] = [
       "PHP 8.3"
     ],
     "changelog": [
-      "All 22 network and coin pairs Payvify accepts; by default the customer chooses the coin on the Payvify payment page.",
+      "Every network and coin pair Payvify accepts; by default the customer chooses the coin on the Payvify payment page.",
       "Stores priced in euros now work as well as stores priced in US dollars.",
       "Works with the Cart and Checkout blocks and with High-Performance Order Storage.",
       "Orders are also confirmed when the customer returns to the store and by a check every 10 minutes, so a blocked webhook no longer leaves an order pending.",

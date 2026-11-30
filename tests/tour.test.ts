@@ -4,6 +4,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { TOUR_PAGES } from "../src/lib/tour-content";
 import { isTourDismissed, parseTourState } from "../src/lib/tour-state";
+import { applySettingsText, findSettingsTokens, parseSettingsToken } from "../src/lib/settings-text";
 
 function allSources(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -42,20 +43,30 @@ test("every tour section points at something that exists in the app", () => {
   }
 });
 
-test("the tour never states the fee balance limit as an amount and carries no settings token", () => {
-  // The limit is set in the super admin; the tour is shown by a client component
-  // that does not replace settings tokens ({{fee_limit}}), so it names neither.
+test("the tour never states the fee balance limit, and its settings tokens are valid and replaced", () => {
+  // The limit is the account's own (the card shows it), so the tour names
+  // neither an amount nor {{fee_limit}}. Other super admin values (the fee,
+  // the white-label surcharge) are settings tokens, which GuidedTour replaces
+  // with the current values (useSettingsText) before anything is shown.
   for (const [area, pages] of Object.entries(TOUR_PAGES)) {
     for (const page of pages) {
       for (const s of page.sections) {
         const text = `${s.title} ${s.body}`;
-        assert.ok(!text.includes("{{"), `${area}/${page.key}: a settings token would show raw in the tour`);
-        if (/fee balance|limit/i.test(text)) {
-          assert.doesNotMatch(text, /\$\d|\d+ dollars/, `${area}/${page.key}: names an amount for the fee balance limit`);
+        for (const token of findSettingsTokens(text)) {
+          assert.ok(parseSettingsToken(token), `${area}/${page.key}: ${token} is not a valid settings token`);
+        }
+        assert.ok(!text.includes("{{fee_limit"), `${area}/${page.key}: the limit is the account's own`);
+        const shown = applySettingsText(text);
+        assert.ok(!shown.includes("{{"), `${area}/${page.key}: a settings token would show raw in the tour`);
+        if (/fee balance|limit/i.test(shown)) {
+          assert.doesNotMatch(shown, /\$\d|\d+ dollars/, `${area}/${page.key}: names an amount for the fee balance limit`);
         }
       }
     }
   }
+  const guidedTour = readFileSync(join("src", "components", "GuidedTour.tsx"), "utf8");
+  assert.match(guidedTour, /const \{ tDeep \} = useSettingsText\(\);/);
+  assert.match(guidedTour, /tDeep\(TOUR_PAGES\[area\]\)/);
   const operations = TOUR_PAGES.admin.find((p) => p.key === "operations");
   assert.ok(operations);
   assert.match(operations.sections[0].body, /the fee balance limit at which direct rails pause \(the platform default; a merchant's profile can set its own\)/);

@@ -18,14 +18,14 @@ Payvify is non-custodial: it never holds your money or your customers' money.
 
 What you get:
 
-* 22 network and coin pairs: USDC, USDT, EURC and ETH on Base; USDC, USDT and POL on Polygon; USDC, USDT and ETH on Arbitrum One; USDC, USDT and BNB on BNB Smart Chain; USDC, USDT, EURC and SOL on Solana; Bitcoin; Litecoin; Dogecoin; USDT and TRX on TRON.
-* By default the customer picks the coin on the Payvify payment page, among every coin you have a payout address for. You can also require one coin for every order.
+* Every network and coin pair Payvify supports: USDC, USDT, EURC and ETH on Base; USDC, USDT and POL on Polygon; USDC, USDT and ETH on Arbitrum One; USDC, USDT and BNB on BNB Smart Chain; USDC, USDT, EURC and SOL on Solana; Bitcoin; Litecoin; Dogecoin; USDT and TRX on TRON.
+* By default the customer picks the coin on the Payvify payment page, among the coins you have a payout address for that are not paused. You can also require one coin for every order.
 * Stores priced in US dollars (USD) or euros (EUR).
 * Payment messages (webhooks) are checked for their signature, their timestamp, the invoice and the amount before an order changes.
 * If a firewall blocks the webhook, orders are still completed: the plugin asks Payvify for the status when the customer returns and every 10 minutes for orders from the last 48 hours.
 * Orders paid with the wrong amount, or paid after they were refunded or revoked, are never completed automatically; they get a note for you to review.
 
-Fees: Payvify charges a platform fee (0.5% by default) on each payment. There is no monthly fee for the plugin.
+Fees: Payvify charges the platform fee shown in your Payvify dashboard on each payment. There is no monthly fee for the plugin.
 
 == Installation ==
 
@@ -69,7 +69,7 @@ Check that your firewall or Cloudflare allows POST requests from Payvify to the 
 == Changelog ==
 
 = 1.0.0 =
-* First release: Payvify gateway for Easy Digital Downloads 3 with all 22 network and coin pairs and the customer-choice default.
+* First release: Payvify gateway for Easy Digital Downloads 3 with every network and coin pair Payvify supports and the customer-choice default.
 * USD and EUR stores.
 * Signed webhooks, a return-page check and a status check every 10 minutes.
 * Review notes instead of automatic changes for wrong amounts and orders that are no longer pending.

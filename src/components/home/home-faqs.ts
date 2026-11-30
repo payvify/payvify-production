@@ -1,4 +1,8 @@
-import { applySettingsTextDeep, type SettingsTextValues } from "@/lib/settings-text";
+import {
+  applySettingsTextDeep,
+  resolveSettingsTextValues,
+  type SettingsTextValues,
+} from "@/lib/settings-text";
 
 export interface HomeFaq {
   question: string;
@@ -6,11 +10,36 @@ export interface HomeFaq {
 }
 
 /**
+ * The confirmations the EVM networks wait for, as the FAQ states them: "2 or
+ * 3 blocks" while Base and Arbitrum One wait for 2 and Polygon and BNB Smart
+ * Chain for 3, "2 blocks" when all wait for 2, "2, 3 or 5 blocks" and so on.
+ */
+export function evmBlocksPhrase(settingsText: SettingsTextValues): string {
+  const c = resolveSettingsTextValues(settingsText).confirmations;
+  const counts = [...new Set([c.base, c.polygon, c.arbitrum, c.bsc])].sort((a, b) => a - b);
+  const last = counts[counts.length - 1];
+  const list = counts.length > 1 ? `${counts.slice(0, -1).join(", ")} or ${last}` : String(last);
+  return `${list} ${last === 1 ? "block" : "blocks"}`;
+}
+
+/** What the fee comes to on a $1 test payment: "half a cent" at 0.5%. */
+export function feeOnOneDollarPhrase(feePercent: number): string {
+  // A fee of p% on $1 is p cents.
+  const cents = Number(feePercent.toFixed(2));
+  if (!(cents > 0)) return "nothing";
+  if (cents === 0.5) return "half a cent";
+  if (cents < 1) return "under a cent";
+  if (cents === 1) return "one cent";
+  return `${cents} cents`;
+}
+
+/**
  * The homepage FAQs, shown in the accordion and in the FAQPage structured
- * data. The fee is the rate configured right now (`feePercent`), and the fee
- * balance limit, written as the {{fee_limit}} settings token, is replaced with
- * the limit set in the super admin (`settingsText`, from getSettingsTextValues),
- * so both follow a change without a deploy.
+ * data. The fee is the rate configured right now (`feePercent`); the fee
+ * balance limit, the white-label terms and the confirmations are settings
+ * tokens ({{fee_limit}}, {{wl_surcharge}}, {{blocks:bitcoin}}, ...) replaced
+ * with the values set in the super admin (`settingsText`, from
+ * getSettingsTextValues), so all of them follow a change without a deploy.
  */
 export function buildHomeFaqs(feePercent: number, settingsText: SettingsTextValues): HomeFaq[] {
   const fee = Number(feePercent.toFixed(2));
@@ -30,7 +59,7 @@ export function buildHomeFaqs(feePercent: number, settingsText: SettingsTextValu
     },
     {
       question: "When does a payment count as paid?",
-      answer: "Only once it is final on its network: by default 2 or 3 blocks on the EVM networks, a confirmed transaction on Solana, 1 block on Bitcoin, 2 on Litecoin, 6 on Dogecoin and a solidified block on TRON. Payvify also checks the token contract, the exact amount and the receiving address, and refuses a transaction already used for another invoice. Only then does it send the invoice.paid webhook.",
+      answer: `Only once it is final on its network: by default ${evmBlocksPhrase(settingsText)} on the EVM networks, a confirmed transaction on Solana, {{blocks:bitcoin}} on Bitcoin, {{confirmations:litecoin}} on Litecoin, {{confirmations:dogecoin}} on Dogecoin and a solidified block on TRON. Payvify also checks the token contract, the exact amount and the receiving address, and refuses a transaction already used for another invoice. Only then does it send the invoice.paid webhook.`,
     },
     {
       question: "Can Payvify increase its platform fee above 5% in the future?",
@@ -42,11 +71,11 @@ export function buildHomeFaqs(feePercent: number, settingsText: SettingsTextValu
     },
     {
       question: "Can I show my own brand on the payment page?",
-      answer: "Yes. White-label checkout shows your store name, logo and colour instead of Payvify's branding and removes Payvify's ads from the page. It adds 0.5% per payment on top of the standard fee until the store has settled $20,000, and is free from then on.",
+      answer: "Yes. White-label checkout shows your store name, logo and colour instead of Payvify's branding and removes Payvify's ads from the page. It adds {{wl_surcharge}} per payment on top of the standard fee until the store has settled {{wl_free_threshold}}, and is free from then on.",
     },
     {
       question: "How do I test before taking customer payments?",
-      answer: "With a small real payment. Create a $1 invoice and pay it yourself with USDC on Base or Solana, where the network fee is under a cent and the 0.5% fee is half a cent. The payment page, the on-chain checks and the signed webhook behave exactly as they will for your customers.",
+      answer: `With a small real payment. Create a $1 invoice and pay it yourself with USDC on Base or Solana, where the network fee is under a cent and the ${fee}% fee is ${feeOnOneDollarPhrase(fee)}. The payment page, the on-chain checks and the signed webhook behave exactly as they will for your customers.`,
     },
   ];
   return applySettingsTextDeep(faqs, settingsText);

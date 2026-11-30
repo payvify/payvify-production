@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, Compass, X } from "lucide-react";
 import { TOUR_PAGES, type TourArea } from "@/lib/tour-content";
+import { useSettingsText } from "./SettingsTextProvider";
 
 /**
  * Spotlight guided tour for the dashboard and the admin (pages and texts in
@@ -33,7 +34,10 @@ const CARD_WIDTH = 380;
 const PAD = 8;
 
 export function GuidedTour({ area, initiallyDismissed }: { area: TourArea; initiallyDismissed: boolean }) {
-  const pages = TOUR_PAGES[area];
+  // The texts quote super admin values as settings tokens ({{fee_percent}}):
+  // shown with the current values, never as raw tokens.
+  const { tDeep } = useSettingsText();
+  const pages = useMemo(() => tDeep(TOUR_PAGES[area]), [area, tDeep]);
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();

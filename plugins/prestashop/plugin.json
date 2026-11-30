@@ -9,7 +9,7 @@
   "testedUpTo": ["PrestaShop 8.2"],
   "changelog": [
     "First release of the Payvify payment module for PrestaShop 1.7.8, 8 and 9",
-    "The customer chooses the coin on the Payvify payment page, or the shop offers one of the 22 network and coin pairs",
+    "The customer chooses the coin on the Payvify payment page, or the shop offers one network and coin pair chosen in the module settings",
     "USD and EUR prices are sent as they are; other shop currencies are converted to USD with the shop's own exchange rates",
     "Signed webhooks (HMAC-SHA256 with a 15-minute window), plus a status check when the customer returns and from a cron URL",
     "Awaiting Payvify payment order status and an order page panel with the invoice, its status and the transaction link"

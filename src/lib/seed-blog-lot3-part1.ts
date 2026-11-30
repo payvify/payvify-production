@@ -169,7 +169,7 @@ You do not need to guess which chain your next customer prefers:
     key_takeaways: [
       "In Web3 security engineering, Total Value Locked (TVL) inside a payment processor contract is not a badge of success—it is an active bounty incentivizing black-hat exploits around the clock.",
       "Vault-style payment contracts that store merchant balances in internal Solidity mappings and expose claim() or withdraw() functions are vulnerable to reentrancy bugs, storage-collision proxy upgrades, and compromised admin keys.",
-      "PayvifyRouter.sol implements a stateless Zero-TVL pass-through pattern: 99.5% routes to the merchant and 0.5% to the treasury inside a single atomic transaction, leaving an exact $0.00 ERC-20 balance at the end of every block.",
+      "PayvifyRouter.sol implements a stateless Zero-TVL pass-through pattern: {{net_percent}} routes to the merchant and {{fee_percent}} to the treasury inside a single atomic transaction, leaving an exact $0.00 ERC-20 balance at the end of every block.",
       "Scoped exact-amount ERC-20 token approvals paired with OpenZeppelin ReentrancyGuard, SafeERC20, and an immutable MAX_FEE_BPS = 500 ceiling protect both buyers and merchants simultaneously.",
     ],
     faqs: [

@@ -24,7 +24,7 @@ export const SEED_BLOG_LOT_3_PART_3: SeedBlogLot1Article[] = [
     key_takeaways: [
       "Independent engineers, AI researchers, and security auditors billing clients across 3+ countries lose $2,400–$6,800 per $100,000 earned to SWIFT intermediary deductions, forced local-currency FX spreads, and multi-day correspondent compliance holds.",
       "Open-source sponsorship platforms and creator marketplaces frequently stack 5%–10% platform cuts on top of 3%–5% card/payout fees and delay international disbursements by 30 days.",
-      "Payvify's no-code Freelancer Mode and public /@username payment profiles let engineers accept fixed-retainer invoices and open-amount sponsorships in USDC, USDT, or EURC at a flat 0.50% fee with 2-second direct-to-Ledger settlement.",
+      "Payvify's no-code Freelancer Mode and public /@username payment profiles let engineers accept fixed-retainer invoices and open-amount sponsorships in USDC, USDT, or EURC at a flat {{fee_percent,dp2}} fee with 2-second direct-to-Ledger settlement.",
       "Every settled retainer generates a print-ready QR invoice record, deterministic UTC block timestamp, explorer receipt link, and 1-click CSV tax ledger ready for quarterly CPA filings.",
     ],
     faqs: [
@@ -85,7 +85,7 @@ Yet when invoice day arrives on the 1st of the month, independent technical spec
 2. **Freelance & Creator Platform Rent-Seeking:** Routing client contracts through legacy freelance escrow portals or sponsorship hubs deducts **\`5% to 10%\` platform commissions** on top of \`2.9% + $0.30\` payment processing and \`14-to-30-day\` payout cooling periods—charging you thousands of dollars simply to invoice a client who already trusts your work.
 3. **Sudden High-Ticket Compliance Holds:** Receiving a \`$15,000\` upfront security-audit milestone into a retail fintech neobank account frequently triggers an automated 10-day source-of-contract compliance freeze until PDF statements of work and LinkedIn profiles are manually reviewed by back-office clerks.
 
-Switching international retainers and OSS sponsorships to **[0.50% non-custodial USDC, USDT, and EURC](/solutions/freelancers)** returns **99.50% of every hard-earned dollar** directly into your own hardware wallet in ~2 seconds, 24/7/365.
+Switching international retainers and OSS sponsorships to **[{{fee_percent,dp2}} non-custodial USDC, USDT, and EURC](/solutions/freelancers)** returns **{{net_percent,dp2}} of every hard-earned dollar** directly into your own hardware wallet in ~2 seconds, 24/7/365.
 
 ## Annual Take-Home Comparison: Independent Principal Engineer (\`$120,000\` Gross Billing)
 
@@ -113,10 +113,10 @@ As walked through in our [Cross-Border Freelance Invoicing Workflow Guide](/guid
 ### 2. Public \`/@username\` Payment Profiles for Open-Source & Advisory Micro-Billing
 Maintaining a widely used open-source package on GitHub or offering 60-minute architecture advisory calls? Configure your public profile (covered in [Public Payment Profiles & Open-Amount Links](/guides/public-payment-profile-and-open-amount-links)) and drop \`payvify.io/u/yourhandle\` directly into your repository's \`FUNDING.yml\` or \`README.md\`:
 - Corporate sponsors can send \`$50\`, \`$250\`, or \`$2,500\` in USDC or [USDT](/accept/usdt) across Base, [Polygon](/networks/polygon), Arbitrum, or [BNB Smart Chain](/networks/bnb-chain) in 30 seconds without creating a sponsor account or triggering corporate card declines.
-- \`99.5%\` lands directly in your hardware wallet—zero 30-day platform payout minimums, zero arbitrary demonetization.
+- \`{{net_percent}}\` lands directly in your hardware wallet—zero 30-day platform payout minimums, zero arbitrary demonetization.
 
 ### 3. Clean Quarterly CPA & Tax CSV Exports
-Independent consulting only scales when tax season is painless. Inside Freelancer Mode's **Net Income & Accounting Ledger**, click **Export CSV** at the end of every quarter (detailed in [Crypto Bookkeeping & Tax Readiness](/guides/crypto-bookkeeping-csv-ledgers-tax-readiness)). Every paid retainer lists the exact UTC settlement timestamp, invoice memo, gross USD value, deductible \`0.50%\` routing fee, net tokens received, and public explorer transaction hash—giving your accountant everything required for clean quarterly filings in two minutes.
+Independent consulting only scales when tax season is painless. Inside Freelancer Mode's **Net Income & Accounting Ledger**, click **Export CSV** at the end of every quarter (detailed in [Crypto Bookkeeping & Tax Readiness](/guides/crypto-bookkeeping-csv-ledgers-tax-readiness)). Every paid retainer lists the exact UTC settlement timestamp, invoice memo, gross USD value, deductible \`{{fee_percent,dp2}}\` routing fee, net tokens received, and public explorer transaction hash—giving your accountant everything required for clean quarterly filings in two minutes.
 
 ## Structuring Consulting Statements of Work (\`SOW\`) & Personal Cold-Storage Treasury
 
@@ -128,7 +128,7 @@ Transitioning existing enterprise or startup consulting clients from internation
    In practice, Web3 teams, AI startups, global agencies, and international founders choose Option A immediately because it saves their finance team wire fees and approvals too.
 2. **Hardware Cold-Wallet Isolation (\`70/30\` Operating Split):** Never route \`$10,000\` monthly retainers into a browser wallet used for casual testnet experiments or NFT mints. Point your Payvify default payout wallet directly to a dedicated **Ledger or Trezor cold-storage address** (see our [Hardware Wallet & Multisig Treasury Guide](/guides/treasury-wallet-security-anti-phishing-handbook)). Once per month, sweep \`25%–30%\` into a segregated tax-reserve wallet or regulated fiat bank off-ramp for local living expenses while keeping long-term USD/EUR savings safely offline.
 3. **Milestone Release Without Weekend or Bank-Holiday Stalls:** Independent security auditors and launch engineers frequently deliver final audit reports or production hotfixes on Friday evenings or international holidays. With SWIFT wires, milestone sign-off stalls until Tuesday morning; with a Payvify invoice link, your client settles the final milestone in **2 seconds on Saturday afternoon**, and you hand over repository release tags with cryptographic certainty and zero counterparty risk.
-4. **Multi-Contributor Bounty & Subcontractor Splits Without Escrow Bloat:** Boutique two- or three-engineer collectives running joint security reviews or design-engineering sprints often waste double wire fees receiving a client payment into one agency bank account and re-wiring shares across three countries. When your collective receives \`99.5%\` of a \`$20,000\` audit milestone in native USDC on [Base](/networks/base) or [Arbitrum One](/networks/arbitrum) inside a shared 2-of-3 Safe multisig, distributing contributor shares across three continents takes 15 seconds and costs less than \`$0.02\` in total L2 gas—with every contributor downloading clean transaction hashes for their local tax advisor. Compare [crypto vs. cards and wires](/compare/crypto-vs-cards-and-wires) to calculate how much extra income you keep this year.\`,`,
+4. **Multi-Contributor Bounty & Subcontractor Splits Without Escrow Bloat:** Boutique two- or three-engineer collectives running joint security reviews or design-engineering sprints often waste double wire fees receiving a client payment into one agency bank account and re-wiring shares across three countries. When your collective receives \`{{net_percent}}\` of a \`$20,000\` audit milestone in native USDC on [Base](/networks/base) or [Arbitrum One](/networks/arbitrum) inside a shared 2-of-3 Safe multisig, distributing contributor shares across three continents takes 15 seconds and costs less than \`$0.02\` in total L2 gas—with every contributor downloading clean transaction hashes for their local tax advisor. Compare [crypto vs. cards and wires](/compare/crypto-vs-cards-and-wires) to calculate how much extra income you keep this year.\`,`,
   },
   {
     id: "blog_39_self_hosted_nodes_vs_non_custodial_routers",
@@ -153,14 +153,14 @@ Transitioning existing enterprise or startup consulting clients from internation
     key_takeaways: [
       "Self-hosted full-node payment servers pioneered non-custodial Bitcoin/Lightning commerce, but extending self-hosted full nodes across Base, Polygon, Arbitrum One, and BNB Smart Chain requires 6TB–12TB+ of NVMe IOPS storage and $450–$1,400+/month in dedicated bare-metal/cloud infrastructure.",
       "Unscheduled hard-fork client upgrades, NVMe disk-full stalls, and Lightning channel liquidity rebalancing turn '0% software fee' self-hosting into 8–15 hours/month of senior DevOps maintenance ($1,000+/month in engineering opportunity cost).",
-      "Payvify's non-custodial EVM router architecture preserves the exact same 100% private-key sovereignty ($0.00 custodial balance) while offloading Multi-RPC circuit-breaker pools, EIP-681 checkout UI, AML screening, and webhook retries for $0/month fixed cost (0.50% per settled order).",
+      "Payvify's non-custodial EVM router architecture preserves the exact same 100% private-key sovereignty ($0.00 custodial balance) while offloading Multi-RPC circuit-breaker pools, EIP-681 checkout UI, AML screening, and webhook retries for $0/month fixed cost ({{fee_percent,dp2}} per settled order).",
       "Below ~$150,000–$250,000/month in settled crypto volume, a 0.50% zero-maintenance non-custodial router has a lower all-in Total Cost of Ownership than operating redundant multi-chain EVM nodes yourself—and Payvify itself can also be self-hosted when enterprise compliance demands it.",
     ],
     faqs: [
       {
         question: "Do I sacrifice private-key self-custody if I use a non-custodial EVM router instead of running my own full node?",
         answer:
-          "No. In both architectures, your private keys stay 100% offline inside your own Ledger, Trezor, or 2-of-3 Safe multisig—never on the payment server. PayvifyRouter.sol routes 99.5% of every USDC/USDT payment directly into your 0x wallet atomically in-block with $0.00 held by Payvify.",
+          "No. In both architectures, your private keys stay 100% offline inside your own Ledger, Trezor, or 2-of-3 Safe multisig—never on the payment server. PayvifyRouter.sol routes {{net_percent}} of every USDC/USDT payment directly into your 0x wallet atomically in-block with $0.00 held by Payvify.",
       },
       {
         question: "Why is running full nodes for 4 EVM chains so much heavier than running a single pruned Bitcoin node?",
@@ -209,7 +209,7 @@ Transitioning existing enterprise or startup consulting clients from internation
 
 Every technical founder evaluating non-custodial crypto payments eventually compares two honourable self-custody philosophies:
 1. **Self-Hosted Full-Node Payment Servers** (pioneered by open-source stacks like BTCPay Server for Bitcoin/Lightning, plus custom Dockerized EVM indexers).
-2. **Non-Custodial Smart Contract Payment Routers** (such as Payvify's \`0.50%\` atomic EVM split architecture across [Base](/networks/base), [Polygon](/networks/polygon), [Arbitrum One](/networks/arbitrum), and [BNB Smart Chain](/networks/bnb-chain)).
+2. **Non-Custodial Smart Contract Payment Routers** (such as Payvify's \`{{fee_percent,dp2}}\` atomic EVM split architecture across [Base](/networks/base), [Polygon](/networks/polygon), [Arbitrum One](/networks/arbitrum), and [BNB Smart Chain](/networks/bnb-chain)).
 
 Both architectures share a critical ethical and financial foundation that puts them miles ahead of custodial processors: **neither ever touches your private keys or holds your settled revenue inside an omnibus corporate pool.**
 
@@ -230,15 +230,15 @@ Even if you run only *one* node per chain (with **zero redundancy** if a disk fi
 
 Let us compare the honest monthly TCO for a [SaaS company](/solutions/saas), [WooCommerce store](/solutions/woocommerce), or [digital agency](/solutions/agencies) settling **\`$30,000/month\`** in stablecoins across Base, Polygon, Arbitrum, and BNB Chain:
 
-| TCO & Operational Dimension | Self-Hosted Multi-Chain Node Stack | Custodial Crypto Gateway (\`1.0%\` + Sweeps) | Payvify Non-Custodial Router (\`0.50%\`) |
+| TCO & Operational Dimension | Self-Hosted Multi-Chain Node Stack | Custodial Crypto Gateway (\`1.0%\` + Sweeps) | Payvify Non-Custodial Router (\`{{fee_percent,dp2}}\`) |
 | :--- | :---: | :---: | :---: |
 | **Private-Key Sovereignty** | **100% Merchant Self-Custody** | 0% (Omnibus custodian wallet) | **100% Merchant Self-Custody (\`$0\` held)** |
 | **Monthly Server / RPC Infra Bill** | \`$550 – $1,200/mo\` (NVMe bare-metal / RPCs) | \`$0/mo\` | **\`$0.00/mo\` fixed subscription** |
-| **Transaction Routing / Gateway Fee** | \`$0\` software license | \`$300/mo\` (\`1.0%\`) + withdrawal sweep fees | **\`$150/mo\` (\`0.50%\` pay-only-when-paid)** |
+| **Transaction Routing / Gateway Fee** | \`$0\` software license | \`$300/mo\` (\`1.0%\`) + withdrawal sweep fees | **\`{{fee_of:30000}}/mo\` (\`{{fee_percent,dp2}}\` pay-only-when-paid)** |
 | **DevOps Maintenance & Hard-Fork Upgrades** | \`6–12 hrs/mo\` (\`$750–$1,500\` eng cost) | \`0 hrs/mo\` | **\`0 hrs/mo\` (Managed [Multi-RPC failover](/status))** |
 | **Single-Node Disk-Full / Sync Lag Risk** | High unless running 2x nodes per chain | Handled by custodian | **Circuit-breaker pool (\`5m/15m/60m\` failover)** |
 | **Built-In OFAC/Exploit Wallet AML** | Manual / DIY plugin required | Custodian KYB + opaque account freezes | **Included (\`<1ms\` [automated AML](/no-kyc-compliance))** |
-| **True All-In Monthly TCO at \`$30k\` GMV** | **\`~$1,300 – $2,700/mo\` (\`4.3%–9.0%\`)** | **\`~$340/mo\` + Counterparty Freeze Risk** | **\`$150.00/mo\` (\`0.50%\` all-in)** |
+| **True All-In Monthly TCO at \`$30k\` GMV** | **\`~$1,300 – $2,700/mo\` (\`4.3%–9.0%\`)** | **\`~$340/mo\` + Counterparty Freeze Risk** | **\`{{fee_of:30000,dp2}}/mo\` (\`{{fee_percent,dp2}}\` all-in)** |
 
 ## Honest Architectural Guidance: When to Choose Each Stack
 
@@ -261,7 +261,7 @@ Teams that underestimate the operational burden of running self-hosted EVM execu
 2. **State-Trie Bloat & NVMe Wear-Out Under IOPS Spikes:** High-throughput EVM chains write gigabytes of Merkle Patricia Trie state mutations every hour. When an NVMe volume crosses \`85%–90%\` capacity or hits cloud IOPS burst credit exhaustion on AWS EBS, RocksDB/Pebble compaction stalls, causing your local node's \`eth_blockNumber\` to drift hundreds of blocks behind mainnet tip right during peak checkout hours.
 3. **Maintaining Custom Log Indexers & Token Contract Updates:** A raw execution node only exposes low-level JSON-RPC primitives—it does not provide EIP-681 mobile deep links, 4-decimal Direct P2P collision allocation, \`PayvifyRouter.sol\` atomic fee verification, \`<1ms\` OFAC sanctions hygiene, or idempotent \`HMAC-SHA256\` webhook replay queues. Building and maintaining that entire payment-orchestration middleware in-house diverts hundreds of engineering hours away from your core product.
 
-With Payvify's non-custodial router model, you keep **100% of the Upside of Self-Hosting** (direct settlement into your own offline hardware or Safe wallet, zero custodial freeze exposure, zero KYB gatekeeping) while paying \`$0.00/month\` in fixed server bills and \`0.50%\` only when real customer revenue lands in your wallet.
+With Payvify's non-custodial router model, you keep **100% of the Upside of Self-Hosting** (direct settlement into your own offline hardware or Safe wallet, zero custodial freeze exposure, zero KYB gatekeeping) while paying \`$0.00/month\` in fixed server bills and \`{{fee_percent,dp2}}\` only when real customer revenue lands in your wallet.
 
 ## Migration Playbook: Moving From Fragile DIY Scripts to Audited Router Infrastructure
 
@@ -294,7 +294,7 @@ If your team currently maintains a homegrown \`ethers.js\` polling cron job or a
       "Five structural breakthroughs converged by 2026 to make stablecoins mainstream commercial rails: sub-cent Layer-2 gas (<$0.01), ~2-second block finality, >$200B+ circulating fiat-backed stablecoin liquidity, clear statutory EMT rules (EU MiCA), and stateless Zero-TVL smart contract routing.",
       "Internet businesses no longer view crypto checkout as speculative treasury betting; over 92% of commercial Web3 volume settles in 1:1 USD and EUR stablecoins (USDC, USDT, EURC) treated as instant, zero-chargeback digital cash.",
       "The custodial 'PayPal-for-crypto' gateway era is giving way to non-custodial software orchestration—where merchants refuse omnibus counterparty freeze risk while maintaining <1ms automated on-chain sanctions hygiene.",
-      "Through 2027, smart-account UX abstractions (EIP-7702 / ERC-4337 gas sponsorship, session keys, and cross-chain intent solvers) will make wallet-to-wallet 0.50% settlement indistinguishable in speed from 1-click biometric checkout.",
+      "Through 2027, smart-account UX abstractions (EIP-7702 / ERC-4337 gas sponsorship, session keys, and cross-chain intent solvers) will make wallet-to-wallet {{fee_percent,dp2}} settlement indistinguishable in speed from 1-click biometric checkout.",
     ],
     faqs: [
       {
@@ -315,7 +315,7 @@ If your team currently maintains a homegrown \`ethers.js\` polling cron job or a
       {
         question: "What is the fastest way for an existing online business to prepare its payment stack for 2026–2027?",
         answer:
-          "Provision a corporate hardware wallet or 2-of-3 Safe multisig, deploy Payvify alongside your existing checkout in under 15 minutes (via WooCommerce, REST API v1, or /@username links), enable USDC, USDT, and EURC across Base, Arbitrum, Polygon, and BNB Chain, and start retaining 99.5% of global sales immediately.",
+          "Provision a corporate hardware wallet or 2-of-3 Safe multisig, deploy Payvify alongside your existing checkout in under 15 minutes (via WooCommerce, REST API v1, or /@username links), enable USDC, USDT, and EURC across Base, Arbitrum, Polygon, and BNB Chain, and start retaining {{net_percent}} of global sales immediately.",
       },
     ],
     sources: [
@@ -358,7 +358,7 @@ By 2026, five foundational engineering and regulatory breakthroughs converged si
 1. **Sub-Cent Rollup Execution (\`EIP-4844\` & Beyond):** Blob data-availability scaling reduced ERC-20 settlement gas on [Base](/networks/base) and [Arbitrum One](/networks/arbitrum) below **\`$0.005\`**, unlocking profitable unit economics from \`$1.50\` AI API micropayments up to \`$250,000\` enterprise B2B contracts.
 2. **Sub-2-Second Deterministic Finality:** \`250ms\` Arbitrum Nitro blocks and \`2.0s\` Base blocks eliminated physical and online checkout waiting rooms.
 3. **Regulated Par-Value Digital Dollars & Euros:** Over \`$200 billion+\` in circulating fiat-backed liquidity across [USDC](/accept/usdc), [USDT](/accept/usdt), and EU MiCA-authorized [EURC](/accept/eurc) separated **blockchain payment transport** from **crypto price volatility**.
-4. **Stateless Zero-TVL Atomic Routers:** Audited pass-through smart contracts (\`PayvifyRouter.sol\`) proved that payment gateways never need to hold a single cent of merchant money to automate exact \`99.5% / 0.5%\` revenue splits and signed \`HMAC-SHA256\` webhooks.
+4. **Stateless Zero-TVL Atomic Routers:** Audited pass-through smart contracts (\`PayvifyRouter.sol\`) proved that payment gateways never need to hold a single cent of merchant money to automate exact \`{{net_percent}} / {{fee_percent}}\` revenue splits and signed \`HMAC-SHA256\` webhooks.
 5. **Deterministic On-Chain AML Without Identity Honeypots:** Sub-millisecond (\`<1ms\`) automated screening against public OFAC and exploit registries replaced multi-week custodial underwriting loops while shrinking [GDPR PII breach liability](/privacy).
 
 ## Five-Year Evolution of Internet Payment Rails (\`2021\` vs. \`2026–2027\`)
@@ -367,7 +367,7 @@ By 2026, five foundational engineering and regulatory breakthroughs converged si
 | :--- | :---: | :---: | :---: |
 | **Dominant Settlement Asset** | Bank-issued credit/debit lines | Volatile \`BTC\` / L1 \`ETH\` | **1:1 Pegged \`USDC\`, \`USDT\`, \`EURC\`** (\`92%+\` share) |
 | **Typical Buyer Network Fee** | Hidden inside merchant \`4.8%–6.9%\` | \`$5.00 – $35.00\` (Ethereum L1 gas) | **\`$0.002 – $0.02\`** ([Base](/networks/base), [Arbitrum](/networks/arbitrum), [Polygon](/networks/polygon), [BSC](/networks/bnb-chain)) |
-| **Merchant Processing Fee** | \`2.9% + $0.30\` + \`1.5%\` intl + \`2%\` FX | \`1.0% – 1.5%\` + withdrawal sweep fees | **Flat \`0.50%\` atomic split (\`$0/mo\`, \`$0\` sweep)** |
+| **Merchant Processing Fee** | \`2.9% + $0.30\` + \`1.5%\` intl + \`2%\` FX | \`1.0% – 1.5%\` + withdrawal sweep fees | **Flat \`{{fee_percent,dp2}}\` atomic split (\`$0/mo\`, \`$0\` sweep)** |
 | **Custody & Insolvency Exposure** | Acquirer omnibus + \`10%\` rolling reserves | Pooled hot wallets (High insolvency risk) | **\`$0.00\` held — 100% merchant Safe/hardware custody** |
 | **Onboarding Time-to-Revenue** | \`7–21\` days manual KYB underwriting | \`7–14\` days custodial VASP KYC | **<60 seconds** self-serve \`0x\` wallet configuration |
 | **Dispute & Fraud Model** | 120-day chargebacks + \`$15–$25\` fines | Irreversible, but custodian freezes common | **Zero chargebacks** + \`<1ms\` [on-chain AML hygiene](/no-kyc-compliance) |
@@ -405,6 +405,6 @@ Whether your organization is taking its very first step into self-custody today 
 - **Launching a Storefront or Agency?** Deploy in 5 minutes with our [WooCommerce Setup Playbook](/guides/woocommerce-non-custodial-crypto-checkout-setup), [Freelance Invoicing Workflow](/guides/cross-border-freelance-invoicing-usdc-workflow), and [CPA-Ready CSV Bookkeeping Guide](/guides/crypto-bookkeeping-csv-ledgers-tax-readiness).
 - **Building Custom API & Enterprise Security?** Dive into [REST API v1 Idempotent Checkout](/guides/rest-api-invoice-lifecycle-idempotent-checkout), [HMAC-SHA256 Webhook Security](/guides/hmac-sha256-webhook-verification-security-guide), [PayvifyRouter.sol Architecture](/guides/payvify-router-atomic-split-smart-contract-architecture), and [Multi-RPC Failover Engineering](/guides/multi-rpc-failover-circuit-breaker-engineering).
 
-Merchant sovereignty is no longer a future promise—it is live, audited production software running at a flat \`0.50%\` fee with \`$0.00\` custody risk. Explore our [Glossary](/glossary), inspect live node telemetry on [/status](/status), or reach our protocol engineers anytime via [Contact & Support](/contact).`,
+Merchant sovereignty is no longer a future promise—it is live, audited production software running at a flat \`{{fee_percent,dp2}}\` fee with \`$0.00\` custody risk. Explore our [Glossary](/glossary), inspect live node telemetry on [/status](/status), or reach our protocol engineers anytime via [Contact & Support](/contact).`,
   },
 ];

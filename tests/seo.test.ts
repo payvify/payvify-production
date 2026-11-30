@@ -27,6 +27,7 @@ import {
   wooCommerceSolutionSummary,
 } from "../src/app/llms.txt/llms-content";
 import { DICTIONARIES } from "../src/i18n";
+import { applySettingsText } from "../src/lib/settings-text";
 
 test("search titles fit in 60 characters and keep the main clause", () => {
   assert.equal(buildSearchTitle("Accept USDC Payments (0.5% Fee) | Non-Custodial Merchant Gateway — No KYC"), "Accept USDC Payments (0.5% Fee) | Payvify");
@@ -158,12 +159,16 @@ test("stored title and description changes fit the limits and target distinct ro
     const key = `${c.table}:${c.slug}`;
     assert.ok(!seen.has(key), `duplicate ${key}`);
     seen.add(key);
+    // A `to` text may state the fee as a settings token: its length is the
+    // length it reads with, at the built-in values.
     if (c.title) {
-      assert.ok(c.title.to.length <= 60, `${c.slug}: ${c.title.to.length}`);
-      assert.notEqual(c.title.to, c.title.from);
+      const title = applySettingsText(c.title.to);
+      assert.ok(title.length <= 60, `${c.slug}: ${title.length}`);
+      assert.notEqual(title, c.title.from);
     }
     if (c.description) {
-      assert.ok(c.description.to.length <= 155 && c.description.to.length >= 100, `${c.slug}: ${c.description.to.length}`);
+      const description = applySettingsText(c.description.to);
+      assert.ok(description.length <= 155 && description.length >= 100, `${c.slug}: ${description.length}`);
     }
     for (const text of [c.title?.to, c.description?.to]) if (text) assert.ok(!/[\n\\"]/.test(text));
   }
@@ -240,7 +245,9 @@ test("llms.txt lists every /accept page with a true line, the ETH, POL and BNB p
 });
 
 test("llms.txt names USD or EUR stores and every pair for WooCommerce, and each network's coins", () => {
-  const woo = wooCommerceSolutionSummary();
+  // The count is the {{rail_count}} settings token: the pairs switched on in
+  // the super admin, every pair at the built-in values.
+  const woo = applySettingsText(wooCommerceSolutionSummary());
   assert.match(woo, /USD or EUR/);
   assert.ok(woo.includes(`${MAINNET_RAILS.length} network and coin pairs`), woo);
   assert.ok(!/USDC, USDT, SOL, and BTC/.test(woo));

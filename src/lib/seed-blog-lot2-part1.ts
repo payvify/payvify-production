@@ -36,7 +36,7 @@ export const SEED_BLOG_LOT_2_PART_1: SeedBlogLot1Article[] = [
       {
         question: "Can a non-custodial smart contract payment router ever hold merchant balances?",
         answer:
-          "No. In an atomic splitter contract like PayvifyRouter.sol, the ERC-20 transferFrom calls sending 99.5% to the merchant's wallet and 0.5% to the protocol treasury execute inside a single Ethereum Virtual Machine transaction. If either leg fails, the entire transaction reverts, leaving $0.00 stored inside the contract at block completion.",
+          "No. In an atomic splitter contract like PayvifyRouter.sol, the ERC-20 transferFrom calls sending {{net_percent}} to the merchant's wallet and {{fee_percent}} to the protocol treasury execute inside a single Ethereum Virtual Machine transaction. If either leg fails, the entire transaction reverts, leaving $0.00 stored inside the contract at block completion.",
       },
       {
         question: "Does using non-custodial payment software exempt a business from taxes or sanctions laws?",
@@ -115,7 +115,7 @@ Non-custodial payment infrastructure replaces the three-hop omnibus model with a
 When a buyer settles a 1,000.00 USDC invoice on [Base](/networks/base), [Arbitrum One](/networks/arbitrum), [Polygon](/networks/polygon), or [BNB Smart Chain](/networks/bnb-chain):
 
 1. **Merchant Retains Exclusive Key Sovereignty:** During registration, the merchant generates or connects their own external \`0x\` wallet (such as a Ledger hardware device or a 2-of-3 Safe multisig) inside their own custody environment. Payvify never generates, requests, transmits, or stores a merchant private key or seed phrase.
-2. **Atomic In-Block Execution:** The buyer signs a single EVM transaction from their own Web3 wallet calling \`processPayment(invoiceId, merchantWallet, tokenAddress, 1000_000000)\`. Inside that exact block (~1.8 seconds), the ERC-20 token contract transfers **995.00 USDC** directly from \`buyer -> merchantWallet\` and **5.00 USDC** (\`0.50%\`) from \`buyer -> treasuryWallet\`.
+2. **Atomic In-Block Execution:** The buyer signs a single EVM transaction from their own Web3 wallet calling \`processPayment(invoiceId, merchantWallet, tokenAddress, 1000_000000)\`. Inside that exact block (~1.8 seconds), the ERC-20 token contract transfers **{{net_units:1000,dp2}} USDC** directly from \`buyer -> merchantWallet\` and **{{fee_units:1000,dp2}} USDC** (\`{{fee_percent,dp2}}\`) from \`buyer -> treasuryWallet\`.
 3. **Zero Stored Balance Invariant:** \`PayvifyRouter.sol\` contains **no deposit pool**, **no merchant balance mapping**, **no \`withdraw()\` function**, and **no administrative key capable of redirecting merchant funds**. Before the transaction executes, the router's token balance is \`$0.00\`; immediately after the transaction completes in the same EVM block, the router's token balance remains \`$0.00\`.
 
 Even in **Direct P2P Micro-Decimal Mode** (used for exchange withdrawals and mobile QR transfers where smart contract interaction is bypassed), the buyer sends \`1000.0014 USDC\` straight to the merchant's \`0x\` wallet on-chain, while Payvify's [Multi-RPC indexing engine](/status) reads public \`Transfer\` logs to dispatch a signed \`HMAC-SHA256\` webhook to the merchant's server.
@@ -131,7 +131,7 @@ Even in **Direct P2P Micro-Decimal Mode** (used for exchange withdrawals and mob
 | **Onboarding Friction** | 7–21 days manual KYB corporate document underwriting | **<60 seconds** self-serve \`0x\` address configuration |
 | **Sanctions & Illicit-Finance Defense** | Opaque internal blacklists & retroactive withdrawal locks | **Pre-settlement <1ms OFAC/exploit wallet AML screening** |
 | **Audit & Tax Verification Trail** | Proprietary CSV dependent on active portal access | **Immutable public tx hashes** + [CPA-ready CSV exports](/guides/crypto-bookkeeping-csv-ledgers-tax-readiness) |
-| **Standard Processing Cost** | \`1.00%–2.90% + $0.30\` + FX & withdrawal sweep fees | **\`0.50%\` flat atomic routing** (\`<=5.00%\` bytecode cap) |
+| **Standard Processing Cost** | \`1.00%–2.90% + $0.30\` + FX & withdrawal sweep fees | **\`{{fee_percent,dp2}}\` flat atomic routing** (\`<=5.00%\` bytecode cap) |
 
 ## Why Non-Custodial Does Not Mean Unregulated or Unaccountable
 
@@ -146,7 +146,7 @@ Rather than collecting passports from software founders and storing toxic PII ho
 Software providers maintain clear contractual boundaries under published [Terms and Conditions](/terms). Legitimate SaaS companies, [WooCommerce merchants](/solutions/woocommerce), [freelancers](/solutions/freelancers), and digital agencies use non-custodial settlement to eliminate \`5%–7%\` cross-border banking tolls and counterparty freeze risk—never to market unlawful goods or transact with comprehensively sanctioned jurisdictions.
 
 ### 3. Deterministic On-Chain Tax & Audit Trails
-Cash transactions leave zero cryptographic trace; bank wires rely on mutable PDF confirmations. Every stablecoin invoice routed through Payvify produces an immutable block timestamp, exact ERC-20 token contract address, payer \`0x\` address, gross amount, \`0.50%\` protocol fee, and net settled balance verifiable on public block explorers forever.
+Cash transactions leave zero cryptographic trace; bank wires rely on mutable PDF confirmations. Every stablecoin invoice routed through Payvify produces an immutable block timestamp, exact ERC-20 token contract address, payer \`0x\` address, gross amount, \`{{fee_percent,dp2}}\` protocol fee, and net settled balance verifiable on public block explorers forever.
 
 ### 4. Separation of Software Risk From Treasury Risk
 By decoupling **checkout orchestration** (generating exact invoice amounts, rendering QR codes, verifying confirmations across redundant RPC nodes, and signing [HMAC-SHA256 webhooks](/guides/hmac-sha256-webhook-verification-security-guide)) from **asset custody**, merchants gain the best of both worlds: enterprise-grade e-commerce automation with zero exposure to third-party custodian insolvency or arbitrary working-capital freezes. Comparing [non-custodial vs. custodial gateways](/compare/non-custodial-vs-custodial) side by side makes clear why modern internet businesses increasingly treat self-custodied stablecoin settlement as their primary cross-border treasury standard.`,
@@ -191,7 +191,7 @@ By decoupling **checkout orchestration** (generating exact invoice amounts, rend
       {
         question: "How fast can a startup or agency accept live customer payments with Payvify?",
         answer:
-          "Under 60 seconds. Because Payvify is strictly non-custodial orchestration software that routes 99.5% of every USDC or USDT payment directly into your own 0x wallet without holding funds, you simply register with your payout address, back up your Personal Access Key, and generate live payment links or API invoices immediately.",
+          "Under 60 seconds. Because Payvify is strictly non-custodial orchestration software that routes {{net_percent}} of every USDC or USDT payment directly into your own 0x wallet without holding funds, you simply register with your payout address, back up your Personal Access Key, and generate live payment links or API invoices immediately.",
       },
       {
         question: "Can we test our full SaaS webhook integration before switching to mainnet USDC?",
@@ -271,7 +271,7 @@ Founders often underestimate onboarding friction because no line item on an inco
 Why can Payvify activate a global merchant account in under one minute when custodial processors take two weeks? Because **architectural risk has been removed rather than ignored**:
 
 1. **Zero Credit or Chargeback Underwriting Needed:** Stablecoin transactions on [Arbitrum](/networks/arbitrum), [Polygon](/networks/polygon), Base, and [BNB Smart Chain](/networks/bnb-chain) are push-authorized by the buyer's own cryptographic signature and achieve irreversible finality within seconds. Because no 120-day bank reversal mechanism exists, Payvify never extends credit or insures chargeback float on your behalf.
-2. **Zero Omnibus Custody Exposure:** Payvify never touches your money. Whether a buyer pays via \`PayvifyRouter.sol\` (\`99.5%\` merchant / \`0.5%\` protocol atomic split) or Direct P2P transfer, funds travel straight from the customer's wallet to your self-custodied \`0x\` address.
+2. **Zero Omnibus Custody Exposure:** Payvify never touches your money. Whether a buyer pays via \`PayvifyRouter.sol\` (\`{{net_percent}}\` merchant / \`{{fee_percent}}\` protocol atomic split) or Direct P2P transfer, funds travel straight from the customer's wallet to your self-custodied \`0x\` address.
 3. **Automated Real-Time Wallet AML Instead of Paper Queues:** Instead of making two honest software engineers wait 14 days for a human analyst to read a scanned PDF electricity bill, Payvify runs deterministic \`<1ms\` automated screening on the actual payout and payer \`0x\` addresses against public OFAC and exploit registries (detailed in [Non-Custodial AML Screening Architecture](/guides/non-custodial-aml-screening-sanctions-compliance-architecture)).
 
 ## Practical Day-1 Treasury Playbook for Global Founders
@@ -422,7 +422,7 @@ Enterprise compliance teams require transparent visibility and policy control ov
 
 ## Combining Smart-Contract Sovereignty With Institutional Hygiene
 
-The future of global B2B and e-commerce settlement is neither unregulated shadow infrastructure nor 1990s paper-passport bureaucracy. By combining **100% self-custodied atomic routing** (\`PayvifyRouter.sol\`), **cryptographic anti-replay receipt verification**, **automated \`<1ms\` OFAC/exploit address screening**, and **clean CPA-ready CSV ledgers**, businesses capture the instant global reach and \`0.50%\` unit economics of Web3 while protecting their corporate treasury to institutional standards. Explore our [Security Architecture](/security) and [Glossary](/glossary) to review every cryptographic invariant in detail.
+The future of global B2B and e-commerce settlement is neither unregulated shadow infrastructure nor 1990s paper-passport bureaucracy. By combining **100% self-custodied atomic routing** (\`PayvifyRouter.sol\`), **cryptographic anti-replay receipt verification**, **automated \`<1ms\` OFAC/exploit address screening**, and **clean CPA-ready CSV ledgers**, businesses capture the instant global reach and \`{{fee_percent,dp2}}\` unit economics of Web3 while protecting their corporate treasury to institutional standards. Explore our [Security Architecture](/security) and [Glossary](/glossary) to review every cryptographic invariant in detail.
 
 ## Institutional Due-Diligence Readiness: Proving Your Treasury Hygiene to Banking Partners
 
@@ -432,7 +432,7 @@ One underrated advantage of deterministic pre-settlement address screening surfa
 3. *"Can you produce a complete historical log linking every settled token receipt to a commercial order ID?"*
 
 Merchants running ad-hoc static wallet QR codes pasted onto a webpage struggle to answer Question 1 and Question 3. By contrast, merchants operating on Payvify provide a crisp, documented architectural packet:
-- **Zero Omnibus Commingling:** Incoming buyer payments never mingle with third-party merchant pools; \`99.5%\` routes atomically from the verified buyer wallet straight into the company's dedicated corporate Safe multisig.
+- **Zero Omnibus Commingling:** Incoming buyer payments never mingle with third-party merchant pools; \`{{net_percent}}\` routes atomically from the verified buyer wallet straight into the company's dedicated corporate Safe multisig.
 - **Active Pre-Verification Sanctions Gate:** Payvify's Strict Enforcement engine blocks designated OFAC SDN and protocol-exploit addresses in under \`1 millisecond\` prior to API invoice verification and order fulfillment, maintaining an auditable \`aml_screening_events\` compliance log.
 - **Complete Invoice-to-Hash Attribution:** Every settled dollar in the corporate wallet maps 1-to-1 to a timestamped row in your exported Payvify CSV ledger—turning institutional off-ramp underwriting from a multi-month hurdle into a straightforward technical sign-off.`,
   },
@@ -540,7 +540,7 @@ For a deeper technical comparison of token pegs and contract decimals, see our [
 
 | Treasury & Payment Dimension | International Card Gateway (Non-EEA Buyer) | Non-SEPA Cross-Border SWIFT Wire | Payvify Non-Custodial [EURC](/accept/eurc) / [USDC](/accept/usdc) |
 | :--- | :---: | :---: | :---: |
-| **All-In Merchant Fee** | \`3.25%–5.90% + €0.25\` (interchange + cross-border + FX) | \`€25–€65\` correspondent fee + \`1.5%–3.0%\` FX spread | **\`0.50%\` flat atomic routing** (\`€0\` monthly fee) |
+| **All-In Merchant Fee** | \`3.25%–5.90% + €0.25\` (interchange + cross-border + FX) | \`€25–€65\` correspondent fee + \`1.5%–3.0%\` FX spread | **\`{{fee_percent,dp2}}\` flat atomic routing** (\`€0\` monthly fee) |
 | **Settlement Speed & Hours** | \`T+3\` to \`T+7\` business days | \`2–5\` business days (closed weekends/TARGET2 holidays) | **~2 seconds on [Base](/networks/base)**, **24/7/365** |
 | **FX Balance-Sheet Volatility** | Forced acquirer FX rate at capture | Bank desk FX spread on arrival | **Zero FX variance with EURC** (1:1 Euro accounting) |
 | **Chargeback / Reversal Exposure** | 120-day SEPA/Card dispute window + \`€15–€20\` fee | Wire recall requests & intermediary compliance holds | **Zero chargebacks** — deterministic EVM finality |
@@ -558,7 +558,7 @@ A frequent question from European founders reviewing compliance checklists is ho
 ## Dual-Currency EURC + USDC Strategy for European Exporters
 
 In practice, high-performing European digital exporters run a **dual-EMT checkout configuration** across [Payvify's non-custodial infrastructure](/no-kyc-compliance):
-- **EURC for European & Euro-Invoiced Clients:** Invoices billed in \`EUR\` settle 1:1 in native \`EURC\` on Base. When \`€5,000.00\` is billed, \`4,975.00 EURC\` lands directly in the company's Safe multisig in 2 seconds. Under IFRS (\`IAS 21\`) and local European GAAP, a \`1:1\` Euro-denominated EMT settled on the invoice date eliminates foreign-currency translation differences between invoice issuance and settlement.
+- **EURC for European & Euro-Invoiced Clients:** Invoices billed in \`EUR\` settle 1:1 in native \`EURC\` on Base. When \`€5,000.00\` is billed, \`{{net_units:5000,dp2}} EURC\` lands directly in the company's Safe multisig in 2 seconds. Under IFRS (\`IAS 21\`) and local European GAAP, a \`1:1\` Euro-denominated EMT settled on the invoice date eliminates foreign-currency translation differences between invoice issuance and settlement.
 - **USDC for North American, APAC & Global Clients:** Over \`75%\` of global B2B software and agency budgets outside Europe are priced in USD. Allowing US, Singaporean, and UAE clients to settle USD invoices in native \`USDC\` on [Arbitrum](/networks/arbitrum), [Polygon](/networks/polygon), or Base avoids the \`2.5%–4.0%\` bank FX penalty that traditional European IBANs charge on incoming USD wires.
 
 ## Best Practices for Audit-Ready European Operations
@@ -572,7 +572,7 @@ To operate a pristine, audit-ready stablecoin treasury in the EU:
 
 European treasury teams sometimes ask: *"If SEPA Instant already moves euros across European bank accounts in 10 seconds, where do EURC and USDC deliver incremental margin?"* The answer becomes obvious the moment a European company sells outside the Single Euro Payments Area or automates programmatic software fulfillment:
 
-1. **Non-EEA Buyer Friction (UK, US, Switzerland, APAC, LATAM, MENA):** SEPA Instant stops at the borders of participating European banking schemes. When a client in New York, Singapore, Dubai, London, or Sao Paulo buys from an Amsterdam SaaS vendor or Berlin agency, legacy options revert right back to \`4.5%–6.2%\` international credit cards or \`€45\` multi-day SWIFT wires. Accepting [USDC](/accept/usdc) and [EURC](/accept/eurc) gives non-EEA clients 2-second settlement at a flat \`0.50%\` fee, 365 days a year.
+1. **Non-EEA Buyer Friction (UK, US, Switzerland, APAC, LATAM, MENA):** SEPA Instant stops at the borders of participating European banking schemes. When a client in New York, Singapore, Dubai, London, or Sao Paulo buys from an Amsterdam SaaS vendor or Berlin agency, legacy options revert right back to \`4.5%–6.2%\` international credit cards or \`€45\` multi-day SWIFT wires. Accepting [USDC](/accept/usdc) and [EURC](/accept/eurc) gives non-EEA clients 2-second settlement at a flat \`{{fee_percent,dp2}}\` fee, 365 days a year.
 2. **Instant Programmatic Webhook Fulfillment:** Traditional SEPA bank transfers rely on manual reference-string typing (\`INV-2026-881\`) by the buyer's accounting clerk; a single typo sends the payment into manual unallocated-cash reconciliation for days. Payvify binds every checkout cryptographically to a deterministic \`invoice_bytes32\` digest and dispatches a signed [\`HMAC-SHA256\` webhook](/guides/hmac-sha256-webhook-verification-security-guide) within seconds of block inclusion—unlocking true zero-touch 24/7 B2B and e-commerce automation across Europe and the world.`,
   },
 ];

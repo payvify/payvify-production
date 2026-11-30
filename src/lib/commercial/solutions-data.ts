@@ -1,3 +1,13 @@
+/**
+ * The /solutions/[industry] pages. Values the super admin sets are written as
+ * settings tokens (settings-text.ts): the fee ({{fee_percent}},
+ * {{net_percent}}), amounts derived from it ({{fee_of:10}}, ${{net_units:5}})
+ * and the pairs on ({{rail_count}}). The page and its metadata replace them
+ * with the current values; rendered at WRITTEN_SETTINGS_TEXT_VALUES the text
+ * is the text as it was written. The savings scenario's Payvify figures are
+ * the ones at the written 0.5%; the page shows savingsAtFee() at the fee set
+ * in the super admin.
+ */
 export interface SolutionIndustryEntry {
   slug:
     | "freelancers"
@@ -44,18 +54,18 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
     name: "Freelancers & Independent Consultants",
     badge: "Freelancer No-Code Mode · /@username Public Payment Links",
     heroTitle:
-      "Crypto Invoicing for Freelancers — Keep 99.5% With Instant Wallet Payouts",
+      "Crypto Invoicing for Freelancers — Keep {{net_percent}} With Instant Wallet Payouts",
     metaTitle:
-      "Crypto Payment Links for Freelancers (0.5% Fee) | No-KYC USDC & USDT Invoicing",
+      "Crypto Payment Links for Freelancers ({{fee_percent}} Fee) | No-KYC USDC & USDT Invoicing",
     metaDescription:
-      "Generate shareable USDC & USDT payment links, /@username public pages, and print-ready PDF QR invoices in 10 seconds. Keep 99.5% with no processor holds.",
+      "Generate shareable USDC & USDT payment links, /@username public pages, and print-ready PDF QR invoices in 10 seconds. Keep {{net_percent}} with no processor holds.",
     heroSubtitle:
       "Stop losing 4%–6% of your hard-earned client invoices to cross-border platform fees, FX spreads, and 5-day withdrawal holds. Switch to Freelancer Mode in one click and receive digital dollars straight to your wallet in 2 seconds.",
     painPointsSolved: [
       {
         problem: "Percentage fees plus FX spread on international client invoices",
         solution:
-          "Flat 0.5% routing fee on USDC/USDT with 1:1 dollar parity and zero currency-conversion markups.",
+          "Flat {{fee_percent}} routing fee on USDC/USDT with 1:1 dollar parity and zero currency-conversion markups.",
       },
       {
         problem: "Arbitrary 21-day account holds on new or large milestone payments",
@@ -80,7 +90,7 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
           "Create a milestone link (e.g., $1,500 USDC on Base) or let clients enter their own retainer amount, and embed the high-contrast PNG QR on your PDF invoice.",
       },
       {
-        stepTitle: "3. Receive Instant 99.5% Settlement & Export Tax CSV",
+        stepTitle: "3. Receive Instant {{net_percent}} Settlement & Export Tax CSV",
         stepDetail:
           "Funds arrive directly in your wallet within seconds, and every paid invoice logs cleanly in your downloadable CSV income ledger.",
       },
@@ -113,7 +123,7 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
       {
         question: "How do I track invoices for my annual tax return?",
         answer:
-          "Click 'Export CSV' inside your Freelancer dashboard to download a clean spreadsheet of dates, client memos, gross amounts, 0.5% fees, net payouts, and block explorer receipts.",
+          "Click 'Export CSV' inside your Freelancer dashboard to download a clean spreadsheet of dates, client memos, gross amounts, {{fee_percent}} fees, net payouts, and block explorer receipts.",
       },
     ],
   },
@@ -124,11 +134,11 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
     heroTitle:
       "Non-Custodial Stablecoin Billing API for Global SaaS & AI Platforms",
     metaTitle:
-      "Crypto Payment API for SaaS & AI Platforms | 0.5% USDC Billing & Webhooks",
+      "Crypto Payment API for SaaS & AI Platforms | {{fee_percent}} USDC Billing & Webhooks",
     metaDescription:
       "Monetize global developers and B2B teams where corporate cards fail. Integrate POST /api/v1/invoices and constant-time HMAC-SHA256 webhooks in 15 minutes.",
     heroSubtitle:
-      "AI, cloud, and developer SaaS products lose up to 28% of international signups to false cross-border card declines—and get hit with stolen-card testing attacks. Accept deterministic USDC & USDT top-ups and annual plans at 0.5%.",
+      "AI, cloud, and developer SaaS products lose up to 28% of international signups to false cross-border card declines—and get hit with stolen-card testing attacks. Accept deterministic USDC & USDT top-ups and annual plans at {{fee_percent}}.",
     painPointsSolved: [
       {
         problem: "Card-testing bot attacks triggering dispute fees and processor warnings",
@@ -198,11 +208,11 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
   woocommerce: {
     slug: "woocommerce",
     name: "WooCommerce & WordPress Stores",
-    badge: "Free WordPress Plugin · USD and EUR Stores · All 22 Coin Pairs",
+    badge: "Free WordPress Plugin · USD and EUR Stores · All {{rail_count}} Coin Pairs",
     heroTitle:
-      "WooCommerce Crypto Payment Gateway — No KYC, 0.5% Fee & Zero Chargebacks",
+      "WooCommerce Crypto Payment Gateway — No KYC, {{fee_percent}} Fee & Zero Chargebacks",
     metaTitle:
-      "WooCommerce Crypto Payment Plugin, No KYC, 0.5% Fee",
+      "WooCommerce Crypto Payment Plugin, No KYC, {{fee_percent}} Fee",
     metaDescription:
       "Free WooCommerce plugin for USD and EUR stores: customers pay in USDC, USDT, BTC, ETH, SOL and more, straight to your wallet. Orders update themselves.",
     heroSubtitle:
@@ -211,7 +221,7 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
       {
         problem: "Sudden processor holds and rolling reserves freezing inventory cashflow",
         solution:
-          "99.5% of every WooCommerce order settles directly to your wallet on-chain before you ship a single item.",
+          "{{net_percent}} of every WooCommerce order settles directly to your wallet on-chain before you ship a single item.",
       },
       {
         problem: "Bloated WordPress crypto plugins requiring external composer dependencies",
@@ -283,13 +293,13 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
     name: "Digital Products, Courses & Software Keys",
     badge: "Zero Friendly-Fraud Chargebacks · Instant Webhook License Delivery",
     heroTitle:
-      "Accept Crypto for Digital Products & Software — Zero Chargebacks, 0.5% Fee",
+      "Accept Crypto for Digital Products & Software — Zero Chargebacks, {{fee_percent}} Fee",
     metaTitle:
       "Crypto Payment Gateway for Digital Products & Software Keys | Zero Chargebacks",
     metaDescription:
-      "Protect digital downloads, software licenses, courses, and templates from chargeback fraud, with non-custodial USDC & USDT settlement at a 0.5% flat fee.",
+      "Protect digital downloads, software licenses, courses, and templates from chargeback fraud, with non-custodial USDC & USDT settlement at a {{fee_percent}} flat fee.",
     heroSubtitle:
-      "Sellers of instant-delivery software keys, UI kits, e-books, and online courses are prime targets for 'friendly fraud' card reversals—losing both the digital product and a $25 dispute fee. On-chain stablecoin finality keeps 99.5% of every sale permanently.",
+      "Sellers of instant-delivery software keys, UI kits, e-books, and online courses are prime targets for 'friendly fraud' card reversals—losing both the digital product and a $25 dispute fee. On-chain stablecoin finality keeps {{net_percent}} of every sale permanently.",
     painPointsSolved: [
       {
         problem: "Buyers downloading software keys then filing 'unauthorized' card chargebacks",
@@ -304,7 +314,7 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
       {
         problem: "Gumroad / marketplace fees taking 10% + $0.50 of every digital sale",
         solution:
-          "Keep 99.5% of gross revenue with Payvify's 0.5% flat smart contract routing.",
+          "Keep {{net_percent}} of gross revenue with Payvify's {{fee_percent}} flat smart contract routing.",
       },
     ],
     workflowSteps: [
@@ -342,7 +352,7 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
       {
         question: "Are low-ticket $10–$25 digital downloads practical with crypto?",
         answer:
-          "Yes—on Layer-2 networks like Base, Polygon, and Arbitrum One, buyer gas is under $0.01 and Payvify charges $0.00 fixed per-transaction fee (only 0.5%, or $0.05 on a $10 item).",
+          "Yes—on Layer-2 networks like Base, Polygon, and Arbitrum One, buyer gas is under $0.01 and Payvify charges $0.00 fixed per-transaction fee (only {{fee_percent}}, or {{fee_of:10}} on a $10 item).",
       },
       {
         question: "Can I attach custom license metadata to each invoice?",
@@ -363,9 +373,9 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
     heroTitle:
       "B2B Stablecoin Invoicing for Agencies — Settle $10k+ Retainers in 2 Seconds",
     metaTitle:
-      "B2B Crypto Invoicing for Agencies & Dev Shops | Replace SWIFT Wires (0.5% Fee)",
+      "B2B Crypto Invoicing for Agencies & Dev Shops | Replace SWIFT Wires ({{fee_percent}} Fee)",
     metaDescription:
-      "Settle international agency retainers in USDC & USDT directly into your corporate Safe multisig at a 0.5% flat fee, instead of slow 4.5% SWIFT wires.",
+      "Settle international agency retainers in USDC & USDT directly into your corporate Safe multisig at a {{fee_percent}} flat fee, instead of slow 4.5% SWIFT wires.",
     heroSubtitle:
       "International B2B wires get stuck in correspondent bank compliance queues for 3 to 5 business days while intermediary banks shave off $45 wire fees and 3% FX spreads. Settle client retainers straight into your agency's Safe multisig in seconds.",
     painPointsSolved: [
@@ -399,7 +409,7 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
       {
         stepTitle: "3. Instant Multisig Receipt + Clean Bookkeeping Export",
         stepDetail:
-          "99.5% lands directly in your Safe vault with verified transaction hashes ready for monthly CPA reconciliation.",
+          "{{net_percent}} lands directly in your Safe vault with verified transaction hashes ready for monthly CPA reconciliation.",
       },
     ],
     savingsScenario: {
@@ -439,18 +449,18 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
     name: "Creators, Educators & Open-Source Maintainers",
     badge: "Global Borderless Support · /@username Tipping & Sponsorships",
     heroTitle:
-      "Non-Custodial Crypto Tipping & Sponsorships for Creators — Keep 99.5%",
+      "Non-Custodial Crypto Tipping & Sponsorships for Creators — Keep {{net_percent}}",
     metaTitle:
-      "Crypto Tipping & Sponsorship Page for Creators | /@username (0.5% Fee, No KYC)",
+      "Crypto Tipping & Sponsorship Page for Creators | /@username ({{fee_percent}} Fee, No KYC)",
     metaDescription:
-      "Launch a /@username payment and sponsorship page in 30 seconds and keep 99.5% of every contribution, with sub-cent Layer-2 network fees and no lock-in.",
+      "Launch a /@username payment and sponsorship page in 30 seconds and keep {{net_percent}} of every contribution, with sub-cent Layer-2 network fees and no lock-in.",
     heroSubtitle:
       "Creator platforms take 5%–30% cuts, restrict payouts in dozens of countries, and hold creator balances for weeks. Claim your Payvify /@username page to accept global sponsorships, tips, and coaching payments straight to your wallet.",
     painPointsSolved: [
       {
         problem: "10%–30% creator platform cuts + minimum $100 payout thresholds",
         solution:
-          "Every $5 or $500 contribution settles 99.5% straight into your wallet immediately—zero minimum balance threshold.",
+          "Every $5 or $500 contribution settles {{net_percent}} straight into your wallet immediately—zero minimum balance threshold.",
       },
       {
         problem: "Geographic payout exclusions blocking global open-source maintainers",
@@ -475,7 +485,7 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
           "Supporters pick their amount (or choose preset tiers) and pay in USDC or USDT on Base, Polygon, Arbitrum, or BSC.",
       },
       {
-        stepTitle: "3. Receive 99.5% Instantly With Zero Custody Risk",
+        stepTitle: "3. Receive {{net_percent}} Instantly With Zero Custody Risk",
         stepDetail:
           "Funds land directly in your wallet in ~2 seconds—no payout requests, no W-8 queue delays, and zero chargebacks.",
       },
@@ -493,7 +503,7 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
       {
         question: "Are $5 micro-tips viable with Payvify?",
         answer:
-          "Yes. On Base and Polygon, network gas is under $0.01 and Payvify charges zero fixed cent fee—so on a $5.00 USDC tip, you receive $4.975 directly in your wallet.",
+          "Yes. On Base and Polygon, network gas is under $0.01 and Payvify charges zero fixed cent fee—so on a $5.00 USDC tip, you receive ${{net_units:5}} directly in your wallet.",
       },
       {
         question: "Can sponsors include a message or invoice reference on /@username?",
@@ -515,3 +525,21 @@ export const SOLUTIONS_INDUSTRY_DATA: Record<
 };
 
 export const SOLUTIONS_INDUSTRY_LIST = Object.values(SOLUTIONS_INDUSTRY_DATA);
+
+/**
+ * The scenario's Payvify cost per month and yearly saving at `feePercent`
+ * (the fee set in the super admin), in whole dollars like the other figures.
+ * At 0.5% they are the scenario's own payvifyMonthlyCostUsd and
+ * annualSavedUsd. A saving never shows below zero.
+ */
+export function savingsAtFee(
+  scenario: Pick<SolutionIndustryEntry["savingsScenario"], "monthlyVolumeUsd" | "legacyMonthlyCostUsd">,
+  feePercent: number
+): { payvifyMonthlyCostUsd: number; annualSavedUsd: number } {
+  const rate = Number.isFinite(feePercent) && feePercent > 0 ? feePercent : 0;
+  const payvifyMonthlyCostUsd = Math.round((scenario.monthlyVolumeUsd * rate) / 100);
+  return {
+    payvifyMonthlyCostUsd,
+    annualSavedUsd: Math.max(0, (scenario.legacyMonthlyCostUsd - payvifyMonthlyCostUsd) * 12),
+  };
+}

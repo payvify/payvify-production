@@ -4,6 +4,7 @@ import { VERTICAL_ARTICLES, VERTICAL_GUIDES } from "../src/lib/content-verticals
 import { NETWORKS_COMMERCIAL_LIST } from "../src/lib/commercial/networks-data";
 import { ACCEPT_TOKEN_LIST } from "../src/lib/commercial/accept-data";
 import { INTEGRATION_ENTRIES, INTEGRATIONS_HUB_PATH, integrationHref } from "../src/lib/integrations";
+import { applySettingsText } from "../src/lib/settings-text";
 
 // Pages an article may link to. Guides and posts are the ones that exist in
 // production (checked when the list was written) plus the calendar itself.
@@ -57,9 +58,13 @@ test("every scheduled article is complete and fits search results", () => {
     slugs.add(a.slug);
     ids.add(a.id);
     assert.match(a.slug, /^[a-z0-9]+(-[a-z0-9]+)+$/);
-    assert.ok(a.meta_title.length <= 60, `${a.slug}: meta title is ${a.meta_title.length} characters`);
-    assert.ok(a.meta_description.length >= 110 && a.meta_description.length <= 160, `${a.slug}: meta description is ${a.meta_description.length} characters`);
-    assert.ok(a.title.length >= 30 && a.title.length <= 110, `${a.slug}: title length ${a.title.length}`);
+    // Settings tokens ({{fee_percent}}) count with the text they show at the built-in values.
+    const metaTitle = applySettingsText(a.meta_title);
+    const metaDescription = applySettingsText(a.meta_description);
+    const title = applySettingsText(a.title);
+    assert.ok(metaTitle.length <= 60, `${a.slug}: meta title is ${metaTitle.length} characters`);
+    assert.ok(metaDescription.length >= 110 && metaDescription.length <= 160, `${a.slug}: meta description is ${metaDescription.length} characters`);
+    assert.ok(title.length >= 30 && title.length <= 110, `${a.slug}: title length ${title.length}`);
     assert.equal(a.key_takeaways.length, 4, `${a.slug}: key takeaways`);
     assert.ok(a.faqs.length >= 5 && a.faqs.length <= 6, `${a.slug}: ${a.faqs.length} FAQs`);
     assert.ok(a.sources.length >= 2 && a.sources.every((s) => /^https:\/\//.test(s.url)), `${a.slug}: sources`);
@@ -78,8 +83,9 @@ test("every scheduled article is complete and fits search results", () => {
 
 test("the scheduled guide has numbered steps with checks", () => {
   for (const g of VERTICAL_GUIDES) {
-    assert.ok(g.meta_title.length <= 60, `${g.slug}: meta title`);
-    assert.ok(g.meta_description.length >= 110 && g.meta_description.length <= 160, `${g.slug}: meta description ${g.meta_description.length}`);
+    const metaDescription = applySettingsText(g.meta_description);
+    assert.ok(applySettingsText(g.meta_title).length <= 60, `${g.slug}: meta title`);
+    assert.ok(metaDescription.length >= 110 && metaDescription.length <= 160, `${g.slug}: meta description ${metaDescription.length}`);
     assert.ok(g.steps.length >= 5, `${g.slug}: steps`);
     g.steps.forEach((s, i) => {
       assert.equal(s.step_number, i + 1, `${g.slug}: step numbers`);

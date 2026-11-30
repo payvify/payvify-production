@@ -44,6 +44,9 @@ async function withSettings<T>(
   }
 }
 
+/** The two values these tests are about (the values hold every setting). */
+const limitAndFee = (v: { feeLimitUsd: number; feePercent: number }) => ({ feeLimitUsd: v.feeLimitUsd, feePercent: v.feePercent });
+
 // Sentences as the calendar articles hold them: each states 0.5% beside the token.
 const TICKETS = "Selling {{fee_limit_sales}} of tickets for Bitcoin is enough to reach {{fee_limit}}.";
 const TRON =
@@ -52,18 +55,18 @@ const TRON =
 test("the values are the limit and the fee rate saved in the super admin", async () => {
   // Production on 2026-11-30: a $150 limit at 50 basis points.
   const values = await withSettings({}, { fee_balance_limit_usd: "150.00", platform_fee_bps: "50" }, getSettingsTextValues);
-  assert.deepEqual(values, { feeLimitUsd: 150, feePercent: 0.5 });
+  assert.deepEqual(limitAndFee(values), { feeLimitUsd: 150, feePercent: 0.5 });
   assert.equal(applySettingsText(TICKETS, values), "Selling $30,000 of tickets for Bitcoin is enough to reach $150.");
   // A new limit shows at once.
   const later = await withSettings({}, { fee_balance_limit_usd: "250.00", platform_fee_bps: "50" }, getSettingsTextValues);
   assert.equal(applySettingsText(TICKETS, later), "Selling $50,000 of tickets for Bitcoin is enough to reach $250.");
   // Nothing saved: the built-in $5 at the platform row's 0.5%.
-  assert.deepEqual(await withSettings({}, {}, getSettingsTextValues), { feeLimitUsd: 5, feePercent: 0.5 });
+  assert.deepEqual(limitAndFee(await withSettings({}, {}, getSettingsTextValues)), { feeLimitUsd: 5, feePercent: 0.5 });
 });
 
 test("a zero-fee promotion keeps the configured rate, so the text stays whole and agrees with its 0.5%", async () => {
   const values = await withSettings({ promo_zero_fee: 1 }, { fee_balance_limit_usd: "150.00", platform_fee_bps: "50" }, getSettingsTextValues);
-  assert.deepEqual(values, { feeLimitUsd: 150, feePercent: 0.5 });
+  assert.deepEqual(limitAndFee(values), { feeLimitUsd: 150, feePercent: 0.5 });
   const shown = applySettingsText(TRON, values);
   assert.equal(
     shown,
@@ -74,13 +77,13 @@ test("a zero-fee promotion keeps the configured rate, so the text stays whole an
 
 test("a fee set to 0 still gives every sentence a figure, at the 0.5% the sentence states", async () => {
   const values = await withSettings({}, { fee_balance_limit_usd: "150.00", platform_fee_bps: "0" }, getSettingsTextValues);
-  assert.deepEqual(values, { feeLimitUsd: 150, feePercent: 0 });
+  assert.deepEqual(limitAndFee(values), { feeLimitUsd: 150, feePercent: 0 });
   assert.equal(applySettingsText(TICKETS, values), "Selling $30,000 of tickets for Bitcoin is enough to reach $150.");
   assert.equal(applySettingsText("{{fee_percent}}", values), "0%");
 });
 
 test("another configured rate changes the sales figure", async () => {
   const values = await withSettings({}, { fee_balance_limit_usd: "150.00", platform_fee_bps: "100" }, getSettingsTextValues);
-  assert.deepEqual(values, { feeLimitUsd: 150, feePercent: 1 });
+  assert.deepEqual(limitAndFee(values), { feeLimitUsd: 150, feePercent: 1 });
   assert.equal(applySettingsText(TICKETS, values), "Selling $15,000 of tickets for Bitcoin is enough to reach $150.");
 });

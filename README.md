@@ -2,7 +2,7 @@
 
 Non-custodial crypto payment gateway. Merchants create invoices, payers pay from their own wallet straight to the merchant's wallet, and Payvify verifies the payment on-chain and notifies the merchant with a signed webhook. Payvify never holds funds.
 
-Supported: USDC and USDT on Base, Polygon, Arbitrum and BNB Smart Chain; USDC, USDT and SOL on Solana; BTC on Bitcoin. Base Sepolia is available as a sandbox when explicitly enabled.
+Supported: USDC, USDT, EURC and ETH on Base; USDC, USDT and POL on Polygon; USDC, USDT and ETH on Arbitrum One; USDC, USDT and BNB on BNB Smart Chain; USDC, USDT, EURC and SOL on Solana; BTC on Bitcoin, LTC on Litecoin and DOGE on Dogecoin; USDT and TRX on TRON. These 22 network and coin pairs are `MAINNET_RAILS` in `src/lib/rail-controls.ts`; the operator can switch any network or coin off in Admin, Networks & Coins. Base Sepolia is available as a sandbox when explicitly enabled.
 
 ## Stack
 
@@ -128,9 +128,35 @@ The fee is taken on-chain wherever the chain allows it, and recorded as owed whe
 | USDC / USDT / SOL on Solana | The payment carries two transfers. The checkout QR is a Solana Pay transaction request (`/api/solana-pay/<invoice>`), so a phone wallet gets both transfers too. A payment sent by hand to the merchant is still accepted, without the fee. |
 | Bitcoin | A wallet cannot split a payment, so the merchant receives everything. |
 
-Whenever a payment settles without its fee, the fee is written to `fee_ledger` by the same statement that marks the invoice paid. The balance is per account (all of a user's stores). When it reaches the account's limit, new invoices on rails that cannot take the fee are refused with `FEE_BALANCE_DUE`; router and Solana invoices keep working. The limit is the account's own when the operator set one on its profile (Admin, Merchants), otherwise the platform default set in Admin, Kill-Switches & Fees, which is $5 (`FEE_BALANCE_LIMIT_USD` in `src/lib/fee-ledger.ts`) until a value is saved. Public pages, docs, guides and the llms files quote the platform default through the `{{fee_limit}}` token (`src/lib/settings-text.ts`), so a change in Admin shows there without a deploy. The merchant pays the balance from the dashboard with an invoice that settles straight into the treasury, and the credit is written when that payment is confirmed on-chain. The operator sees every balance in Admin, Wallets and can forgive one with a recorded reason.
+Whenever a payment settles without its fee, the fee is written to `fee_ledger` by the same statement that marks the invoice paid. The balance is per account (all of a user's stores). When it reaches the account's limit, new invoices on rails that cannot take the fee are refused with `FEE_BALANCE_DUE`; router and Solana invoices keep working. The limit is the account's own when the operator set one on its profile (Admin, Merchants), otherwise the platform default set in Admin, Kill-Switches & Fees, which is $5 (`FEE_BALANCE_LIMIT_USD` in `src/lib/fee-ledger.ts`) until a value is saved. Public pages, docs, guides and the llms files quote the platform default through the `{{fee_limit}}` token (see "Settings in public text" below), so a change in Admin shows there without a deploy. The merchant pays the balance from the dashboard with an invoice that settles straight into the treasury, and the credit is written when that payment is confirmed on-chain. The operator sees every balance in Admin, Wallets and can forgive one with a recorded reason.
 
 A store whose payout wallet is the treasury itself owes nothing, and nothing accrues while the fee is set to zero.
+
+## Settings in public text
+
+Text that states a value the operator sets in the super admin quotes it through a settings token, never as a number, so a change in Admin shows everywhere without a deploy:
+
+| Token | Value | Default |
+| --- | --- | --- |
+| `{{fee_percent}}`, `{{net_percent}}` | The platform fee, and what the merchant receives | 0.5%, 99.5% |
+| `{{fee_limit}}`, `{{fee_limit_sales}}` | The platform fee balance limit, and the sales whose fee reaches it | $5, $1,000 |
+| `{{wl_surcharge}}`, `{{wl_free_threshold}}` | The white-label surcharge, and the settled volume after which white-label is free | 0.5%, $20,000 |
+| `{{invoice_expiry}}` | The invoice window | 30 minutes |
+| `{{min_invoice}}`, `{{max_invoice}}` | The smallest and largest invoice | $0.50, $1,000,000 |
+| `{{affiliate_share}}`, `{{affiliate_min_payout}}` | The affiliate share of the platform fee, and the minimum payout | 20%, $10 |
+| `{{network_count}}`, `{{coin_count}}`, `{{rail_count}}` | The networks, coins and network and coin pairs switched on | 9, 11, 22 |
+| `{{network_list}}`, `{{coin_list}}` | The networks and coins switched on, listed by name | all of them |
+| `{{confirmations:bitcoin}}`, `{{blocks:bitcoin}}` | The confirmations a network waits for (any network key after the colon) | per network |
+| `{{wait:litecoin}}` | How long those confirmations take at the network's average block time | 5 minutes on Litecoin |
+
+The grammar, the arithmetic tokens (`{{fee_of:1000}}` is the fee on $1,000; `{{fee_units:min}}` the fee on the smallest invoice; `{{invoice_expiry:+2}}` the window plus two minutes; `{{wl_total_of:5000}}` and `{{wl_months:5000}}` for white-label examples, and others) and the formatting flags (`dp2`, `dc`, `sp`, `adj`, `word`, `cents` for "half a cent", `a` for "a" or "an" before a value, and others) are documented at the top of `src/lib/settings-text.ts`.
+
+- Server code reads the values with `getSettingsTextValues()` (`src/lib/settings-text-server.ts`: cached for 15 seconds, cleared when a setting is saved, never throws) and replaces the tokens with `applySettingsText` or `applySettingsTextDeep` before anything is rendered, so no visitor, crawler or email ever sees a raw token.
+- Client components use `useSettingsText()` or `<SettingsText text="..." />` from `src/components/SettingsTextProvider.tsx`; the root layout provides the values.
+- Blog posts and guides stored in the database use the same tokens. The blog editor and the ad slot editor in Admin list them.
+- `npx tsx scripts/settings-text-codemod.ts <files>` lists literal values that could become tokens (`--write` applies them), and `npx tsx scripts/settings-text-invariant.ts <files>` checks that a converted file, rendered at the defaults, reads exactly as its committed version.
+
+A change shows on the next request of the server that saved it and within 15 seconds on the others. The store plugins run on the merchant's own server and cannot follow these settings, so what merchants read about them (`readme.txt` and the changelogs) names no fee, limit or count.
 
 ## EURC and euro amounts
 

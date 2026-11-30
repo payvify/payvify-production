@@ -171,9 +171,9 @@ export async function POST(req: Request) {
         title: "Model Deterministic Lifecycle State Transitions (pending, paid, expired, aml_flagged)",
         body_markdown: `Payvify invoices follow a strict monotonic state machine. Your fulfillment logic must never treat a browser redirect to \`success_url\` alone as proof of payment—any user can type a confirmation URL into their address bar. Instead, map Payvify's canonical server states explicitly:
 
-- **\`pending\`:** Invoice is live inside its 30-minute window (\`expires_at > now\`), awaiting on-chain \`PayvifyRouter.processPayment\` or exact \`direct_p2p\` transfer verification.
+- **\`pending\`:** Invoice is live inside its {{invoice_expiry,adj}} window (\`expires_at > now\`), awaiting on-chain \`PayvifyRouter.processPayment\` or exact \`direct_p2p\` transfer verification.
 - **\`paid\`:** On-chain transaction receipt is confirmed on the target EVM network, \`tx_hash\` is cryptographically bound (anti-replay locked), and funds are settled in your \`0x\` wallet.
-- **\`expired\`:** The 30-minute quote window elapsed without verified settlement. If the customer still wants to check out, generate a fresh invoice lock for \`order_id\`.
+- **\`expired\`:** The {{invoice_expiry,adj}} quote window elapsed without verified settlement. If the customer still wants to check out, generate a fresh invoice lock for \`order_id\`.
 - **\`metadata.aml_flagged === true\` (Compliance Review):** When platform AML enforcement is set to \`flag_only\` (see [No-KYC & AML Compliance Architecture](/no-kyc-compliance)), an on-chain payment from a flagged wallet settles non-custodially on-chain (\`status: "paid"\`) while attaching \`aml_flagged: true\` and \`aml_risk_category\` inside \`metadata\`. Route flagged high-value orders to manual compliance review before shipping physical or enterprise licenses.`,
         verification:
           "Test your order state reducer against mock payloads for pending, expired, clean paid, and paid + metadata.aml_flagged=true to verify entitlements unlock only on clean paid states.",
@@ -230,19 +230,19 @@ Designing resilient [SaaS](/solutions/saas) and e-commerce integrations is strai
 | Lifecycle Event / Condition | Endpoint / Source | HTTP / Status Code | Recommended Merchant Backend Action |
 | :--- | :--- | :--- | :--- |
 | **New Invoice Created** | \`POST /api/v1/invoices\` | \`201 Created\` (\`status: "pending"\`) | Persist \`invoice.id\`, \`checkout_url\`, and \`expires_at\` against \`order_id\`; redirect buyer |
-| **Duplicate Click (<28.5m old)** | Merchant DB Idempotency Layer | \`200 OK\` (\`reused: true\`) | Return cached \`checkout_url\` immediately without calling upstream API |
+| **Duplicate Click (<{{invoice_expiry:-1.5,num}}m old)** | Merchant DB Idempotency Layer | \`200 OK\` (\`reused: true\`) | Return cached \`checkout_url\` immediately without calling upstream API |
 | **Invalid Store API Key** | \`POST /api/v1/invoices\` | \`401 Unauthorized\` | Alert DevOps; rotate or verify \`PAYVIFY_STORE_API_KEY\` in server secrets |
 | **Rate Limit Exceeded (>120/min/IP)** | \`POST /api/v1/invoices\` | \`429 Too Many Requests\` | Apply jittered exponential backoff (\`500ms\`, \`1500ms\`) and verify server caching |
 | **Verified Clean Settlement** | Webhook / \`GET /api/v1/invoices/[id]\` | \`status: "paid"\` | Atomically transition \`order_status -> 'paid'\`, persist \`tx_hash\`, unlock goods |
 | **Flagged Wallet in flag_only Mode** | Webhook / \`GET /api/v1/invoices/[id]\` | \`status: "paid"\` + \`metadata.aml_flagged\` | Hold automated high-value fulfillment for compliance review; log \`aml_risk_category\` |
 | **Strict AML Sanctions Hit** | \`POST /api/verify-payment\` | \`403 Forbidden\` (\`AML_ADDRESS_BLOCKED\`) | Invoice remains \`pending\`; Payvify refuses platform receipt & webhook dispatch |
-| **Quote Window Elapsed (30 min)** | Webhook / \`GET /api/v1/invoices/[id]\` | \`status: "expired"\` | Clear stale \`payvify_invoice_id\` lock so buyer can mint a fresh quote on retry |
+| **Quote Window Elapsed ({{invoice_expiry,num}} min)** | Webhook / \`GET /api/v1/invoices/[id]\` | \`status: "expired"\` | Clear stale \`payvify_invoice_id\` lock so buyer can mint a fresh quote on retry |
 
 ### Why Server-to-Server Proxy Architecture Outperforms Client API Keys
 Some legacy gateways encourage embedding "publishable" keys directly in client JavaScript, allowing attackers to inspect DevTools, tamper with line-item amounts, or spam thousands of bogus \$0.50 invoices to exhaust rate limits. By keeping \`pvf_live_...\` strictly inside your Next.js Route Handler (or Server Action), your backend enforces user authentication, inventory checks, promo-code math, and per-session rate limiting before Payvify ever mints an invoice.
 
 ### Handling Currency or Network Switching Mid-Checkout
-What if a customer initially selects \`USDC\` on \`Polygon\`, lands on checkout, then goes back to your cart and switches to \`USDC\` on \`Base\`? Notice in Step 3 that our idempotency check scopes reuse to \`(orderId, selected_currency, selected_network)\`. When the buyer changes chain or token, your backend cleanly creates a new invoice bound to the new network's token contract and updates \`payvify_invoice_id\` on \`checkout_orders\`, while the previous unused \`pending\` invoice expires harmlessly after 30 minutes with zero gas cost.`,
+What if a customer initially selects \`USDC\` on \`Polygon\`, lands on checkout, then goes back to your cart and switches to \`USDC\` on \`Base\`? Notice in Step 3 that our idempotency check scopes reuse to \`(orderId, selected_currency, selected_network)\`. When the buyer changes chain or token, your backend cleanly creates a new invoice bound to the new network's token contract and updates \`payvify_invoice_id\` on \`checkout_orders\`, while the previous unused \`pending\` invoice expires harmlessly after {{invoice_expiry}} with zero gas cost.`,
     faqs: [
       {
         question: "Should I pass pvf_live_ in an Authorization: Bearer header or X-Payvify-Key?",
@@ -252,17 +252,17 @@ What if a customer initially selects \`USDC\` on \`Polygon\`, lands on checkout,
       {
         question: "What is the minimum and maximum USD invoice amount supported by POST /api/v1/invoices?",
         answer:
-          "Fixed-amount invoices support any value from $0.50 USD up to $1,000,000.00 USD per single transaction. If you set allow_open_amount: true (for client-entered retainers, donations, or wallet top-ups), initial creation accepts amount: 0 and locks the exact token amount once the payer submits their chosen value.",
+          "Fixed-amount invoices support any value from {{min_invoice}} USD up to {{max_invoice,dp2}} USD per single transaction. If you set allow_open_amount: true (for client-entered retainers, donations, or wallet top-ups), initial creation accepts amount: 0 and locks the exact token amount once the payer submits their chosen value.",
       },
       {
         question: "What happens if settlement_mode is set to 'auto' when creating an invoice?",
         answer:
-          "When settlement_mode is 'auto' (recommended), Payvify automatically resolves to 'router_split' whenever an audited PayvifyRouter smart contract is configured on that chain—executing an atomic 99.5% merchant / 0.5% fee split in one transaction—and gracefully falls back to 'direct_p2p' with deterministic 4-decimal micro-amount matching if no router contract is set.",
+          "When settlement_mode is 'auto' (recommended), Payvify automatically resolves to 'router_split' whenever an audited PayvifyRouter smart contract is configured on that chain—executing an atomic {{net_percent}} merchant / {{fee_percent}} fee split in one transaction—and gracefully falls back to 'direct_p2p' with deterministic 4-decimal micro-amount matching if no router contract is set.",
       },
       {
         question: "How long does a Payvify invoice stay valid before expiring?",
         answer:
-          "Every Payvify invoice has a deterministic 30-minute validity window (expires_at). Because USDC and USDT are USD-pegged stablecoins, there is zero 60-second exchange-rate volatility stress for buyers, while 30 minutes cleanly bounds Direct P2P micro-offset reservations and cart inventory holds.",
+          "Every Payvify invoice has a deterministic {{invoice_expiry,adj}} validity window (expires_at). Because USDC and USDT are USD-pegged stablecoins, there is zero 60-second exchange-rate volatility stress for buyers, while {{invoice_expiry}} cleanly bounds Direct P2P micro-offset reservations and cart inventory holds.",
       },
       {
         question: "Can one Payvify account issue separate pvf_live_ keys for staging and production stores?",
@@ -537,7 +537,7 @@ Every security check in Steps 2–6 neutralizes a specific real-world attack vec
 | **Worker Timeout Cascade** | Synchronous PDF rendering + SMTP takes >8s; Payvify aborts & logs failure | Persist DB state in <30ms, return \`HTTP 200\`, enqueue heavy side effects asynchronously |
 
 ### Rotating Compromised \`whsec_\` Secrets Safely
-If a developer accidentally commits a \`.env\` file or leaves your team, create a fresh Store profile inside \`/dashboard\` -> **Developer & Stores** (or rotate your store configuration) so future invoices bind to the new \`AES-256-GCM\` encrypted \`whsec_\` secret. During a zero-downtime rotation window, your \`verifyPayvifyHmac\` helper can accept \`[process.env.PAYVIFY_WEBHOOK_SECRET_CURRENT, process.env.PAYVIFY_WEBHOOK_SECRET_PREVIOUS]\` for 30 minutes until all in-flight \`pending\` invoices complete or expire, then purge the retired secret.`,
+If a developer accidentally commits a \`.env\` file or leaves your team, create a fresh Store profile inside \`/dashboard\` -> **Developer & Stores** (or rotate your store configuration) so future invoices bind to the new \`AES-256-GCM\` encrypted \`whsec_\` secret. During a zero-downtime rotation window, your \`verifyPayvifyHmac\` helper can accept \`[process.env.PAYVIFY_WEBHOOK_SECRET_CURRENT, process.env.PAYVIFY_WEBHOOK_SECRET_PREVIOUS]\` for {{invoice_expiry}} until all in-flight \`pending\` invoices complete or expire, then purge the retired secret.`,
     faqs: [
       {
         question: "Why does crypto.timingSafeEqual throw a RangeError if I do not check Buffer lengths first?",
@@ -742,7 +742,7 @@ export async function ensureWalletOnInvoiceChain(
       {
         step_number: 4,
         title: "Execute Bounded ERC-20 Allowance + Atomic PayvifyRouter.processPayment",
-        body_markdown: `When \`invoice.settlement_mode === "router_split"\` and \`invoice.router_address\` is present, the \`PayvifyRouter\` contract pulls \`exactUnits\` from \`msg.sender\` and splits \`99.5%\` straight to \`merchant_wallet\` and \`0.5%\` to \`treasury_wallet\` in one atomic call. Security-conscious users using Rabby Wallet or hardware signers rightly distrust \`MaxUint256\` infinite approvals—always approve **only** \`exactUnits\`:
+        body_markdown: `When \`invoice.settlement_mode === "router_split"\` and \`invoice.router_address\` is present, the \`PayvifyRouter\` contract pulls \`exactUnits\` from \`msg.sender\` and splits \`{{net_percent}}\` straight to \`merchant_wallet\` and \`{{fee_percent}}\` to \`treasury_wallet\` in one atomic call. Security-conscious users using Rabby Wallet or hardware signers rightly distrust \`MaxUint256\` infinite approvals—always approve **only** \`exactUnits\`:
 
 \`\`\`ts
 import { createPublicClient, createWalletClient, custom, http, type Address, type Hex } from "viem";
@@ -873,7 +873,7 @@ If an invoice returns \`settlement_mode === "direct_p2p"\` (for example, on a ch
       {
         question: "What if the user closes the browser right after signing processPayment but before /api/verify-payment runs?",
         answer:
-          "Because PayvifyRouter is non-custodial, your 99.5% net USDC payout is already safely inside your 0x merchant wallet the instant the block confirms! If the browser tab closed before calling /api/verify-payment, either the buyer or your support team can paste the public tx_hash onto /pay/[invoice_id] (or POST /api/verify-payment) at any time to bind the receipt and trigger order fulfillment.",
+          "Because PayvifyRouter is non-custodial, your {{net_percent}} net USDC payout is already safely inside your 0x merchant wallet the instant the block confirms! If the browser tab closed before calling /api/verify-payment, either the buyer or your support team can paste the public tx_hash onto /pay/[invoice_id] (or POST /api/verify-payment) at any time to bind the receipt and trigger order fulfillment.",
       },
     ],
     sources: [
@@ -933,7 +933,7 @@ If an invoice returns \`settlement_mode === "direct_p2p"\` (for example, on a ch
       "Pull-based crypto subscriptions that demand unlimited ERC-20 approve(spender, MaxUint256) create severe smart-contract honeypot risk and cause up to 65% wallet-warning abandonment among security-aware B2B buyers.",
       "Push-based automated renewal invoicing—paired with 1-click L2 settlement (<$0.01 gas) and annual prepaid plans—achieves institutional SaaS retention with zero allowance exposure and zero involuntary card-decline churn.",
       "Model every subscription as a 5-state deterministic machine (trialing, active, renewal_pending, past_due, paused) driven exclusively by UTC period timestamps and verified invoice.paid webhooks.",
-      "Offering a 15%–20% discount on annual USDC plans converts monthly micro-renewals into 12-month upfront cash flow settled at a single 0.5% non-custodial fee with zero chargeback risk.",
+      "Offering a 15%–20% discount on annual USDC plans converts monthly micro-renewals into 12-month upfront cash flow settled at a single {{fee_percent}} non-custodial fee with zero chargeback risk.",
     ],
     intro_markdown: `Software founders adding [crypto billing for SaaS](/solutions/saas) often ask: *"Can we automatically pull \$49 USDC from a customer's wallet every 30 days like a credit card token?"* Technically, ERC-20 \`transferFrom\` allows a contract to pull tokens if the user signs a massive upfront \`approve\` allowance—yet in production Web3 commerce, **pull-allowance subscriptions are an architectural anti-pattern**. Corporate treasuries using Safe multisigs, hardware wallets, or Rabby Wallet refuse to grant third-party billing contracts standing permission to drain their USDC balances, and any bug in a pull-billing executor exposes every subscriber's wallet simultaneously.
 
@@ -980,13 +980,13 @@ CREATE TABLE IF NOT EXISTS subscription_cycles (
       {
         step_number: 2,
         title: "Build the Idempotent Renewal Cron Job (T-7d, T-3d, and T-24h Windows)",
-        body_markdown: `Run an hourly server cron job that queries active subscriptions whose \`current_period_end\` is within 7 days. Notice a critical timing detail: Payvify checkout invoices lock a 30-minute on-chain payment window once minted, whereas a renewal email sent at \`T-7 days\` might be clicked 2 days later!
+        body_markdown: `Run an hourly server cron job that queries active subscriptions whose \`current_period_end\` is within 7 days. Notice a critical timing detail: Payvify checkout invoices lock {{invoice_expiry,adj,a}} on-chain payment window once minted, whereas a renewal email sent at \`T-7 days\` might be clicked 2 days later!
 
 Solve this cleanly with a **Just-in-Time Renewal Portal URL** (\`https://app.example.com/billing/renew/[cycle_id]\`):
 1. At \`T-7 days\`, your cron inserts \`subscription_cycles\` (\`cycle_status = 'open'\`), transitions the subscription to \`renewal_pending\` (keeping all Pro features 100% active!), and emails/dispatches the \`/billing/renew/[cycle_id]\` link (via Resend or in-app banner).
 2. Only when the customer clicks \`/billing/renew/[cycle_id]\` does your server mint (or reuse an unexpired <28m) Payvify invoice via \`POST /api/v1/invoices\` with \`order_id: cycle.id\` and \`metadata: { subscription_id, cycle_number }\`, redirecting straight to \`/pay/inv_...\`!`,
         verification:
-          "Open /billing/renew/[cycle_id] 48 hours after the T-7d email is generated and confirm it dynamically mints a fresh 30-minute Payvify invoice with zero 'Invoice Expired' friction.",
+          "Open /billing/renew/[cycle_id] 48 hours after the T-7d email is generated and confirm it dynamically mints a fresh {{invoice_expiry,adj}} Payvify invoice with zero 'Invoice Expired' friction.",
       },
       {
         step_number: 3,
@@ -1018,7 +1018,7 @@ Configure your dunning state transitions gracefully:
         step_number: 5,
         title: "Add Prepaid Usage Top-Ups & Annual Plans to Maximize LTV and Minimize Fees",
         body_markdown: `Pair monthly push renewals with two high-conversion SaaS monetization options:
-- **Annual Upfront USDC Plan (15%–20% Discount):** Converts 12 separate monthly reminders into a single annual settlement—saving the buyer ~2 months of cost while giving your SaaS 12 months of instant non-custodial cash flow at Payvify's flat \`0.5%\` fee (paying \$2.40 total on a \$480 annual seat vs. \$17.50+ on international corporate cards).
+- **Annual Upfront USDC Plan (15%–20% Discount):** Converts 12 separate monthly reminders into a single annual settlement—saving the buyer ~2 months of cost while giving your SaaS 12 months of instant non-custodial cash flow at Payvify's flat \`{{fee_percent}}\` fee (paying {{fee_of:480}} total on a \$480 annual seat vs. \$17.50+ on international corporate cards).
 - **Open-Amount Compute Credit Vault (\`allow_open_amount: true\`):** For AI, RPC, or usage-metered SaaS products, let workspaces pre-fund \$50 to \$10,000 in account credits anytime and deduct metered usage internally.`,
         verification:
           "Verify both pro_monthly (+30d) and pro_annual (+365d) webhooks update saas_subscriptions and generate downloadable paid receipts with explorer tx_hash links.",
@@ -1032,16 +1032,16 @@ Choosing the right billing architecture directly impacts enterprise security pos
 | :--- | :--- | :--- | :--- | :--- |
 | **Unlimited ERC-20 Pull Allowance** | Poor — standing \`MaxUint256\` drain vector | Low — wallet red security alerts scare B2B buyers | High smart-contract risk if billing key leaks | Rarely recommended for B2B |
 | **Push Renewal + JIT Portal (Recommended)** | Optimal — zero standing token allowance | High — 1-click L2 checkout (<\$0.01 gas, 2s) | **0% chargebacks**; zero contract custody | Monthly B2B SaaS (\$29–\$999/mo) |
-| **Annual Prepaid USDC / EURC Plan** | Optimal — single atomic transaction/year | Highest LTV; matches corporate procurement | **0% chargebacks**; 99.5% instant net cash | Pro & Enterprise seats (\$300–\$25k/yr) |
+| **Annual Prepaid USDC / EURC Plan** | Optimal — single atomic transaction/year | Highest LTV; matches corporate procurement | **0% chargebacks**; {{net_percent}} instant net cash | Pro & Enterprise seats (\$300–\$25k/yr) |
 | **Prepaid Metered Credit Balance** | Optimal — user tops up via \`allow_open_amount\` | Zero monthly friction; optional low-balance alert | **0% chargebacks**; zero bad-debt exposure | AI tokens, API calls, cloud compute |
 
 ### Why Crypto SaaS Eliminates "Involuntary Churn"
-On legacy card processors, roughly **30% to 40% of total SaaS churn is involuntary**: expired plastic cards, reissued travel cards, overzealous cross-border bank fraud blocks on developer tools, and insufficient card currency limits. With non-custodial [USDC](/accept/usdc) or [EURC](/accept/eurc) push renewals, a developer in Lagos, Sao Paulo, Berlin, or Tokyo never gets blocked by a domestic issuing bank—and once settled on-chain, you retain **99.5%** with zero \$15 dispute fees.`,
+On legacy card processors, roughly **30% to 40% of total SaaS churn is involuntary**: expired plastic cards, reissued travel cards, overzealous cross-border bank fraud blocks on developer tools, and insufficient card currency limits. With non-custodial [USDC](/accept/usdc) or [EURC](/accept/eurc) push renewals, a developer in Lagos, Sao Paulo, Berlin, or Tokyo never gets blocked by a domestic issuing bank—and once settled on-chain, you retain **{{net_percent}}** with zero \$15 dispute fees.`,
     faqs: [
       {
         question: "Why shouldn't I mint the Payvify renewal invoice 7 days early inside my email cron?",
         answer:
-          "Payvify invoices intentionally enforce a clean 30-minute expiration window (expires_at) for cart inventory hygiene and Direct P2P micro-offset recycling. Sending a Just-in-Time /billing/renew/[cycle_id] link in your T-7d email ensures that whether the customer clicks the email 5 minutes or 5 days later, your backend mints a fresh 30-minute Payvify invoice on click with zero expired-link friction.",
+          "Payvify invoices intentionally enforce a clean {{invoice_expiry,adj}} expiration window (expires_at) for cart inventory hygiene and Direct P2P micro-offset recycling. Sending a Just-in-Time /billing/renew/[cycle_id] link in your T-7d email ensures that whether the customer clicks the email 5 minutes or 5 days later, your backend mints a fresh {{invoice_expiry,adj}} Payvify invoice on click with zero expired-link friction.",
       },
       {
         question: "Can a SaaS customer switch from Polygon USDT to Base USDC on their next renewal cycle?",
@@ -1100,7 +1100,7 @@ On legacy card processors, roughly **30% to 40% of total SaaS churn is involunta
     title:
       "Integrating Non-Custodial Crypto Payments Into Headless Storefronts and Custom Carts",
     subtitle:
-      "Connect Medusa, Saleor, Shopify Headless, or custom carts to Payvify: enforce server-side price locking, align 30-minute inventory holds, reconcile external_order_id metadata, and gate digital license delivery on verified finality.",
+      "Connect Medusa, Saleor, Shopify Headless, or custom carts to Payvify: enforce server-side price locking, align {{invoice_expiry,adj}} inventory holds, reconcile external_order_id metadata, and gate digital license delivery on verified finality.",
     meta_title:
       "Headless E-Commerce & Custom Cart Crypto Checkout Guide | Payvify",
     meta_description:
@@ -1116,13 +1116,13 @@ On legacy card processors, roughly **30% to 40% of total SaaS churn is involunta
     ],
     key_takeaways: [
       "Recompute SKU prices, tax, shipping, and promo discounts strictly inside your backend cart service and seal a SHA-256 cart_hash inside Payvify's invoice metadata so cart tampering after invoice creation is detected instantly.",
-      "Align your soft inventory reservation TTL (e.g., 32 minutes) slightly beyond Payvify's 30-minute invoice expiration window to eliminate overselling on limited-stock drops without stranding abandoned stock.",
+      "Align your soft inventory reservation TTL (e.g., {{invoice_expiry:+2}}) slightly beyond Payvify's {{invoice_expiry,adj}} invoice expiration window to eliminate overselling on limited-stock drops without stranding abandoned stock.",
       "Gate irreversible digital product fulfillment (software license keys, game items, signed S3/R2 download URLs) strictly on verified invoice.paid webhooks matching external_order_id, base_amount, and clean AML status.",
-      "Establish deterministic SOPs for the two real-world edge cases in Direct P2P transfers: late payment after the 30-minute hold window and manual buyer rounding.",
+      "Establish deterministic SOPs for the two real-world edge cases in Direct P2P transfers: late payment after the {{invoice_expiry,adj}} hold window and manual buyer rounding.",
     ],
     intro_markdown: `Headless commerce architectures—whether built on Medusa, Saleor, Payload CMS, custom Go/Rust microservices, or bespoke Next.js storefronts—decouple the presentation layer from cart pricing, inventory management, and fulfillment pipelines. Integrating [non-custodial crypto payments](/compare/non-custodial-vs-custodial) into a headless storefront unlocks global buyers across 190+ countries with **zero 3.9% cross-border card fees** and **zero friendly-fraud chargebacks** on [digital products](/solutions/digital-products), software licenses, and luxury physical goods.
 
-Unlike monolithic plugins where cart state is locked automatically during checkout, a headless cart integration must explicitly coordinate **four distributed invariants**: freezing cart line items via a cryptographic \`cart_hash\`, synchronizing soft inventory reservation timers with Payvify's 30-minute invoice window, passing structured \`external_order_id\` metadata, and gating digital or warehouse fulfillment strictly on verified on-chain settlement.
+Unlike monolithic plugins where cart state is locked automatically during checkout, a headless cart integration must explicitly coordinate **four distributed invariants**: freezing cart line items via a cryptographic \`cart_hash\`, synchronizing soft inventory reservation timers with Payvify's {{invoice_expiry,adj}} invoice window, passing structured \`external_order_id\` metadata, and gating digital or warehouse fulfillment strictly on verified on-chain settlement.
 
 Follow the 6 sequential steps below to wire a bulletproof headless e-commerce checkout from cart freeze to fulfillment and edge-case recovery.`,
     steps: [
@@ -1158,14 +1158,14 @@ If the buyer edits their cart in Tab B before paying, invalidate the old cart lo
       },
       {
         step_number: 2,
-        title: "Synchronize Soft Inventory Reservation Holds With Payvify's 30-Minute Window",
+        title: "Synchronize Soft Inventory Reservation Holds With Payvify's {{invoice_expiry,adj,title}} Window",
         body_markdown: `For limited-edition hardware drops, event tickets, or serialized license pools, decrement \`available_stock\` into a temporary \`reserved_stock\` hold at the exact moment \`POST /api/v1/invoices\` succeeds:
-- **Payvify Invoice TTL:** \`30 minutes\` (\`1,800 seconds\`).
-- **Recommended Inventory Hold TTL:** \`32 minutes\` (\`1,920 seconds\`).
+- **Payvify Invoice TTL:** \`{{invoice_expiry}}\` (\`{{invoice_expiry,sec}} seconds\`).
+- **Recommended Inventory Hold TTL:** \`{{invoice_expiry:+2}}\` (\`{{invoice_expiry:+2,sec}} seconds\`).
 
-Adding a **120-second grace buffer** beyond \`expires_at\` guarantees that if a buyer signs their [Polygon](/networks/polygon) or [BNB Smart Chain](/networks/bnb-chain) transaction at minute \`29:50\`, block confirmation and webhook delivery complete cleanly before your background reaper releases \`reserved_stock\` back to the public pool.`,
+Adding a **120-second grace buffer** beyond \`expires_at\` guarantees that if a buyer signs their [Polygon](/networks/polygon) or [BNB Smart Chain](/networks/bnb-chain) transaction at minute \`{{invoice_expiry:-1,num}}:50\`, block confirmation and webhook delivery complete cleanly before your background reaper releases \`reserved_stock\` back to the public pool.`,
         verification:
-          "Verify your inventory cleanup cron only releases unpaid holds where hold_expires_at < NOW() (32m), never racing an invoice at minute 29.",
+          "Verify your inventory cleanup cron only releases unpaid holds where hold_expires_at < NOW() ({{invoice_expiry:+2,num}}m), never racing an invoice at minute {{invoice_expiry:-1,num}}.",
       },
       {
         step_number: 3,
@@ -1219,14 +1219,14 @@ Your fulfillment service can **immediately** allocate a license key from your po
 
 Build a clean \`late_payment_review\` state for expired invoices: if support or reconciliation detects a late Direct P2P receipt in your \`0x\` wallet, check current live stock—if \`available_stock > 0\`, fulfill the order manually; if sold out, issue an instant on-chain USDC refund or store credit voucher following [Guide #10's Refund Policy SOP](/guides/chargeback-free-digital-goods-refund-policy).`,
         verification:
-          "Document your store's 30-minute checkout timer clearly beneath the QR code ('Send from a self-custody wallet within 30:00; avoid slow CEX withdrawal queues on time-limited drops').",
+          "Document your store's {{invoice_expiry,adj}} checkout timer clearly beneath the QR code ('Send from a self-custody wallet within {{invoice_expiry,num}}:00; avoid slow CEX withdrawal queues on time-limited drops').",
       },
       {
         step_number: 6,
         title: "Reconcile Daily Ledger Totals Against ERP / Warehouse Shipments",
-        body_markdown: `Export your Payvify accounting CSV (from \`/dashboard\` -> **Net Income & Accounting Ledger**) or sync \`invoice_id\`, \`pay_amount\`, \`fee_amount\` (\`0.5%\`), \`merchant_amount\` (\`99.5%\`), \`network\`, and \`tx_hash\` straight into NetSuite, Xero, or your warehouse WMS so finance teams match every shipped parcel and digital license to an immutable block explorer receipt.`,
+        body_markdown: `Export your Payvify accounting CSV (from \`/dashboard\` -> **Net Income & Accounting Ledger**) or sync \`invoice_id\`, \`pay_amount\`, \`fee_amount\` (\`{{fee_percent}}\`), \`merchant_amount\` (\`{{net_percent}}\`), \`network\`, and \`tx_hash\` straight into NetSuite, Xero, or your warehouse WMS so finance teams match every shipped parcel and digital license to an immutable block explorer receipt.`,
         verification:
-          "Cross-check 3 test headless orders against your /dashboard CSV export to confirm 1:1 matching across order_id, gross USD, 0.5% fee, 99.5% net wallet receipt, and tx_hash.",
+          "Cross-check 3 test headless orders against your /dashboard CSV export to confirm 1:1 matching across order_id, gross USD, {{fee_percent}} fee, {{net_percent}} net wallet receipt, and tx_hash.",
       },
     ],
     deep_dive_markdown: `## Headless Cart Edge-Case & Reconciliation Matrix
@@ -1235,10 +1235,10 @@ Production e-commerce engineering comes down to handling non-happy-path buyer be
 
 | Buyer Scenario | Settlement Mode | On-Chain Reality | Automated Headless Storefront Response |
 | :--- | :--- | :--- | :--- |
-| **Exact Payment Within 30m** | \`router_split\` or \`direct_p2p\` | 99.5% in merchant \`0x\` wallet | Webhook marks \`paid\`, commits reserved stock, delivers license/WMS ticket |
+| **Exact Payment Within {{invoice_expiry,num}}m** | \`router_split\` or \`direct_p2p\` | {{net_percent}} in merchant \`0x\` wallet | Webhook marks \`paid\`, commits reserved stock, delivers license/WMS ticket |
 | **Cart Edited in Tab B Pre-Payment** | Either | No payment sent yet | Invalidate stale \`payvify_invoice_id\`; mint new invoice with updated \`cart_hash\` |
-| **Abandoned Checkout (>32m)** | Either | \$0 sent; zero gas spent | Invoice transitions to \`expired\`; cron releases \`reserved_stock\` cleanly |
-| **Slow CEX Withdrawal Arrives at Min 42** | \`direct_p2p\` | Funds arrived in merchant \`0x\` wallet | Flag order \`late_settlement\`; auto-fulfill if stock remains or trigger [Guide #10](/guides/chargeback-free-digital-goods-refund-policy) refund |
+| **Abandoned Checkout (>{{invoice_expiry:+2,num}}m)** | Either | \$0 sent; zero gas spent | Invoice transitions to \`expired\`; cron releases \`reserved_stock\` cleanly |
+| **Slow CEX Withdrawal Arrives at Min {{invoice_expiry:+12,num}}** | \`direct_p2p\` | Funds arrived in merchant \`0x\` wallet | Flag order \`late_settlement\`; auto-fulfill if stock remains or trigger [Guide #10](/guides/chargeback-free-digital-goods-refund-policy) refund |
 | **Manual Buyer Underpayment (CEX Fee Deducted)** | \`direct_p2p\` | Partial USDC arrived in \`0x\` wallet | Hold fulfillment; notify buyer to send exact shortfall or refund net received minus \$0.01 L2 gas |
 
 ### Multi-Currency Display With Deterministic Stablecoin Settlement

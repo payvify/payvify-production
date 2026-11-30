@@ -26,7 +26,23 @@ export type PageIssueKind =
   | "hreflang"
   | "headings"
   | "image-alt"
-  | "email-rewrite";
+  | "email-rewrite"
+  | "settings-token";
+
+/**
+ * A settings token written by the site ("{{fee_percent}}", "{{blocks:base,adj}}"),
+ * valid or not, that reached the page raw. The names are the ones
+ * src/lib/settings-text.ts renders; Liquid and Handlebars variables in code
+ * samples ("{{ order.total }}", with spaces) are not matched.
+ */
+const SETTINGS_TOKEN_NAMES =
+  "fee_percent|net_percent|fee_bps|net_bps|fee_limit|fee_limit_sales|wl_surcharge|wl_free_threshold|wl_total_percent|invoice_expiry|min_invoice|max_invoice|affiliate_share|affiliate_min_payout|network_count|coin_count|rail_count|confirmations|blocks|wait|fee_of|net_of|fee_units|net_units|wl_fee_of|wl_total_of|wl_months|affiliate_of|coin_list|network_list";
+const RAW_SETTINGS_TOKEN = new RegExp(`\\{\\{(?:${SETTINGS_TOKEN_NAMES})(?=[:,}])[^{}\\s]{0,80}?\\}\\}`, "g");
+
+/** Every raw settings token in the HTML (see RAW_SETTINGS_TOKEN). */
+export function rawSettingsTokens(html: string): string[] {
+  return html.includes("{{") ? [...html.matchAll(RAW_SETTINGS_TOKEN)].map((m) => m[0]) : [];
+}
 
 export interface PageIssue {
   kind: PageIssueKind;
@@ -213,6 +229,10 @@ export function auditHtml(pageUrl: string, html: string, options: AuditOptions =
   if (jump) issue("headings", `heading levels skip from <h${jump.from}> to <h${jump.to}>`);
   if (imagesWithoutAlt) issue("image-alt", `${imagesWithoutAlt} image(s) without an alt attribute`);
   if (/cdn-cgi\/l\/email-protection/i.test(html)) issue("email-rewrite", "a Cloudflare email-protection link (the address was rewritten)");
+  const rawTokens = rawSettingsTokens(html);
+  if (rawTokens.length) {
+    issue("settings-token", `${rawTokens.length} settings token(s) shown raw: ${[...new Set(rawTokens)].slice(0, 5).join(", ")}`);
+  }
   return {
     title,
     description,

@@ -24,7 +24,7 @@ export const SEED_BLOG_LOT_2_PART_2: SeedBlogLot1Article[] = [
     key_takeaways: [
       "Every historical custodial exchange and payment-facilitator failure shared one structural root cause: commingled omnibus accounts where merchant operating balances became unsecured general creditor claims overnight.",
       "Even solvent custodial gateways expose merchants to weekend banking outages, sudden banking-partner migrations, and automated velocity withdrawal freezes lasting 30 to 180 days.",
-      "Atomic smart-contract routing via PayvifyRouter.sol enforces a mathematical $0.00 balance-at-risk invariant: 99.5% of every buyer payment arrives directly inside the merchant's own hardware or Safe multisig wallet in the exact settlement block.",
+      "Atomic smart-contract routing via PayvifyRouter.sol enforces a mathematical $0.00 balance-at-risk invariant: {{net_percent}} of every buyer payment arrives directly inside the merchant's own hardware or Safe multisig wallet in the exact settlement block.",
       "Separating payment indexing software from asset custody ensures that even if an indexing server experienced downtime, 100% of historical merchant funds remain untouched on-chain under the merchant's exclusive cryptographic control.",
     ],
     faqs: [
@@ -41,7 +41,7 @@ export const SEED_BLOG_LOT_2_PART_2: SeedBlogLot1Article[] = [
       {
         question: "Does PayvifyRouter.sol contain an admin upgrade proxy or emergency withdrawal function?",
         answer:
-          "PayvifyRouter.sol is engineered without upgradeable proxy storage traps or balance-sweeping functions because no merchant balances are ever stored in the contract. The contract routes 99.5% to the merchant address and 0.5% to the treasury address atomically within processPayment(), capped by the immutable constant MAX_FEE_BPS = 500.",
+          "PayvifyRouter.sol is engineered without upgradeable proxy storage traps or balance-sweeping functions because no merchant balances are ever stored in the contract. The contract routes {{net_percent}} to the merchant address and {{fee_percent}} to the treasury address atomically within processPayment(), capped by the immutable constant MAX_FEE_BPS = 500.",
       },
       {
         question: "How can a multi-founder company avoid single-person key loss in self-custody?",
@@ -110,7 +110,7 @@ Let us quantify **Balance-at-Risk (\`BaR\`)**—the dollar value of merchant wor
 | **Total Working Capital at Counterparty Risk** | **$48,000 – $56,000** | **$28,000 – $38,000** | **$0.00** |
 | **Processor Hot-Wallet Breach Impact** | Banking partner freeze exposure | Direct loss / withdrawal suspension | **Zero impact on settled merchant wallet** |
 | **Gateway Dashboard Maintenance Impact** | Payouts delayed until portal recovers | Withdrawals inaccessible | **Funds remain 100% accessible on-chain** |
-| **Processing & Sweep Cost** | \`2.9%–5.4%\` + wire fees | \`1.0%–1.5%\` + network sweep markups | **Flat \`0.50%\` atomic split, \`$0\` sweep fee** |
+| **Processing & Sweep Cost** | \`2.9%–5.4%\` + wire fees | \`1.0%–1.5%\` + network sweep markups | **Flat \`{{fee_percent,dp2}}\` atomic split, \`$0\` sweep fee** |
 
 Over a 12-month operating cycle, eliminating a $35,000–$50,000 trapped custodial float frees an entire extra engineering hire or paid-acquisition budget—without borrowing a dollar of venture debt or credit-line interest.
 
@@ -119,9 +119,9 @@ Over a 12-month operating cycle, eliminating a $35,000–$50,000 trapped custodi
 How does [Payvify's smart contract architecture](/security) process thousands of invoices across [Base](/networks/base), [Polygon](/networks/polygon), [Arbitrum One](/networks/arbitrum), and [BNB Smart Chain](/networks/bnb-chain) while holding \`$0.00\` in merchant funds? By enforcing strict **atomic execution** inside \`PayvifyRouter.sol\` (audited OpenZeppelin v5 \`ReentrancyGuard\` + \`SafeERC20\`, detailed in our [Atomic Split Smart Contract Architecture Guide](/guides/payvify-router-atomic-split-smart-contract-architecture)):
 
 1. **Single-Block Atomic Split:** When a buyer approves and executes \`processPayment()\` for a \`1,000.00 USDC\` invoice, the EVM executes two deterministic \`safeTransferFrom\` instructions inside the exact same transaction:
-   - \`995.00 USDC\` (\`99.50%\`) transfers directly from \`buyerAddress -> merchantPayoutWallet\`.
-   - \`5.00 USDC\` (\`0.50%\`) transfers directly from \`buyerAddress -> protocolTreasury\`.
-2. **All-or-Nothing Revert Semantics:** Because EVM transactions are atomic, there is no intermediate state in which the buyer's tokens sit inside \`PayvifyRouter.sol\` waiting for a second cron job or admin signature. Either \`995.00 USDC\` lands in your wallet in that exact block (~1.8 seconds on Base), or the entire transaction reverts cleanly.
+   - \`{{net_units:1000,dp2}} USDC\` (\`{{net_percent,dp2}}\`) transfers directly from \`buyerAddress -> merchantPayoutWallet\`.
+   - \`{{fee_units:1000,dp2}} USDC\` (\`{{fee_percent,dp2}}\`) transfers directly from \`buyerAddress -> protocolTreasury\`.
+2. **All-or-Nothing Revert Semantics:** Because EVM transactions are atomic, there is no intermediate state in which the buyer's tokens sit inside \`PayvifyRouter.sol\` waiting for a second cron job or admin signature. Either \`{{net_units:1000,dp2}} USDC\` lands in your wallet in that exact block (~1.8 seconds on Base), or the entire transaction reverts cleanly.
 3. **Zero Custodial Attack Surface:** Because \`PayvifyRouter.sol\` holds zero ERC-20 balance at the end of every block, it presents **zero honeypot incentive** to smart-contract attackers. Even in a theoretical worst-case scenario where Payvify's web application servers were completely unreachable for 24 hours, every single historical dollar your business ever earned is already sitting safely inside your own Ledger hardware wallet or Safe multisig on the public blockchain.
 
 ## Designing a Failure-Proof Corporate Self-Custody Stack
@@ -138,7 +138,7 @@ To verify whether your company's current payment and treasury architecture could
 
 1. **The 72-Hour Portal Blackout Test:** If your primary payment gateway's web dashboard and withdrawal API returned \`HTTP 502\` for the next 72 hours, how much of your already-settled trailing 30-day revenue can your CFO still access and transfer independently? With a custodial gateway, the answer is \`$0.00\`. With Payvify's direct-to-wallet settlement on [Base](/networks/base) and [Arbitrum](/networks/arbitrum), the answer is **100% of every paid invoice**.
 2. **The Omnibus Legal-Title Audit:** Read Section 4 through Section 9 of your current processor's Terms of Service. Are unsettled balances held inside a commingled corporate operating account where your company ranks as an general unsecured creditor, or do tokens settle atomically into a \`0x\` address whose private keys your company exclusively controls?
-3. **The Velocity-Spike Simulation:** If an enterprise customer paid a \`$45,000\` annual contract today—ten times your average \`$4,500\` monthly ticket—would an automated risk rule quarantine those funds for 90 days pending manual underwriting? On-chain ERC-20 settlement through \`PayvifyRouter.sol\` processes a \`$45,000\` invoice with the exact same ~2-second deterministic finality and \`0.50%\` routing fee as a \`$45\` order.
+3. **The Velocity-Spike Simulation:** If an enterprise customer paid a \`$45,000\` annual contract today—ten times your average \`$4,500\` monthly ticket—would an automated risk rule quarantine those funds for 90 days pending manual underwriting? On-chain ERC-20 settlement through \`PayvifyRouter.sol\` processes a \`$45,000\` invoice with the exact same ~2-second deterministic finality and \`{{fee_percent,dp2}}\` routing fee as a \`$45\` order.
 4. **The Signer Continuity Drill:** Verify twice a year that your corporate 2-of-3 Safe multisig signers can execute a \`$1.00 USDC\` test transfer using secondary RPC endpoints from our [Multi-RPC status directory](/status), guaranteeing uninterrupted liquidity continuity under any market condition.`,
   },
   {
@@ -163,9 +163,9 @@ To verify whether your company's current payment and treasury architecture could
     ],
     key_takeaways: [
       "Accepting volatile assets like BTC or ETH creates two separate tax events on every invoice: ordinary gross income at receipt timestamp plus short-term capital gain or loss upon later conversion or vendor spend.",
-      "When a US-dollar business invoices $1,000.00 and settles in 1:1 pegged USDC ($995.00 net after 0.50% routing fee), cost basis equals $1.00 per token at both receipt and disposal—reducing realized FX/capital-gain variance to ~$0.00.",
+      "When a US-dollar business invoices $1,000.00 and settles in 1:1 pegged USDC ({{net_of:1000,dp2}} net after {{fee_percent,dp2}} routing fee), cost basis equals $1.00 per token at both receipt and disposal—reducing realized FX/capital-gain variance to ~$0.00.",
       "European businesses invoicing in euros achieve the exact same zero-variance bookkeeping by settling in MiCA-regulated EURC (1.00 EUR cost basis per token).",
-      "Payvify's structured CSV ledger exports capture gross USD invoice value, 0.50% deductible software routing fee, net settled tokens, UTC block timestamp, and explorer tx hash for 5-minute monthly ERP reconciliation.",
+      "Payvify's structured CSV ledger exports capture gross USD invoice value, {{fee_percent,dp2}} deductible software routing fee, net settled tokens, UTC block timestamp, and explorer tx hash for 5-minute monthly ERP reconciliation.",
     ],
     faqs: [
       {
@@ -176,7 +176,7 @@ To verify whether your company's current payment and treasury architecture could
       {
         question: "How is a $1,000 USDC invoice recorded in QuickBooks, Xero, or NetSuite?",
         answer:
-          "Under standard accrual or cash accounting, a $1,000.00 invoice paid via Payvify's 0.50% atomic router is recorded identically to a card or wire payment: $1,000.00 Gross Revenue, $5.00 Payment Processing Expense (deductible business fee), and $995.00 debited to your Digital Dollar (USDC) Treasury asset account, backed by the immutable on-chain transaction hash.",
+          "Under standard accrual or cash accounting, a $1,000.00 invoice paid via Payvify's {{fee_percent,dp2}} atomic router is recorded identically to a card or wire payment: $1,000.00 Gross Revenue, {{fee_of:1000,dp2}} Payment Processing Expense (deductible business fee), and {{net_of:1000,dp2}} debited to your Digital Dollar (USDC) Treasury asset account, backed by the immutable on-chain transaction hash.",
       },
       {
         question: "What if a buyer wants to pay with ETH, but our CFO wants zero price volatility?",
@@ -237,8 +237,8 @@ Whenever a business sells software or services for a digital asset, corporate ta
 
 Look at what happens across those two timestamps when comparing volatile crypto against \`1:1\` fiat-pegged USDC:
 - **Volatile Asset Scenario ([ETH](/accept/eth) without instant conversion):** You receive \`$2,000.00\` worth of ETH (\`0.625 ETH\` at \`$3,200/ETH\`) on November 3. On November 24, ETH trades at \`$3,520\` when you pay a contractor, creating a **$200.00 taxable short-term gain**; or ETH drops to \`$2,850\`, creating a **$218.75 realized capital loss** that eats directly into your operating software margin. Multiply that across 400 monthly WooCommerce orders and your ledger requires specialized crypto sub-ledger software.
-- **1:1 Pegged Stablecoin Scenario ([USDC](/accept/usdc) on [Base](/networks/base)):** You issue a \`$2,000.00\` invoice. Through \`PayvifyRouter.sol\`, your corporate wallet receives \`1,990.00 USDC\` (\`$2,000.00\` gross minus \`$10.00\` deductible \`0.50%\` routing fee) in ~2 seconds. Your cost basis per USDC is **\`$1.00\`**. Three weeks later, you redeem \`1,990.00 USDC\` 1:1 via Circle Mint or Coinbase Prime for **\`$1,990.00 USD\`**.
-  - \`Proceeds ($1,990.00) - Cost Basis ($1,990.00) = $0.00 Capital Gain / Loss.\`
+- **1:1 Pegged Stablecoin Scenario ([USDC](/accept/usdc) on [Base](/networks/base)):** You issue a \`$2,000.00\` invoice. Through \`PayvifyRouter.sol\`, your corporate wallet receives \`{{net_units:2000,dp2}} USDC\` (\`$2,000.00\` gross minus \`{{fee_of:2000,dp2}}\` deductible \`{{fee_percent,dp2}}\` routing fee) in ~2 seconds. Your cost basis per USDC is **\`$1.00\`**. Three weeks later, you redeem \`{{net_units:2000,dp2}} USDC\` 1:1 via Circle Mint or Coinbase Prime for **\`{{net_of:2000,dp2}} USD\`**.
+  - \`Proceeds ({{net_of:2000,dp2}}) - Cost Basis ({{net_of:2000,dp2}}) = $0.00 Capital Gain / Loss.\`
 
 By keeping \`FMV at Receipt == FMV at Redemption == $1.00\`, settling in native USDC (for USD books) or native EURC (for EUR books—see [Understanding Stablecoins](/guides/understanding-stablecoins-usdc-usdt-eurc)) collapses **90%+ of crypto tax-lot complexity** back into ordinary double-entry cash-equivalent bookkeeping.
 
@@ -249,7 +249,7 @@ By keeping \`FMV at Receipt == FMV at Redemption == $1.00\`, settling in native 
 | **Revenue Valuation at Receipt** | Requires minute-level spot-oracle lookup | Netted after opaque \`2.0%\` acquirer FX spread | **Exact \`1:1\` invoice face value (\`$1,000.00\`)** |
 | **Holding Period Treasury Variance** | High (\`+/- 5% to 25%\` monthly price swings) | Zero after settlement, but \`T+5\` transit FX lag | **Par \`1:1\` fiat reserve backing (\`~$0.00\` variance)** |
 | **Tax-Lot Disposal Tracking Burden** | Complex \`FIFO\` / \`Specific ID\` per spend | None, but complex payout-batch fee netting | **Near-zero variance (\`$1.00\` in / \`$1.00\` out)** |
-| **Deductible Fee Transparency** | Bundled network + spread markups | Blended interchange + dispute + FX deductions | **Explicit \`0.50%\` line item per invoice** |
+| **Deductible Fee Transparency** | Bundled network + spread markups | Blended interchange + dispute + FX deductions | **Explicit \`{{fee_percent,dp2}}\` line item per invoice** |
 | **Chargeback Reversal Journal Entries** | None | Frequent credit memos + \`$15–$25\` fee write-offs | **Zero chargebacks** (voluntary refunds only) |
 | **External Audit Verification** | Multi-chain UTXO / internal exchange CSVs | Dependent on processor portal exports | **1-click CSV + public EVM tx hash per row** |
 
@@ -258,10 +258,10 @@ By keeping \`FMV at Receipt == FMV at Redemption == $1.00\`, settling in native 
 Setting up your chart of accounts for non-custodial stablecoin settlement takes less than ten minutes, as detailed step-by-step in our [Crypto Bookkeeping, CSV Ledgers & Tax Readiness Playbook](/guides/crypto-bookkeeping-csv-ledgers-tax-readiness):
 
 1. **Create a Dedicated Digital-Dollar Asset Account:** Add a balance-sheet current asset account (for example, \`1050 - Corporate Safe Treasury (USDC - Base)\`), distinct from personal wallets and distinct from operational gas-fee wallets.
-2. **Book Gross Revenue & Explicit Processing Expense:** Never book only the \`99.5%\` net deposit as gross sales—doing so understates both top-line revenue and deductible software expenses, and mismatches VAT/sales-taxable gross amounts. For a \`$1,000.00\` SaaS or [freelance invoice](/solutions/freelancers):
+2. **Book Gross Revenue & Explicit Processing Expense:** Never book only the \`{{net_percent}}\` net deposit as gross sales—doing so understates both top-line revenue and deductible software expenses, and mismatches VAT/sales-taxable gross amounts. For a \`$1,000.00\` SaaS or [freelance invoice](/solutions/freelancers):
    - **Credit** \`4000 - Sales / SaaS Revenue\`: \`$1,000.00\`
-   - **Debit** \`1050 - Corporate Safe Treasury (USDC)\`: \`$995.00\`
-   - **Debit** \`6120 - Payment Routing & Software Fees\`: \`$5.00\`
+   - **Debit** \`1050 - Corporate Safe Treasury (USDC)\`: \`{{net_of:1000,dp2}}\`
+   - **Debit** \`6120 - Payment Routing & Software Fees\`: \`{{fee_of:1000,dp2}}\`
 3. **Attach Cryptographic Audit Evidence Automatically:** Payvify's \`/dashboard\` CSV export outputs one clean row per settled invoice containing \`invoice_id\`, \`order_id\`, \`paid_at (UTC)\`, \`gross_amount\`, \`platform_fee\`, \`net_received\`, \`currency\`, \`network\`, \`payer_wallet\`, and \`tx_explorer_url\`.
 
 ## What About Gas Fees on Outbound Sweeps?
@@ -309,7 +309,7 @@ Controllers transitioning from multi-currency credit card batch payouts—where 
       {
         question: "Does accepting USDC or EURC change whether I have to charge VAT or GST on my product?",
         answer:
-          "No. Indirect taxes (EU VAT, UK VAT, Australian/Singaporean/Canadian GST, US state sales tax) follow the underlying supply—such as SaaS subscriptions, e-commerce goods, or consulting retainers—and the customer's tax residency. Changing the payment rail from credit cards to Payvify USDC simply lowers your payment fee to 0.50% without altering taxability.",
+          "No. Indirect taxes (EU VAT, UK VAT, Australian/Singaporean/Canadian GST, US state sales tax) follow the underlying supply—such as SaaS subscriptions, e-commerce goods, or consulting retainers—and the customer's tax residency. Changing the payment rail from credit cards to Payvify USDC simply lowers your payment fee to {{fee_percent,dp2}} without altering taxability.",
       },
       {
         question: "Is there an additional VAT charge on the transfer of USDC or EURC itself?",
@@ -392,11 +392,11 @@ For B2B transactions relying on intra-EU Reverse Charge or zero-rated export of 
 Under Article 230 of the EU VAT Directive (and equivalent UK HMRC rules), an invoice may be billed and settled in any currency or token, **provided that any positive VAT amount payable is also stated in the national currency** of the taxing Member State using the official daily reference exchange rate (such as the European Central Bank \`ECB\` daily rate) on the date the tax point occurs.
 - **Pro Tip for European Merchants:** Billing Eurozone customers directly in \`EUR\` and settling 1:1 in **[EURC](/accept/eurc)** eliminates the ECB USD/EUR daily rate lookup entirely, because \`1.00 EUR == 1.00 EURC\` at par.
 
-### 4. Gross-to-Net Accounting Integrity (Never Net the 0.5% Fee Against VAT)
+### 4. Gross-to-Net Accounting Integrity (Never Net the {{fee_percent}} Fee Against VAT)
 Suppose you sell a digital software license to a domestic consumer for **\`$100.00 + $20.00 (20% VAT) = $120.00 Gross\`**.
 - The buyer pays **\`120.00 USDC\`** at checkout.
-- \`PayvifyRouter.sol\` routes **\`119.40 USDC\`** (\`99.50%\`) directly to your wallet and **\`0.60 USDC\`** (\`0.50%\`) to the protocol fee address.
-- On your VAT return, the **output VAT collected is still \`$20.00\`** on a \`$100.00\` net taxable supply—*not* \`20%\` of \`$119.40\`. The \`$0.60\` Payvify fee is recorded separately as an overhead software/payment processing expense on your corporate income statement.
+- \`PayvifyRouter.sol\` routes **\`{{net_units:120,dp2}} USDC\`** (\`{{net_percent,dp2}}\`) directly to your wallet and **\`{{fee_units:120,dp2}} USDC\`** (\`{{fee_percent,dp2}}\`) to the protocol fee address.
+- On your VAT return, the **output VAT collected is still \`$20.00\`** on a \`$100.00\` net taxable supply—*not* \`20%\` of \`{{net_of:120}}\`. The \`{{fee_of:120}}\` Payvify fee is recorded separately as an overhead software/payment processing expense on your corporate income statement.
 
 ## Automating Cart Tax + Non-Custodial Checkout Together
 
@@ -442,7 +442,7 @@ Because blockchain transfers eliminate involuntary bank chargebacks, every custo
       "Cross-border card authorization rates for buyers in Brazil, Argentina, Mexico, Nigeria, Vietnam, Indonesia, Pakistan, and Turkey frequently drop to 65%–82%—meaning up to 1 in 3 solvent customers with funds in their account are falsely declined.",
       "Local card-issuing banks block international USD recurring SaaS and digital purchases due to blunt BIN-country fraud heuristics, foreign-currency card caps, and punitive sovereign FX taxes.",
       "Across LATAM, APAC, MENA, and Sub-Saharan Africa, tens of millions of tech workers, agencies, and SMBs already hold liquid USDT and USDC natively on BNB Smart Chain, Polygon, Arbitrum, and Base as their primary digital-dollar operating account.",
-      "Adding a parallel 0.50% non-custodial USDC/USDT option recovers 15%–28% of otherwise-declined international checkout attempts with ~2-second finality and zero cross-border FX surcharges.",
+      "Adding a parallel {{fee_percent,dp2}} non-custodial USDC/USDT option recovers 15%–28% of otherwise-declined international checkout attempts with ~2-second finality and zero cross-border FX surcharges.",
     ],
     faqs: [
       {
@@ -525,10 +525,10 @@ When a buyer in Southeast Asia or Latin America pays a European merchant whose g
 
 | Global Buyer Corridor | Typical Cross-Border Card Auth Rate | Buyer + Merchant Combined FX & Card Drag | Dominant Local Stablecoin & Rail Preference | Payvify Non-Custodial Settlement |
 | :--- | :---: | :---: | :--- | :---: |
-| **Latin America (Brazil, Argentina, Mexico, Colombia)** | \`68% – 81%\` | \`5.5% – 12.0%+\` (plus local card FX taxes) | **[USDT](/accept/usdt) & [USDC](/accept/usdc)** on [Polygon](/networks/polygon) & [BNB Chain](/networks/bnb-chain) | **\`99.5%\` net in ~2s (\`0%\` false declines)** |
-| **Southeast & South Asia (Vietnam, Indonesia, PH)** | \`66% – 78%\` | \`5.0% – 8.5%\` | **[USDT](/accept/usdt) & [USDC](/accept/usdc)** on [BNB Chain](/networks/bnb-chain) & [Arbitrum](/networks/arbitrum) | **\`99.5%\` net in ~2s (\`<$0.01\` gas)** |
-| **MENA & Turkey (UAE, Saudi Arabia, Turkey, Egypt)** | \`72% – 84%\` | \`4.8% – 7.9%\` | **[USDT](/accept/usdt) & [USDC](/accept/usdc)** on [BNB Chain](/networks/bnb-chain) & [Base](/networks/base) | **\`99.5%\` net in ~2s (\`24/7\` settlement)** |
-| **Sub-Saharan Africa (Nigeria, Kenya, South Africa, Ghana)** | \`58% – 74%\` (USD card caps common) | \`6.5% – 11.0%+\` | **[USDT](/accept/usdt) & [USDC](/accept/usdc)** on [BNB Chain](/networks/bnb-chain) & [Polygon](/networks/polygon) | **\`99.5%\` net in ~2s (Direct QR or Wallet)** |
+| **Latin America (Brazil, Argentina, Mexico, Colombia)** | \`68% – 81%\` | \`5.5% – 12.0%+\` (plus local card FX taxes) | **[USDT](/accept/usdt) & [USDC](/accept/usdc)** on [Polygon](/networks/polygon) & [BNB Chain](/networks/bnb-chain) | **\`{{net_percent}}\` net in ~2s (\`0%\` false declines)** |
+| **Southeast & South Asia (Vietnam, Indonesia, PH)** | \`66% – 78%\` | \`5.0% – 8.5%\` | **[USDT](/accept/usdt) & [USDC](/accept/usdc)** on [BNB Chain](/networks/bnb-chain) & [Arbitrum](/networks/arbitrum) | **\`{{net_percent}}\` net in ~2s (\`<$0.01\` gas)** |
+| **MENA & Turkey (UAE, Saudi Arabia, Turkey, Egypt)** | \`72% – 84%\` | \`4.8% – 7.9%\` | **[USDT](/accept/usdt) & [USDC](/accept/usdc)** on [BNB Chain](/networks/bnb-chain) & [Base](/networks/base) | **\`{{net_percent}}\` net in ~2s (\`24/7\` settlement)** |
+| **Sub-Saharan Africa (Nigeria, Kenya, South Africa, Ghana)** | \`58% – 74%\` (USD card caps common) | \`6.5% – 11.0%+\` | **[USDT](/accept/usdt) & [USDC](/accept/usdc)** on [BNB Chain](/networks/bnb-chain) & [Polygon](/networks/polygon) | **\`{{net_percent}}\` net in ~2s (Direct QR or Wallet)** |
 
 ## Why Emerging-Market Customers Already Hold Liquid USDT and USDC
 

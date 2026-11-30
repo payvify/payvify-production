@@ -20,7 +20,7 @@ const article: VerticalArticleBody = {
   ],
   key_takeaways: [
     "Card payments for events carry disputes that can arrive after the show and payouts that processors often hold until it is over, which strains cash flow when deposits are due.",
-    "With Payvify, attendees pay from their own wallet straight to the organiser's payout address for a 0.5% fee, and the money is in that wallet once the payment confirms.",
+    "With Payvify, attendees pay from their own wallet straight to the organiser's payout address for a {{fee_percent}} fee, and the money is in that wallet once the payment confirms.",
     "Create one invoice per basket with the event, ticket type, quantity and an attendee reference in its metadata, hold the seats until the invoice expires, and issue tickets only from a verified invoice.paid webhook.",
     "Refunds are sent from the organiser's own wallet, and consumer rules on cancelled events, clear terms, total prices and resale still apply whatever the payment method.",
   ],
@@ -28,7 +28,7 @@ const article: VerticalArticleBody = {
     {
       question: "What happens to held seats if an attendee does not pay?",
       answer:
-        "Every invoice expires after a set window, 30 minutes by default, and the API response includes the exact expires_at time. Hold the seats until then and release them if the invoice is still unpaid. If a payment for a released basket arrives anyway, issue the tickets when capacity remains or refund it from your wallet.",
+        "Every invoice expires after a set window, {{invoice_expiry}} by default, and the API response includes the exact expires_at time. Hold the seats until then and release them if the invoice is still unpaid. If a payment for a released basket arrives anyway, issue the tickets when capacity remains or refund it from your wallet.",
     },
     {
       question: "Can a buyer reverse a crypto ticket payment after the event?",
@@ -97,7 +97,7 @@ A ticket is paid today for a service delivered later, and card rules are built a
 - **Disputes after the event.** Buyers can dispute a ticket for an event that was cancelled, changed or not as described, and some dispute after attending. A dispute can arrive long after the purchase.
 - **Stolen cards.** Fraudsters buy tickets with stolen cards to resell them, and the cardholder's dispute often arrives after the tickets have been used.
 - **Payout holds.** If an event is cancelled, the processor may end up funding refunds the organiser cannot pay. To limit that exposure, processors often hold payouts until after the event, keep a rolling reserve or cap monthly volume.
-- **Cost on every ticket.** The standard published online card rate is 2.9% + $0.30 per successful domestic transaction, and international cards and currency conversion often add more. On a $250 conference pass that is $7.55, against $1.25 for a 0.5% fee.
+- **Cost on every ticket.** The standard published online card rate is 2.9% + $0.30 per successful domestic transaction, and international cards and currency conversion often add more. On a $250 conference pass that is $7.55, against {{fee_of:250}} for a {{fee_percent}} fee.
 
 Bank transfers avoid disputes, but they are slow to match to orders and do not suit a buyer who decides the night before. The [crypto vs cards and wires comparison](/compare/crypto-vs-cards-and-wires) sets out the trade-offs.
 
@@ -119,14 +119,14 @@ Ticketing works much like [selling digital products](/solutions/digital-products
 
 | Area | Card processor | Custodial crypto gateway | Payvify |
 |---|---|---|---|
-| Fees | Percentage plus fixed fee per ticket | Percentage, sometimes plus conversion or withdrawal fees | 0.5% per payment, no monthly or setup fee |
+| Fees | Percentage plus fixed fee per ticket | Percentage, sometimes plus conversion or withdrawal fees | {{fee_percent}} per payment, no monthly or setup fee |
 | Who holds the money | Processor or bank, until payout | The gateway, as your balance | Nobody: attendees pay your wallet directly |
 | Disputes after the event | Possible, often months later | No card disputes | None: on-chain payments cannot be reversed |
 | When funds arrive | Often held until after the event | When you withdraw, or on a schedule | When the payment confirms |
 | Reserves | Common for future-dated sales | The balance can be frozen during reviews | No balance, so nothing to hold back |
 | Signup | Underwriting with business documents | Usually business verification | No identity documents |
 | Refunds | Through the processor, fee often kept | Often from the gateway balance | A new payment from your own wallet |
-| Branding | Varies by provider | Often the provider's own page | Optional white-label, +0.5% until $20,000 settled, then free |
+| Branding | Varies by provider | Often the provider's own page | Optional white-label, +{{wl_surcharge}} until {{wl_free_threshold}} settled, then free |
 
 ## Integration blueprint from basket to ticket
 
@@ -134,7 +134,7 @@ The [docs](/docs) list every field, and the [invoice lifecycle guide](/guides/re
 
 1. **Model the inventory.** Keep events, ticket types, prices in USD or EUR and capacity on your server, and give each checkout basket a unique id.
 2. **Hold seats and create the invoice.** Mark the seats as held, then call \`POST https://payvify.io/api/v1/invoices\` with the basket id as \`order_id\` and the ticket details in \`metadata\`. Save the returned \`invoice_id\` and \`expires_at\`.
-3. **Use expiry as the reservation window.** Invoices expire after a set window, 30 minutes by default. Hold the seats until \`expires_at\` and release them if the invoice is still unpaid. \`GET https://payvify.io/api/v1/invoices/<invoice_id>\` returns pending, confirming, paid or expired.
+3. **Use expiry as the reservation window.** Invoices expire after a set window, {{invoice_expiry}} by default. Hold the seats until \`expires_at\` and release them if the invoice is still unpaid. \`GET https://payvify.io/api/v1/invoices/<invoice_id>\` returns pending, confirming, paid or expired.
 4. **Issue tickets only from the webhook.** Verify \`X-Payvify-Signature\`, check that the event is \`invoice.paid\`, then create unique ticket codes for the basket. Payvify makes up to five delivery attempts, so issue once per \`invoice_id\`. The \`success_url\` redirect is for the attendee's screen, not for issuing tickets.
 5. **Plan for late payments.** A buyer can send funds just as the window closes, and an on-chain transfer cannot be recalled. If a paid notice arrives for seats you already released, issue the tickets when capacity remains, or refund the payment from your wallet.
 6. **Send tickets with the terms.** Email the ticket codes with the date, the venue, the refund policy and the resale rules.
@@ -167,11 +167,11 @@ Leave out \`currency\` and \`network\` and the attendee chooses on the payment p
 
 Stablecoins fit tickets best because their value tracks the currency of the price. Price in USD and accept [USDC](/accept/usdc) or USDT on Base, Polygon, Arbitrum One, BNB Smart Chain or Solana, where a $250 pass is paid as exactly 250 tokens, or price in EUR and accept [EURC](/accept/eurc) on Base or Solana. Either way there is no exchange rate between the price on the page and the coin the attendee sends, which also keeps your books simple.
 
-Speed matters with a 30-minute window and a queue at the door. By default EVM networks count a payment after 2 to 3 blocks, which takes seconds, and [Solana](/networks/solana) after a confirmed transaction, about a second. [Base](/networks/base) is a sensible default for both dollar and euro stablecoins. USDT on TRON counts after a solidified block, about a minute.
+Speed matters with {{invoice_expiry,adj,a}} window and a queue at the door. By default EVM networks count a payment after 2 to 3 blocks, which takes seconds, and [Solana](/networks/solana) after a confirmed transaction, about a second. [Base](/networks/base) is a sensible default for both dollar and euro stablecoins. USDT on TRON counts after a solidified block, about a minute.
 
 BTC, LTC, DOGE, ETH, POL, BNB, SOL and TRX are converted at the live rate when the attendee picks them. [Bitcoin](/networks/bitcoin) suits presales but is slow at the door, at about 10 minutes for one block. Litecoin takes about 5 minutes and Dogecoin about 6.
 
-Watch the fee balance before a big on-sale. On Bitcoin, Litecoin, Dogecoin and TRON, and for ETH, POL and BNB sent as native coins, the whole payment reaches you and the 0.5% fee is added to your fee balance. When it reaches {{fee_limit}}, those methods pause until you pay it in USDC or USDT from the dashboard, and they come back once that payment confirms. Selling {{fee_limit_sales}} of tickets for Bitcoin is enough to reach {{fee_limit}}. USDC and USDT on the router networks, and all Solana payments, take the fee in the same transaction and keep working.
+Watch the fee balance before a big on-sale. On Bitcoin, Litecoin, Dogecoin and TRON, and for ETH, POL and BNB sent as native coins, the whole payment reaches you and the {{fee_percent}} fee is added to your fee balance. When it reaches {{fee_limit}}, those methods pause until you pay it in USDC or USDT from the dashboard, and they come back once that payment confirms. Selling {{fee_limit_sales}} of tickets for Bitcoin is enough to reach {{fee_limit}}. USDC and USDT on the router networks, and all Solana payments, take the fee in the same transaction and keep working.
 
 ## Refunds, cancellations and attendee support
 
@@ -216,7 +216,7 @@ This article is general information, not legal or tax advice. Check the rules wi
 ## Next steps
 
 1. [Create an account](/register) and add a payout address for each network you plan to accept.
-2. Test with a real $1 invoice paid in USDC on Base or Solana: the network fee is usually under a cent and the 0.5% fee is half a cent, and the payment page, checks and webhook behave exactly as they will for attendees. Leave a second invoice unpaid to check that its seats are released when it expires.
+2. Test with a real $1 invoice paid in USDC on Base or Solana: the network fee is usually under a cent and the {{fee_percent}} fee is {{fee_of:1,cents}}, and the payment page, checks and webhook behave exactly as they will for attendees. Leave a second invoice unpaid to check that its seats are released when it expires.
 3. Build the webhook handler with the [signature verification guide](/guides/hmac-sha256-webhook-verification-security-guide).
 4. Publish your ticket terms, refund policy and resale rules before tickets go on sale.`,
 };

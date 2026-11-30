@@ -16,10 +16,14 @@ import {
   ACCEPT_TOKENS_DATA,
   ACCEPT_TOKEN_LIST,
   type AcceptTokenEntry,
+  type SupportedAssetNetworkRow,
 } from "@/lib/commercial/accept-data";
+import { coinPausedText, finalityForLiveCount, getLiveRails } from "@/lib/commercial/live-rails";
+import { NETWORKS_COMMERCIAL_DATA, type NetworkPageEntry } from "@/lib/commercial/networks-data";
 import { buildPageMetadata } from "@/lib/schema";
 import { applySettingsText, applySettingsTextDeep } from "@/lib/settings-text";
 import { getSettingsTextValues } from "@/lib/settings-text-server";
+import { PausedBadge, PausedNotice } from "@/components/commercial/PausedNotice";
 import { JsonLd } from "@/components/JsonLd";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { RevealOnScroll } from "@/components/RevealOnScroll";
@@ -28,19 +32,20 @@ import { SettlementLaneFigure } from "@/components/home/MoneyFlowSchematic";
 /**
  * Coins that settle one way on every network they use. USDT and EURC are
  * split on some networks and paid in full on others, so they get no diagram.
- * {{fee_limit}} is the fee balance limit set in the super admin (replaced
- * when the page renders, see settings-text.ts).
+ * {{fee_percent}}, {{net_percent}} and {{fee_limit}} are the fee and the fee
+ * balance limit set in the super admin (replaced when the page renders, see
+ * settings-text.ts).
  */
 const COIN_LANES: Partial<Record<AcceptTokenEntry["slug"], { kind: "split" | "direct"; text: string }>> = {
-  usdc: { kind: "split", text: "USDC is split on-chain on every network: one transaction sends 99.5% to your address and 0.5% to Payvify, through PayvifyRouter on the EVM networks and as two transfers in one Solana transaction." },
-  sol: { kind: "split", text: "SOL payments are split in a single Solana transaction: 99.5% to your address and 0.5% to Payvify, both or neither." },
-  btc: { kind: "direct", text: "An ordinary Bitcoin wallet can't split one payment between two recipients, so the whole amount goes to your address and Payvify adds its 0.5% to your fee balance. At {{fee_limit}}, Bitcoin payments pause until you pay the balance in USDC or USDT." },
-  eth: { kind: "direct", text: "PayvifyRouter moves tokens, not native coins, so an ETH payment on Base or Arbitrum One goes to your address in full and Payvify adds its 0.5% to your fee balance. At {{fee_limit}}, ETH payments pause until you pay the balance in USDC or USDT." },
-  pol: { kind: "direct", text: "PayvifyRouter moves tokens, not native coins, so a POL payment goes to your Polygon address in full and Payvify adds its 0.5% to your fee balance. At {{fee_limit}}, POL payments pause until you pay the balance in USDC or USDT." },
-  bnb: { kind: "direct", text: "PayvifyRouter moves tokens, not native coins, so a BNB payment goes to your BNB Smart Chain address in full and Payvify adds its 0.5% to your fee balance. At {{fee_limit}}, BNB payments pause until you pay the balance in USDC or USDT." },
-  ltc: { kind: "direct", text: "The whole Litecoin payment goes to your address and Payvify adds its 0.5% to your fee balance. At {{fee_limit}}, Litecoin payments pause until you pay the balance in USDC or USDT." },
-  doge: { kind: "direct", text: "The whole Dogecoin payment goes to your address and Payvify adds its 0.5% to your fee balance. At {{fee_limit}}, Dogecoin payments pause until you pay the balance in USDC or USDT." },
-  trx: { kind: "direct", text: "The whole TRX payment goes to your TRON address and Payvify adds its 0.5% to your fee balance. At {{fee_limit}}, TRON payments pause until you pay the balance in USDC or USDT." },
+  usdc: { kind: "split", text: "USDC is split on-chain on every network: one transaction sends {{net_percent}} to your address and {{fee_percent}} to Payvify, through PayvifyRouter on the EVM networks and as two transfers in one Solana transaction." },
+  sol: { kind: "split", text: "SOL payments are split in a single Solana transaction: {{net_percent}} to your address and {{fee_percent}} to Payvify, both or neither." },
+  btc: { kind: "direct", text: "An ordinary Bitcoin wallet can't split one payment between two recipients, so the whole amount goes to your address and Payvify adds its {{fee_percent}} to your fee balance. At {{fee_limit}}, Bitcoin payments pause until you pay the balance in USDC or USDT." },
+  eth: { kind: "direct", text: "PayvifyRouter moves tokens, not native coins, so an ETH payment on Base or Arbitrum One goes to your address in full and Payvify adds its {{fee_percent}} to your fee balance. At {{fee_limit}}, ETH payments pause until you pay the balance in USDC or USDT." },
+  pol: { kind: "direct", text: "PayvifyRouter moves tokens, not native coins, so a POL payment goes to your Polygon address in full and Payvify adds its {{fee_percent}} to your fee balance. At {{fee_limit}}, POL payments pause until you pay the balance in USDC or USDT." },
+  bnb: { kind: "direct", text: "PayvifyRouter moves tokens, not native coins, so a BNB payment goes to your BNB Smart Chain address in full and Payvify adds its {{fee_percent}} to your fee balance. At {{fee_limit}}, BNB payments pause until you pay the balance in USDC or USDT." },
+  ltc: { kind: "direct", text: "The whole Litecoin payment goes to your address and Payvify adds its {{fee_percent}} to your fee balance. At {{fee_limit}}, Litecoin payments pause until you pay the balance in USDC or USDT." },
+  doge: { kind: "direct", text: "The whole Dogecoin payment goes to your address and Payvify adds its {{fee_percent}} to your fee balance. At {{fee_limit}}, Dogecoin payments pause until you pay the balance in USDC or USDT." },
+  trx: { kind: "direct", text: "The whole TRX payment goes to your TRON address and Payvify adds its {{fee_percent}} to your fee balance. At {{fee_limit}}, TRON payments pause until you pay the balance in USDC or USDT." },
 };
 
 /** "an ETH payment", "a USDC payment": symbols read letter by letter that start with a vowel sound. */
@@ -53,11 +58,17 @@ function coinLabel(entry: Pick<AcceptTokenEntry, "symbol" | "name">): string {
   return entry.name === entry.symbol ? entry.symbol : `${entry.symbol} (${entry.name})`;
 }
 
+/** The network key behind a row of the networks table ("bnb-chain" is bsc). */
+function rowNetworkKey(row: Pick<SupportedAssetNetworkRow, "chainSlug">): NetworkPageEntry["internalChainKey"] | null {
+  return row.chainSlug ? NETWORKS_COMMERCIAL_DATA[row.chainSlug as NetworkPageEntry["slug"]]?.internalChainKey ?? null : null;
+}
+
 export const dynamicParams = false;
 
 /**
- * Rendered on each request: the page quotes the super admin settings (the fee
- * balance limit), read from the database, which a build never touches.
+ * Rendered on each request: the page quotes the super admin settings (the
+ * fee, the fee balance limit, confirmations, the networks and coins switched
+ * on), read from the database, which a build never touches.
  */
 export const dynamic = "force-dynamic";
 
@@ -96,9 +107,10 @@ export async function generateMetadata({
 }
 
 /**
- * The text quotes the fee balance limit as the {{fee_limit}} token, replaced
- * here with the limit set in the super admin, in the page and in its
- * structured data.
+ * The text quotes super admin settings as tokens ({{fee_percent}},
+ * {{fee_limit}}, {{confirmations:polygon,noun}}, ...), replaced here with the
+ * current values, in the page and in its structured data. A coin the admin
+ * switched off, on one network or on all of them, is shown as paused.
  */
 export default async function AcceptTokenPage({
   params,
@@ -110,22 +122,35 @@ export default async function AcceptTokenPage({
   if (!rawEntry) {
     notFound();
   }
-  const settingsText = await getSettingsTextValues();
+  const [settingsText, rails] = await Promise.all([getSettingsTextValues(), getLiveRails()]);
   const entry = applySettingsTextDeep(rawEntry, settingsText);
   const rawLane = COIN_LANES[entry.slug];
   const lane = rawLane ? { kind: rawLane.kind, text: applySettingsText(rawLane.text, settingsText) } : undefined;
 
+  /** Whether customers can pay in this coin on a row's network now (rows without a network page count as on). */
+  const rowOn = (row: Pick<SupportedAssetNetworkRow, "chainSlug">) => {
+    const key = rowNetworkKey(row);
+    return key === null || rails.pairOn(key, entry.symbol);
+  };
+  const coinPaused = !entry.supportedNetworks.some(rowOn);
+  const pausedText = coinPausedText(
+    entry.symbol,
+    entry.supportedNetworks.map((row) => ({ name: row.network, key: rowNetworkKey(row) })),
+    rails
+  );
+
   const vol = entry.sampleMonthlyVolumeUsd;
   const txCount = Math.round(vol / 100);
   const cardCost = Math.round(vol * 0.029 + txCount * 0.3);
-  const payvifyCost = Math.round(vol * 0.005);
-  const annualSaved = (cardCost - payvifyCost) * 12;
+  const payvifyCost = Math.round((vol * settingsText.feePercent) / 100);
+  const annualSaved = Math.max(0, (cardCost - payvifyCost) * 12);
 
   return (
     <>
       <JsonLd
         includeSoftwareApp
-        feePercent={0.5}
+        feePercent={settingsText.feePercent}
+        settingsText={settingsText}
         service={{
           name: `Accept ${coinLabel(entry)} Non-Custodial Payment Gateway`,
           description: entry.metaDescription,
@@ -158,12 +183,14 @@ export default async function AcceptTokenPage({
             {entry.heroSubtitle}
           </p>
 
+          {pausedText && <PausedNotice text={pausedText} tourId="coin-paused-notice" />}
+
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <Link
               href="/register"
               className="btn-primary-fintech px-5 py-3 rounded-xl text-sm"
             >
-              <span>Start Accepting {entry.symbol}</span>
+              <span>{coinPaused ? "Create Merchant Account" : `Start Accepting ${entry.symbol}`}</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Link>
             <Link
@@ -190,7 +217,7 @@ export default async function AcceptTokenPage({
             <div className="p-4 rounded-2xl surface-card">
               <div className="text-xs text-slate-400">Protocol Routing Fee</div>
               <div className="text-lg font-extrabold font-mono tabular-metric text-white mt-0.5">
-                0.50% ($0/mo)
+                {applySettingsText("{{fee_percent,dp2}} ($0/mo)", settingsText)}
               </div>
             </div>
           </div>
@@ -243,7 +270,7 @@ export default async function AcceptTokenPage({
               <SettlementLaneFigure
                 kind={lane.kind}
                 coin={entry.symbol}
-                feePercent={0.5}
+                feePercent={settingsText.feePercent}
                 feeLimitUsd={settingsText.feeLimitUsd}
               />
             </div>
@@ -282,40 +309,44 @@ export default async function AcceptTokenPage({
                 </tr>
               </thead>
               <tbody>
-                {entry.supportedNetworks.map((net) => (
-                  <tr key={net.network}>
-                    <th scope="row">
-                      {net.chainSlug ? (
-                        <Link
-                          href={`/networks/${net.chainSlug}`}
-                          className="text-emerald-400 hover:underline"
-                        >
-                          {net.network}
-                        </Link>
-                      ) : (
-                        net.network
-                      )}
-                    </th>
-                    <td data-label="Chain ID" className="font-mono text-xs">
-                      {net.chainId}
-                    </td>
-                    <td data-label="Decimals" className="font-mono text-xs">
-                      {net.decimals}
-                    </td>
-                    <td data-label="Finality" className="font-mono text-xs">
-                      {net.finality}
-                    </td>
-                    <td
-                      data-label="Avg Gas"
-                      className="font-mono text-xs text-emerald-300"
-                    >
-                      {net.avgGas}
-                    </td>
-                    <td data-label="Contract" className="font-mono text-xs">
-                      {net.contractNote}
-                    </td>
-                  </tr>
-                ))}
+                {entry.supportedNetworks.map((net) => {
+                  const key = rowNetworkKey(net);
+                  return (
+                    <tr key={net.network}>
+                      <th scope="row">
+                        {net.chainSlug ? (
+                          <Link
+                            href={`/networks/${net.chainSlug}`}
+                            className="text-emerald-400 hover:underline"
+                          >
+                            {net.network}
+                          </Link>
+                        ) : (
+                          net.network
+                        )}
+                        {!rowOn(net) && <PausedBadge />}
+                      </th>
+                      <td data-label="Chain ID" className="font-mono text-xs">
+                        {net.chainId}
+                      </td>
+                      <td data-label="Decimals" className="font-mono text-xs">
+                        {net.decimals}
+                      </td>
+                      <td data-label="Finality" className="font-mono text-xs">
+                        {key ? finalityForLiveCount(net.finality, key, settingsText) : net.finality}
+                      </td>
+                      <td
+                        data-label="Avg Gas"
+                        className="font-mono text-xs text-emerald-300"
+                      >
+                        {net.avgGas}
+                      </td>
+                      <td data-label="Contract" className="font-mono text-xs">
+                        {net.contractNote}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -428,7 +459,7 @@ export default async function AcceptTokenPage({
                   </span>
                 </div>
                 <div className="flex justify-between py-2 border-b border-slate-800/80 text-white font-semibold">
-                  <span>Payvify {entry.symbol} (0.5%):</span>
+                  <span>{applySettingsText(`Payvify ${entry.symbol} ({{fee_percent}}):`, settingsText)}</span>
                   <span className="font-mono text-emerald-400">
                     ${payvifyCost.toLocaleString("en-US")}/mo
                   </span>
@@ -470,7 +501,7 @@ export default async function AcceptTokenPage({
                   : "bg-carbon-900 border-slate-800 text-slate-300 hover:text-white"
               }`}
             >
-              Accept {other.symbol}
+              {rails.coinOn(other.symbol) ? `Accept ${other.symbol}` : `Accept ${other.symbol} (paused)`}
             </Link>
           ))}
         </section>

@@ -11,7 +11,10 @@ import {
 import { listCustomerRailOptions, serializeInvoicePublic } from "@/lib/invoices";
 import { isRailLocked } from "@/lib/invoice-rail";
 import { RailSelector } from "@/components/RailSelector";
-import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
+import { LOCALE_COOKIE_NAME, resolveLocale } from "@/i18n";
+import { getSettingsDictionary } from "@/i18n/server";
+import { applySettingsText } from "@/lib/settings-text";
+import { getSettingsTextValues } from "@/lib/settings-text-server";
 import {
   CheckoutClient,
   type CheckoutInvoiceData,
@@ -63,7 +66,7 @@ export default async function HostedCheckoutPage({
 
   const cookieStore = await cookies();
   const locale = resolveLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
-  const dict = getDictionary(locale);
+  const dict = await getSettingsDictionary(locale);
 
   // The merchant left the network and coin to the customer, who has not chosen yet.
   if (!isRailLocked(invoice)) {
@@ -115,8 +118,10 @@ export default async function HostedCheckoutPage({
           dict={dict}
           branding={branding}
           verifyingAdHtml={
+            // Replaced here, so a settings token the admin wrote in the slot
+            // never travels raw in the page data.
             !branding && verifyingSlot && Number(verifyingSlot.is_enabled) === 1
-              ? verifyingSlot.html_code
+              ? applySettingsText(verifyingSlot.html_code, await getSettingsTextValues())
               : null
           }
           verifyingAdRequiresConsent={

@@ -12,7 +12,7 @@ import {
   correctContentText,
 } from "../src/lib/content-corrections";
 import { VERTICAL_ARTICLES, VERTICAL_GUIDES } from "../src/lib/content-verticals";
-import { applySettingsText } from "../src/lib/settings-text";
+import { applySettingsText, parseSettingsToken } from "../src/lib/settings-text";
 import { en } from "../src/i18n/en";
 import { SEED_ARTICLES_PART_1 } from "../src/lib/seed-articles-part1";
 import { SEED_ARTICLES_PART_2 } from "../src/lib/seed-articles-part2";
@@ -273,7 +273,8 @@ const PLUGIN_AND_API_CASES: Array<[string, string]> = [
   ],
   [
     "While Payvify supports all four production mainnets simultaneously, choosing a smart default",
-    "While Payvify accepts payments on all nine of its networks at the same time, choosing a smart default",
+    // The count follows the networks switched on in the super admin ("nine" with all on).
+    "While Payvify accepts payments on all {{network_count,word}} of its networks at the same time, choosing a smart default",
   ],
   [
     "benchmarks real-world payment execution parameters across all four production mainnets supported natively in Payvify's [canonical token whitelist](/security):",
@@ -583,7 +584,7 @@ const FEE_LIMIT_CASES: Array<[string, string]> = [
   [
     // The fee one sale adds is true at any limit and stays.
     "- **The fee balance has a $5 limit.** It collects the white-label surcharge, plus the 0.5% on Bitcoin, Litecoin, Dogecoin and TRON payments and on ETH, POL and BNB sent as native coins. At 0.5%, every $1,000 of white-label payments adds $5.",
-    "- **The fee balance has a {{fee_limit}} limit.** It collects the white-label surcharge, plus the 0.5% on Bitcoin, Litecoin, Dogecoin and TRON payments and on ETH, POL and BNB sent as native coins. At 0.5%, every $1,000 of white-label payments adds $5.",
+    "- **The fee balance has {{fee_limit,a}} limit.** It collects the white-label surcharge, plus the 0.5% on Bitcoin, Litecoin, Dogecoin and TRON payments and on ETH, POL and BNB sent as native coins. At 0.5%, every $1,000 of white-label payments adds $5.",
   ],
   [
     "Payments on Bitcoin, Litecoin, Dogecoin and TRON, and ETH, POL and BNB sent as native coins, add the 0.5% fee to your fee balance, and those methods pause when it reaches $5 until you pay it in USDC or USDT.",
@@ -659,15 +660,22 @@ test("the corrected fee limit text keeps JSON columns valid", () => {
   assert.ok(!JSON.parse(applySettingsText(change.corrected, { feeLimitUsd: 150, feePercent: 0.5 }))[0].answer.includes("{{"));
 });
 
-test("the marker version is the one that ships the fee limit rules", () => {
-  // The rules run once per marker; v2 makes the next deploy apply FEE_LIMIT_RULES.
+test("the marker version is the one that ships the fee limit rules and the settings tokens", () => {
+  // The rules run once per marker; v2 made a deploy apply FEE_LIMIT_RULES, and
+  // v3 the settings token step (content-settings-tokens.ts) after the rules.
+  // Held at v2 for one deploy (see content-corrections.ts); the next one sets v3.
   assert.equal(CONTENT_CORRECTIONS_MARKER_KEY, "content_corrections_v2");
   const db = readFileSync(join(__dirname, "..", "src", "lib", "db.ts"), "utf8");
   // The bootstrap probe and the marker write use the constant, never a literal,
   // so the new key sends the next cold start through the full bootstrap once.
   assert.ok(!/content_corrections_v\d/.test(db), "db.ts names a marker version itself");
   assert.match(db, /MARKED_SCHEMA_MIGRATIONS\.map\(\(m\) => m\.key\),\s*CONTENT_CORRECTIONS_MARKER_KEY,/, "the probe waits for the marker");
-  assert.match(db, /applyStoredContentCorrections\(\)\)\s*\{[\s\S]{0,300}\[CONTENT_CORRECTIONS_MARKER_KEY, new Date\(\)\.toISOString\(\)\]/, "the marker is written after the rules ran");
+  assert.match(db, /const contentCorrected = await applyStoredContentCorrections\(\);/, "the rules run");
+  assert.match(
+    db,
+    /if \(contentCorrected && \(await applyContentSettingsTokens\(\)\)\.ok\) \{[\s\S]{0,300}\[CONTENT_CORRECTIONS_MARKER_KEY, new Date\(\)\.toISOString\(\)\]/,
+    "the marker is written after the rules and the settings token step ran"
+  );
 });
 
 /** Every string in a value, depth first. */
@@ -727,9 +735,9 @@ test("the calendar modules carry the corrected wording, so fresh installs match 
   for (const text of texts) assert.equal(correctContentText(text), text, `a rule still changes: ${text.slice(0, 80)}`);
   const all = texts.join("\n");
   assert.ok(all.includes("{{fee_limit}}") && all.includes("{{fee_limit_sales}}"));
-  // Only known tokens, and each renders without braces.
+  // Only valid settings tokens (settings-text.ts), and each renders without braces.
   for (const token of all.match(/\{\{[^}]*\}\}/g) ?? []) {
-    assert.ok(["{{fee_limit}}", "{{fee_limit_sales}}"].includes(token), `unknown token ${token}`);
+    assert.ok(parseSettingsToken(token), `unknown token ${token}`);
   }
   assert.ok(!applySettingsText(all, { feeLimitUsd: 150, feePercent: 0.5 }).includes("{{"));
   // The stored rows (JSON columns as db.ts writes them) need nothing either.

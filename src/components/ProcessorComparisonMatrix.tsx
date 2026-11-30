@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, ShieldCheck, Layers } from "lucide-react";
 import type { TranslationDictionary } from "@/i18n/en";
+import { useSettingsText } from "@/components/SettingsTextProvider";
 
 type ProcessorFilter = "all" | "crypto" | "fiat";
 
@@ -23,13 +24,21 @@ interface ProcessorSpecColumn {
 
 interface ProcessorComparisonMatrixProps {
   dict: TranslationDictionary;
+  /**
+   * The fee Payvify charges now, in percent: the page passes the live fee
+   * (0 while a zero-fee promotion is on). Without it, the fee set in the
+   * super admin (SettingsTextProvider).
+   */
   activeFeePercent?: number;
 }
 
 export function ProcessorComparisonMatrix({
   dict,
-  activeFeePercent = 0.5,
+  activeFeePercent: feeProp,
 }: ProcessorComparisonMatrixProps) {
+  const { values } = useSettingsText();
+  const activeFeePercent =
+    typeof feeProp === "number" && Number.isFinite(feeProp) ? feeProp : values.feePercent;
   const [filter, setFilter] = useState<ProcessorFilter>("all");
   const m = dict.processorMatrix;
 

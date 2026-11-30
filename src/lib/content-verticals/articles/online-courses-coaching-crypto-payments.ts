@@ -13,7 +13,7 @@ const article: VerticalArticleBody = {
   tags: ["Coaching", "Online courses", "Stablecoins", "Instalments", "Refund policy", "Webhooks"],
   key_takeaways: [
     "Card processors often treat high-ticket coaching as high risk because clients pay upfront for months of delivery, and disputes claiming the service was not delivered are hard to answer.",
-    "A stablecoin invoice fixes the price in USD or EUR and is paid straight into your own wallet at a 0.5% fee. Instalments are separate invoices, because there are no automatic debits.",
+    "A stablecoin invoice fixes the price in USD or EUR and is paid straight into your own wallet at a {{fee_percent}} fee. Instalments are separate invoices, because there are no automatic debits.",
     "A signed invoice.paid webhook can open course access automatically, while refunds are new payments you send from your own wallet under a written policy.",
     "Irreversible payments do not switch off consumer law: cancellation rights, honest marketing, tax and record-keeping still apply, and the CSV ledger supports the bookkeeping.",
   ],
@@ -26,7 +26,7 @@ const article: VerticalArticleBody = {
     {
       question: "Why did a client's payment link stop working?",
       answer:
-        "Invoices expire after a set window, 30 minutes by default. A link sent days before the client is ready may have expired by the time they open it. Create a new invoice when they are ready, and ask them not to send funds to an expired one.",
+        "Invoices expire after a set window, {{invoice_expiry}} by default. A link sent days before the client is ready may have expired by the time they open it. Create a new invoice when they are ready, and ask them not to send funds to an expired one.",
     },
     {
       question: "Can a client reverse a stablecoin payment like a card chargeback?",
@@ -93,11 +93,11 @@ Processors ask how much they might have to pay back if customers dispute or the 
 
 The [article on why processors freeze merchant accounts](/blog/why-payment-processors-freeze-merchant-accounts) explains the reserves, delays and reviews that follow.
 
-Cost adds up too. At a published US online card rate of 2.9% + $0.30, collecting $5,000 costs $145.30 before international card, conversion or dispute fees. At Payvify's 0.5%, it costs $25. Cards still suit many clients; stablecoins add a second route for clients who hold digital dollars or euros.
+Cost adds up too. At a published US online card rate of 2.9% + $0.30, collecting $5,000 costs $145.30 before international card, conversion or dispute fees. At Payvify's {{fee_percent}}, it costs {{fee_of:5000}}. Cards still suit many clients; stablecoins add a second route for clients who hold digital dollars or euros.
 
 ## How a stablecoin invoice works for a $2,000 to $10,000 programme
 
-A Payvify invoice is priced in USD or EUR, whatever coin the client pays with. The client pays from their own wallet straight to your payout address. Payvify never holds the money: there is no Payvify balance, withdrawal or payout schedule, so there is nothing to freeze. The fee is 0.5% per payment, with no monthly or setup fee.
+A Payvify invoice is priced in USD or EUR, whatever coin the client pays with. The client pays from their own wallet straight to your payout address. Payvify never holds the money: there is no Payvify balance, withdrawal or payout schedule, so there is nothing to freeze. The fee is {{fee_percent}} per payment, with no monthly or setup fee.
 
 Before a payment counts, Payvify checks the token contract, exact amount, your address and confirmations, and refuses a transaction already used for another invoice. That takes seconds on Base, Polygon, Arbitrum One and BNB Smart Chain, and about a second on Solana.
 
@@ -108,7 +108,7 @@ Send it in whichever way fits your sales process:
 - **Your public payment page** at payvify.io/@yourname, a permanent link for your site. The [guide to public payment profiles and open-amount links](/guides/public-payment-profile-and-open-amount-links) explains when an open amount makes sense.
 - **The REST API**, if your enrolment system should create invoices itself.
 
-Invoices expire after a set window, 30 minutes by default. Create the invoice when the client is ready to pay, and issue a fresh one if the window passes.
+Invoices expire after a set window, {{invoice_expiry}} by default. Create the invoice when the client is ready to pay, and issue a fresh one if the window passes.
 
 ### Instalments are separate invoices
 
@@ -118,7 +118,7 @@ There are no pull payments or automatic debits, so a payment plan is a series of
 
 | | Card processor | Custodial crypto gateway | Payvify |
 |---|---|---|---|
-| Fees | Percentage plus fixed fee, often with cross-border extras | Percentage fee, often plus conversion or withdrawal costs | 0.5% per payment, no monthly or setup fee |
+| Fees | Percentage plus fixed fee, often with cross-border extras | Percentage fee, often plus conversion or withdrawal costs | {{fee_percent}} per payment, no monthly or setup fee |
 | Custody | Holds funds until payout | Holds funds until you withdraw | None: the client pays your wallet |
 | Chargebacks | Clients can dispute for months | No card chargebacks, but balances can be frozen | None: payments cannot be reversed |
 | When you have the money | Days later, on the processor's schedule | After a withdrawal request | On confirmation: seconds on most networks, about 10 minutes on Bitcoin |
@@ -169,10 +169,10 @@ The handler reads the event from the signed body, not a header. The [API documen
 
 For a fixed dollar or euro price, stablecoins fit best: you receive a known value.
 
-- **USDC or USDT on Base, Polygon, Arbitrum One or BNB Smart Chain.** The PayvifyRouter contract sends 99.5% to you and 0.5% to Payvify in the same transaction, and caps its own fee at 5%. See [accepting USDC](/accept/usdc).
+- **USDC or USDT on Base, Polygon, Arbitrum One or BNB Smart Chain.** The PayvifyRouter contract sends {{net_percent}} to you and {{fee_percent}} to Payvify in the same transaction, and caps its own fee at 5%. See [accepting USDC](/accept/usdc).
 - **USDC, USDT or EURC on Solana.** One transaction carries both transfers, and a payment counts in about a second. See [Solana](/networks/solana).
 - **EURC on Base or Solana** for programmes priced in euros. See [accepting EURC](/accept/eurc).
-- **USDT on TRON**, if your clients hold it there. The whole payment reaches you and the 0.5% goes to your fee balance. Once it reaches {{fee_limit}}, TRON, Bitcoin, Litecoin, Dogecoin and native ETH, POL and BNB payments pause until you pay it in USDC or USDT from the dashboard. One $2,000 sale adds $10, and {{fee_limit_sales}} of such payments is enough to reach {{fee_limit}}, so pay the fee balance as it builds up; router and Solana payments keep working. See [TRON](/networks/tron).
+- **USDT on TRON**, if your clients hold it there. The whole payment reaches you and the {{fee_percent}} goes to your fee balance. Once it reaches {{fee_limit}}, TRON, Bitcoin, Litecoin, Dogecoin and native ETH, POL and BNB payments pause until you pay it in USDC or USDT from the dashboard. One $2,000 sale adds {{fee_of:2000}}, and {{fee_limit_sales}} of such payments is enough to reach {{fee_limit}}, so pay the fee balance as it builds up; router and Solana payments keep working. See [TRON](/networks/tron).
 - **BTC, ETH, SOL and other coins with a market price** are converted at the live rate when the client chooses them, and from then on you hold an asset whose value moves. To stay in dollars or euros, fix a stablecoin with \`currency\` and \`network\`; if you leave both out, the client chooses on the hosted page.
 
 Clients paying from an exchange should make sure the exact amount arrives, since some exchanges deduct their withdrawal fee from the amount sent. The [stablecoin guide](/guides/understanding-stablecoins-usdc-usdt-eurc) compares USDC, USDT and EURC.
@@ -224,7 +224,7 @@ Export the ledger as CSV each month and reconcile it with enrolments by order ID
 
 1. Write your refund and cancellation terms and show them on the sales page.
 2. [Create an account](/register), add payout wallets and turn on two-factor authentication.
-3. Test with a small real payment: create a $1 invoice and pay it with USDC on Base or Solana, where the network fee is under a cent and the 0.5% fee is half a cent. The payment page, checks and webhook behave exactly as they will for clients.
+3. Test with a small real payment: create a $1 invoice and pay it with USDC on Base or Solana, where the network fee is under a cent and the {{fee_percent}} fee is {{fee_of:1,cents}}. The payment page, checks and webhook behave exactly as they will for clients.
 4. Send your first real invoice at the end of an enrolment call.
 
 See [Payvify for creators](/solutions/creators) for more ideas.`,

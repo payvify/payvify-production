@@ -1,3 +1,13 @@
+/**
+ * The /compare/[slug] pages. Values the super admin sets are written as
+ * settings tokens (settings-text.ts): the fee ({{fee_percent}},
+ * {{fee_percent,dp2}}, {{net_percent}}), amounts derived from it
+ * ({{fee_of:25000}}, ${{net_units:5}}) and the pairs on ({{rail_count}}). The
+ * page and its metadata replace them with the current values; rendered at
+ * WRITTEN_SETTINGS_TEXT_VALUES the text is the text as it was written.
+ * The "$50,000/month" savings answer stays literal as a whole: its yearly
+ * saving ($16,200) is card cost minus the fee, which no token states.
+ */
 export interface ComparisonRowItem {
   criterion: string;
   optionAValue: string;
@@ -46,7 +56,7 @@ export const COMPARE_PAGES_DATA: Record<
     metaDescription:
       "Objective 13-point engineering comparison of non-custodial smart contract payment routers (Payvify) vs. custodial hot-wallet crypto gateways.",
     heroSubtitle:
-      "Not all crypto payment processors work the same way. Custodial processors collect customer funds into pooled third-party wallets before allowing withdrawals; Payvify routes 99.5% atomically into your own wallet inside the buyer's transaction.",
+      "Not all crypto payment processors work the same way. Custodial processors collect customer funds into pooled third-party wallets before allowing withdrawals; Payvify routes {{net_percent}} atomically into your own wallet inside the buyer's transaction.",
     columnALabel: "Payvify (Non-Custodial Router)",
     columnBLabel: "Custodial Crypto Gateways",
     rows: [
@@ -70,7 +80,7 @@ export const COMPARE_PAGES_DATA: Record<
       },
       {
         criterion: "Transaction Processing Fee",
-        optionAValue: "0.50% flat atomic split ($0 monthly)",
+        optionAValue: "{{fee_percent,dp2}} flat atomic split ($0 monthly)",
         optionBValue: "0.80% – 1.50% + withdrawal network sweep fees",
         advantage: "payvify",
       },
@@ -134,7 +144,7 @@ export const COMPARE_PAGES_DATA: Record<
       points: [
         "You want immediate 60-second onboarding with zero custodial freeze risk and direct settlement into your own Ledger or Safe multisig.",
         "You hold, pay contractors/suppliers in, or off-ramp USDC/USDT on your own schedule rather than paying 1.5%+ per-order custodial conversion spreads.",
-        "You run SaaS, WooCommerce, digital products, or global freelance consulting and want predictable 0.5% routing with zero rolling reserves.",
+        "You run SaaS, WooCommerce, digital products, or global freelance consulting and want predictable {{fee_percent}} routing with zero rolling reserves.",
       ],
     },
     whenToChooseAlternative: {
@@ -146,9 +156,9 @@ export const COMPARE_PAGES_DATA: Record<
     },
     faqs: [
       {
-        question: "If Payvify is non-custodial, how is the 0.5% protocol fee collected?",
+        question: "If Payvify is non-custodial, how is the {{fee_percent}} protocol fee collected?",
         answer:
-          "In Smart Contract Router Mode, PayvifyRouter.sol splits the payment atomically inside the buyer's transaction: 99.5% goes straight to your wallet and 0.5% goes to the protocol treasury in the same block.",
+          "In Smart Contract Router Mode, PayvifyRouter.sol splits the payment atomically inside the buyer's transaction: {{net_percent}} goes straight to your wallet and {{fee_percent}} goes to the protocol treasury in the same block.",
       },
       {
         question: "What happens to my past revenue if Payvify's web dashboard goes offline?",
@@ -175,7 +185,7 @@ export const COMPARE_PAGES_DATA: Record<
     metaTitle:
       "Stablecoin Payments vs Credit Cards & SWIFT Wires | Cost & Speed Comparison",
     metaDescription:
-      "Data-backed comparison of 0.5% Layer-2 USDC/USDT settlement against 2.9% + $0.30 credit card networks and 4.5% cross-border SWIFT bank wires.",
+      "Data-backed comparison of {{fee_percent}} Layer-2 USDC/USDT settlement against 2.9% + $0.30 credit card networks and 4.5% cross-border SWIFT bank wires.",
     heroSubtitle:
       "Legacy card rails were designed in the 1960s and correspondent SWIFT wires close every weekend. Compare unit economics, settlement finality, chargeback exposure, and cross-border reach across modern Layer-2 stablecoins, cards, and wires.",
     columnALabel: "Layer-2 USDC/USDT via Payvify",
@@ -183,7 +193,7 @@ export const COMPARE_PAGES_DATA: Record<
     rows: [
       {
         criterion: "Percentage Processing Fee",
-        optionAValue: "0.50% flat protocol routing",
+        optionAValue: "{{fee_percent,dp2}} flat protocol routing",
         optionBValue: "2.9%–3.9% (Cards) / 1.5%–4.5% FX (Wires)",
         advantage: "payvify",
       },
@@ -207,7 +217,7 @@ export const COMPARE_PAGES_DATA: Record<
       },
       {
         criterion: "Rolling Reserves on High-Growth Stores",
-        optionAValue: "0% reserve — 99.5% settles immediately",
+        optionAValue: "0% reserve — {{net_percent}} settles immediately",
         optionBValue: "5%–15% held for 90–180 days on digital/global stores",
         advantage: "payvify",
       },
@@ -225,13 +235,13 @@ export const COMPARE_PAGES_DATA: Record<
       },
       {
         criterion: "Micro-Transaction Viability ($2 – $10)",
-        optionAValue: "99.5% net retained ($4.975 on $5.00 order)",
+        optionAValue: "{{net_percent}} net retained (${{net_units:5}} on $5.00 order)",
         optionBValue: "Eroded by $0.30 fixed fee ($4.55 on $5.00 order)",
         advantage: "payvify",
       },
       {
         criterion: "High-Ticket B2B Viability ($25,000+)",
-        optionAValue: "$125 flat fee, 2-second settlement, no wire cap",
+        optionAValue: "{{fee_of:25000}} flat fee, 2-second settlement, no wire cap",
         optionBValue: "$725+ card fee or 4-day SWIFT compliance queue",
         advantage: "payvify",
       },
@@ -259,7 +269,7 @@ export const COMPARE_PAGES_DATA: Record<
       points: [
         "Cross-border B2B retainers, international SaaS, digital goods, and global freelance services where cards reject buyers or charge ~4%.",
         "Offering Payvify alongside your existing card checkout (e.g., on WooCommerce or SaaS billing) to capture crypto-preferred buyers and eliminate chargebacks.",
-        "High-margin protection: shifting even 30% of volume from 2.9%+$0.30 cards to 0.5% USDC adds thousands straight to net profit.",
+        "High-margin protection: shifting even 30% of volume from 2.9%+$0.30 cards to {{fee_percent}} USDC adds thousands straight to net profit.",
       ],
     },
     whenToChooseAlternative: {
@@ -278,7 +288,9 @@ export const COMPARE_PAGES_DATA: Record<
       {
         question: "How much does a merchant save on $50,000/month switching from cards to Payvify?",
         answer:
-          "At $50,000/month ($100 average order), a 2.9% + $0.30 card processor costs $1,600/month ($19,200/year), whereas Payvify at 0.5% costs $250/month ($3,000/year)—saving $16,200 annually before counting prevented chargebacks.",
+          // Both costs follow the fee setting; the saving is their difference,
+          // which no token states, so it is not written out.
+          "At $50,000/month ($100 average order), a 2.9% + $0.30 card processor costs $1,600/month ($19,200/year), whereas Payvify at {{fee_percent}} costs {{fee_of:50000}}/month ({{fee_of:600000}}/year), before counting prevented chargebacks.",
       },
       {
         question: "Why are Layer-2 stablecoin fees under $0.01 when Ethereum used to cost $10?",
@@ -300,7 +312,7 @@ export const COMPARE_PAGES_DATA: Record<
     metaTitle:
       "Payvify vs Traditional Payment Gateways | Fees, Custody, API & UX Matrix",
     metaDescription:
-      "Compare Payvify's Dual-Mode (Freelancer + Developer) 0.5% non-custodial gateway against legacy custodial and hosted crypto payment processors.",
+      "Compare Payvify's Dual-Mode (Freelancer + Developer) {{fee_percent}} non-custodial gateway against legacy custodial and hosted crypto payment processors.",
     heroSubtitle:
       "Evaluate Payvify across developer ergonomics, no-code freelancer tooling, smart contract fee guarantees, multi-RPC reliability, and GDPR/AML governance.",
     columnALabel: "Payvify Carbon Platform",
@@ -320,7 +332,7 @@ export const COMPARE_PAGES_DATA: Record<
       },
       {
         criterion: "Protocol Fee & Smart Contract Cap",
-        optionAValue: "0.50% active fee · Hardcoded 5.00% Solidity ceiling",
+        optionAValue: "{{fee_percent,dp2}} active fee · Hardcoded 5.00% Solidity ceiling",
         optionBValue: "1.0% – 2.9% + mutable platform pricing",
         advantage: "payvify",
       },
@@ -350,7 +362,7 @@ export const COMPARE_PAGES_DATA: Record<
       },
       {
         criterion: "WooCommerce Integration",
-        optionAValue: "Free plugin with no dependencies, for USD and EUR stores, all 22 coin pairs",
+        optionAValue: "Free plugin with no dependencies, for USD and EUR stores, all {{rail_count}} coin pairs",
         optionBValue: "Heavy third-party marketplace extensions",
         advantage: "payvify",
       },
@@ -390,14 +402,14 @@ export const COMPARE_PAGES_DATA: Record<
     whenToChooseAlternative: {
       heading: "When You Should Pair Payvify With Another Provider",
       points: [
-        "If you also need Visa, Mastercard, Apple Pay, or Klarna acquiring, keep your fiat processor for card buyers and add Payvify alongside it for zero-chargeback 0.5% global stablecoin checkout.",
+        "If you also need Visa, Mastercard, Apple Pay, or Klarna acquiring, keep your fiat processor for card buyers and add Payvify alongside it for zero-chargeback {{fee_percent}} global stablecoin checkout.",
       ],
     },
     faqs: [
       {
         question: "Are there any setup fees, monthly minimums, or API seat charges on Payvify?",
         answer:
-          "None. Every merchant gets both Freelancer Mode and Developer Mode (up to 20 stores per account), REST API v1, webhooks, and the store plugins for $0/month—paying only 0.5% on settled invoices.",
+          "None. Every merchant gets both Freelancer Mode and Developer Mode (up to 20 stores per account), REST API v1, webhooks, and the store plugins for $0/month—paying only {{fee_percent}} on settled invoices.",
       },
       {
         question: "How quickly can a developer verify the entire Payvify API flow?",

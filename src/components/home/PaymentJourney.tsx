@@ -1,5 +1,8 @@
 import React from "react";
+import { applySettingsTextDeep, type SettingsTextValues } from "@/lib/settings-text";
 
+// Settings tokens ({{coin_count}}, {{network_count}}) count the coins and
+// networks switched on in the super admin.
 const STEPS: Array<{ title: string; body: string; detail: string }> = [
   {
     title: "You create an invoice",
@@ -11,7 +14,7 @@ const STEPS: Array<{ title: string; body: string; detail: string }> = [
     title: "Your customer picks a coin",
     body:
       "They choose from the coins and networks you accept. Coins with a market price, such as BTC or SOL, are converted at the live rate, and the page shows the exact amount, the address and a QR code.",
-    detail: "11 assets on 9 networks",
+    detail: "{{coin_count}} assets on {{network_count}} networks",
   },
   {
     title: "The money goes straight to you",
@@ -30,9 +33,11 @@ const STEPS: Array<{ title: string; body: string; detail: string }> = [
 /**
  * The four steps of a payment, joined by a line that fills in as the section
  * scrolls through the viewport (a CSS scroll-driven animation; static where
- * unsupported or when reduced motion is preferred).
+ * unsupported or when reduced motion is preferred). `settingsText` holds the
+ * values set in the super admin (getSettingsTextValues).
  */
-export function PaymentJourney() {
+export function PaymentJourney({ settingsText }: { settingsText: SettingsTextValues }) {
+  const steps = applySettingsTextDeep(STEPS, settingsText);
   return (
     <section aria-labelledby="journey-heading" className="cv-auto scroll-mt-24">
       <div className="max-w-3xl">
@@ -50,7 +55,7 @@ export function PaymentJourney() {
           <span className="pv-journey-fill" />
         </span>
         <ol className="pv-journey-steps">
-          {STEPS.map((step, index) => (
+          {steps.map((step, index) => (
             <li key={step.title} className="pv-journey-step">
               <span className="pv-journey-marker" aria-hidden="true">
                 {index + 1}

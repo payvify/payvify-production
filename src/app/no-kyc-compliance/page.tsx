@@ -13,9 +13,15 @@ import {
   XCircle,
 } from "lucide-react";
 import { buildPageMetadata } from "@/lib/schema";
+import { applySettingsText, applySettingsTextDeep } from "@/lib/settings-text";
+import { getSettingsTextValues } from "@/lib/settings-text-server";
 import { JsonLd } from "@/components/JsonLd";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { RevealOnScroll } from "@/components/RevealOnScroll";
+
+// The page quotes the fee set in the super admin: it is rendered on each
+// request, so no build reads the database.
+export const dynamic = "force-dynamic";
 
 export function generateMetadata(): Metadata {
   return buildPageMetadata({
@@ -106,7 +112,7 @@ const COMPARISON_ROWS: Array<{
   {
     criterion: "Processing Fee Structure",
     custodial: "1.0%–2.9% + $0.30 + withdrawal sweep fees",
-    payvify: "0.50% flat atomic routing ($0 monthly, $0 sweep fee)",
+    payvify: "{{fee_percent,dp2}} flat atomic routing ($0 monthly, $0 sweep fee)",
   },
   {
     criterion: "Settlement Finality",
@@ -130,7 +136,11 @@ const COMPARISON_ROWS: Array<{
   },
 ];
 
-export default function NoKycCompliancePage() {
+export default async function NoKycCompliancePage() {
+  // The fee in the comparison and the text is the one set in the super admin.
+  const settingsText = await getSettingsTextValues();
+  const comparisonRows = applySettingsTextDeep(COMPARISON_ROWS, settingsText);
+
   return (
     <>
       <JsonLd
@@ -201,7 +211,7 @@ export default function NoKycCompliancePage() {
             </div>
             <div className="space-y-3">
               <p>
-                <strong>Payvify never touches, pools, or controls your funds.</strong> Payvify provides deterministic invoicing APIs, EIP-681 QR generation, Multi-RPC blockchain indexing, and an immutable Solidity splitter contract (<code className="font-mono text-emerald-300">PayvifyRouter.sol</code>) that routes <strong>99.5%</strong> directly from the buyer&apos;s wallet to your self-custodied address inside the same block.
+                <strong>Payvify never touches, pools, or controls your funds.</strong> Payvify provides deterministic invoicing APIs, EIP-681 QR generation, Multi-RPC blockchain indexing, and an immutable Solidity splitter contract (<code className="font-mono text-emerald-300">PayvifyRouter.sol</code>) that routes <strong>{applySettingsText("{{net_percent}}", settingsText)}</strong> directly from the buyer&apos;s wallet to your self-custodied address inside the same block.
               </p>
               <p>
                 Because Payvify never holds private keys or customer balances at any point in time, there is no custodial account to underwrite, no reserve pool to freeze, and no centralized PII vault to breach.
@@ -241,7 +251,10 @@ export default function NoKycCompliancePage() {
                 2. 100% Public On-Chain Traceability (Zero Mixing)
               </h3>
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                Payvify supports exclusively transparent public blockchains (Base, Solana, Bitcoin, Polygon, Arbitrum One, and BNB Smart Chain) and canonical assets (USDC, USDT, SOL, BTC). Every payment produces an immutable block explorer receipt linking payer wallet, invoice digest, and merchant treasury—with zero coin-mixing or obfuscation pools.
+                {applySettingsText(
+                  "Payvify supports exclusively transparent public blockchains ({{network_list}}) and their canonical assets ({{coin_list}}). Every payment produces an immutable block explorer receipt linking payer wallet, invoice digest, and merchant treasury—with zero coin-mixing or obfuscation pools.",
+                  settingsText
+                )}
               </p>
             </div>
 
@@ -251,7 +264,10 @@ export default function NoKycCompliancePage() {
                 3. Exportable Tax &amp; Corporate Accounting Ledgers
               </h3>
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                Both Freelancer and Developer workspaces maintain a real-time ledger recording gross USD-equivalent stablecoin volume, exact 0.5% protocol routing fees, net wallet inflows, UTC timestamps, and explorer links—exportable in one click as structured CSV files for CPAs and tax filings.
+                {applySettingsText(
+                  "Both Freelancer and Developer workspaces maintain a real-time ledger recording gross USD-equivalent stablecoin volume, exact {{fee_percent}} protocol routing fees, net wallet inflows, UTC timestamps, and explorer links—exportable in one click as structured CSV files for CPAs and tax filings.",
+                  settingsText
+                )}
               </p>
             </div>
 
@@ -296,7 +312,7 @@ export default function NoKycCompliancePage() {
                 </tr>
               </thead>
               <tbody>
-                {COMPARISON_ROWS.map((row) => (
+                {comparisonRows.map((row) => (
                   <tr key={row.criterion}>
                     <th scope="row" className="text-xs sm:text-sm">
                       {row.criterion}

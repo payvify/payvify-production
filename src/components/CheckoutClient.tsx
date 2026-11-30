@@ -41,6 +41,7 @@ import {
 } from "./CheckoutSafety";
 import { PayvifyLogo } from "./PayvifyLogo";
 import { CheckoutBrandMark, type CheckoutBranding } from "./CheckoutBrandHeader";
+import { useSettingsText } from "./SettingsTextProvider";
 
 export interface CheckoutInvoiceData {
   invoice_id: string;
@@ -161,6 +162,9 @@ export function CheckoutClient({
   verifyingAdRequiresConsent = false,
 }: CheckoutClientProps) {
   const [invoice, setInvoice] = useState<CheckoutInvoiceData>(initialInvoice);
+  // The super admin values (invoice window, smallest invoice) for the text
+  // below: the same on the server and in the browser, so hydration matches.
+  const settingsText = useSettingsText();
   const isSolana = invoice.network === "solana";
   // Bitcoin, Litecoin and Dogecoin (UTXO) and TRON are paid by sending to the
   // merchant's address from any wallet or exchange: there is no browser-wallet
@@ -189,7 +193,10 @@ export function CheckoutClient({
   );
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [copiedField, setCopiedField] = useState<string | null>(null);
-  const [remainingSeconds, setRemainingSeconds] = useState<number>(1800);
+  // The full invoice window until the timer below reads expires_at.
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(() =>
+    Math.max(0, Math.round(settingsText.values.invoiceExpiryMinutes * 60))
+  );
   const [walletBusy, setWalletBusy] = useState<boolean>(false);
   const [railChanging, setRailChanging] = useState<boolean>(false);
   const [walletStep, setWalletStep] = useState<string>("");
@@ -376,8 +383,10 @@ export function CheckoutClient({
     e.preventDefault();
     setErrorMsg("");
     const parsedVal = Number(openAmountInput);
-    if (!Number.isFinite(parsedVal) || parsedVal < 0.5) {
-      setErrorMsg("Enter a valid amount of at least $0.50 USD.");
+    // The server checks the amount again against the platform's limits and
+    // the coin's own, with a message that names them.
+    if (!Number.isFinite(parsedVal) || parsedVal < settingsText.values.minInvoiceUsd) {
+      setErrorMsg(settingsText.t("Enter a valid amount of at least {{min_invoice}} USD."));
       return;
     }
 

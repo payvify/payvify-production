@@ -24,7 +24,7 @@ export const BLOG_ENRICHMENT_BY_SLUG: Record<string, BlogEnrichmentMetadata> = {
     ],
     keyTakeaways: [
       "Non-custodial crypto payment gateways act strictly as indexing and cryptographic webhook layers—never generating or holding private keys for merchant funds.",
-      "PayvifyRouter.sol settles 99.5% to the merchant payout wallet and 0.5% to the platform treasury inside one atomic EVM transaction with zero stored contract balance.",
+      "PayvifyRouter.sol settles {{net_percent}} to the merchant payout wallet and {{fee_percent}} to the platform treasury inside one atomic EVM transaction with zero stored contract balance.",
       "An immutable MAX_FEE_BPS = 500 (5.00%) ceiling compiled into Solidity bytecode provides cryptographic proof against predatory fee hikes.",
       "Direct P2P Micro-Decimal Mode assigns deterministic 4-decimal offsets (e.g., 25.0014 USDC) so mobile QR and exchange transfers settle without address sweeping.",
     ],
@@ -91,7 +91,7 @@ export const BLOG_ENRICHMENT_BY_SLUG: Record<string, BlogEnrichmentMetadata> = {
   },
   "smart-contract-payment-routing-vs-custodial-processors": {
     excerpt:
-      "Quantitative and architectural comparison of 0.50% atomic smart contract payment routing versus 2.9% + $0.30 legacy card rails and custodial crypto processors.",
+      "Quantitative and architectural comparison of {{fee_percent,dp2}} atomic smart contract payment routing versus 2.9% + $0.30 legacy card rails and custodial crypto processors.",
     tags: [
       "Chargeback Prevention",
       "Payment Economics",

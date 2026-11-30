@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { PayvifyLogo } from "./PayvifyLogo";
+import { useSettingsText } from "./SettingsTextProvider";
 import type { SupportedLocale } from "@/i18n";
 import type { TranslationDictionary } from "@/i18n/en";
 
@@ -50,7 +51,7 @@ const SOLUTIONS_MENU_LINKS = [
   {
     href: "/solutions/agencies",
     label: "Agencies & B2B Wires",
-    desc: "Replace 4.5% SWIFT wires with 0.5% USDC",
+    desc: "Replace 4.5% SWIFT wires with {{fee_percent}} USDC",
   },
   {
     href: "/solutions/creators",
@@ -59,7 +60,7 @@ const SOLUTIONS_MENU_LINKS = [
   },
   {
     href: "/accept/usdc",
-    label: "Accept USDC (0.5%)",
+    label: "Accept USDC ({{fee_percent}})",
     desc: "Native Circle USDC on EVM & Solana",
   },
   {
@@ -87,6 +88,10 @@ const SOLUTIONS_MENU_LINKS = [
 export function Header({ locale, dict, user }: HeaderProps) {
   const pathname = usePathname();
   const router = useRouter();
+  // The menu quotes the fee as a settings token; the root layout's provider
+  // holds the value set in the super admin.
+  const { tDeep } = useSettingsText();
+  const solutionsMenuLinks = tDeep(SOLUTIONS_MENU_LINKS);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [solutionsOpen, setSolutionsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
@@ -220,7 +225,7 @@ export function Header({ locale, dict, user }: HeaderProps) {
                   id="header-solutions-submenu"
                   className="absolute left-0 top-full mt-3 w-[34rem] p-2.5 rounded-2xl surface-glass grid grid-cols-2 gap-1.5 z-50"
                 >
-                  {SOLUTIONS_MENU_LINKS.map((sub) => {
+                  {solutionsMenuLinks.map((sub) => {
                     const active = pathname === sub.href;
                     return (
                       <li key={sub.href}>
@@ -358,7 +363,7 @@ export function Header({ locale, dict, user }: HeaderProps) {
               );
             })}
             <div className="pt-2 mt-1 border-t border-slate-800/80 grid grid-cols-2 gap-1">
-              {SOLUTIONS_MENU_LINKS.slice(0, 6).map((sub) => (
+              {solutionsMenuLinks.slice(0, 6).map((sub) => (
                 <Link
                   key={sub.href}
                   href={sub.href}

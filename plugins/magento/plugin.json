@@ -17,7 +17,7 @@
   ],
   "changelog": [
     "First release: Payvify as a payment method in the Magento 2.4 checkout (Luma and Blank based themes).",
-    "The customer chooses the coin on the Payvify payment page by default, or the store offers one of 22 network and coin pairs.",
+    "The customer chooses the coin on the Payvify payment page by default, or the store offers one network and coin pair chosen in the settings.",
     "USD and EUR orders are sent as they are; other currencies use Magento's base currency or exchange rates, and the rate is saved on the order.",
     "Signed webhook with timestamp, invoice and amount checks; the order is invoiced exactly once and moved to Processing.",
     "Status check when the customer returns and every 5 minutes from Magento cron, for webhooks blocked by a firewall.",

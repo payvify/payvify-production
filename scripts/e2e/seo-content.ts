@@ -35,6 +35,13 @@ async function main() {
     const db = await import("../../src/lib/db");
     const { CONTENT_SEO_METADATA_CHANGES } = await import("../../src/lib/content-seo-metadata");
     const { BYLINE_REPLACEMENTS } = await import("../../src/lib/content-bylines");
+    const { WRITTEN_SETTINGS_TEXT_VALUES, applySettingsText } = await import("../../src/lib/settings-text");
+    // Stored text may hold settings tokens ({{fee_percent}}): it is compared and
+    // measured as visitors read it, at the values the text was written with,
+    // the way applyContentSeoMetadata compares it. Characters are counted like
+    // SQL length() (code points).
+    const read = (value: string | null) => applySettingsText(value ?? "", WRITTEN_SETTINGS_TEXT_VALUES);
+    const readLength = (value: string | null) => Array.from(read(value)).length;
 
     console.log("stored search titles and descriptions");
     // Once deployed, production already holds the new text: then nothing is left to change.
@@ -42,18 +49,22 @@ async function main() {
     for (const c of CONTENT_SEO_METADATA_CHANGES) {
       for (const [column, edit] of [["meta_title", c.title], ["meta_description", c.description]] as const) {
         if (!edit) continue;
-        const hit = await client.query(`SELECT 1 FROM ${c.table} WHERE slug = $1 AND ${column} = $2`, [c.slug, edit.from]);
-        expected += hit.rowCount ?? 0;
+        const rows = await client.query(`SELECT ${column} AS v FROM ${c.table} WHERE slug = $1`, [c.slug]);
+        expected += rows.rows.filter((row: { v: string | null }) => read(row.v) === read(edit.from)).length;
       }
     }
     const first = await db.applyContentSeoMetadata();
     check(first.ok && first.changed === expected, `every change still pending applies once (${first.changed} of ${expected})`);
-    const lengths = await client.query(
-      `SELECT MAX(length(meta_title))::int AS t, MAX(length(meta_description))::int AS d FROM
-         (SELECT meta_title, meta_description FROM guides UNION ALL SELECT meta_title, meta_description FROM blog_posts) x`
+    const metas = await client.query(
+      "SELECT meta_title, meta_description FROM guides UNION ALL SELECT meta_title, meta_description FROM blog_posts"
     );
-    check(lengths.rows[0].t <= 60, `longest stored title now ${lengths.rows[0].t} characters (limit 60)`);
-    check(lengths.rows[0].d <= 155, `longest stored description now ${lengths.rows[0].d} characters (limit 155)`);
+    const longestTitle = Math.max(0, ...metas.rows.map((row: { meta_title: string | null }) => readLength(row.meta_title)));
+    const longestDescription = Math.max(
+      0,
+      ...metas.rows.map((row: { meta_description: string | null }) => readLength(row.meta_description))
+    );
+    check(longestTitle <= 60, `longest stored title now ${longestTitle} characters as read (limit 60)`);
+    check(longestDescription <= 155, `longest stored description now ${longestDescription} characters as read (limit 155)`);
     const backups = await client.query(
       "SELECT COUNT(*)::int AS n FROM content_corrections_backup WHERE column_name IN ('meta_title', 'meta_description')"
     );

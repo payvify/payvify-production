@@ -1,11 +1,15 @@
 import { ACCEPT_TOKEN_LIST, type AcceptTokenEntry } from "@/lib/commercial/accept-data";
 import { ALL_SUPPORTED_NETWORKS, type NetworkKey } from "@/lib/chain-constants";
 import { MAINNET_RAILS } from "@/lib/rail-controls";
+import { settingsNumberWord } from "@/lib/settings-text";
 
 /**
  * Text for llms.txt and llms-full.txt that is built from the site's own data,
  * so the two files list every coin page and every coin a network carries
  * without anyone editing them, and never claim more than the code does.
+ * Some of it quotes super admin settings as tokens ({{rail_count}},
+ * {{blocks:litecoin,word}}, ...; see src/lib/settings-text.ts): both routes
+ * pass their whole text through applySettingsText with the current values.
  * Pure: no database access, safe to unit test.
  */
 
@@ -25,9 +29,23 @@ export function networkCoinList(network: NetworkKey): string {
   return joinWithAnd(ALL_SUPPORTED_NETWORKS[network]?.supportedCurrencies ?? []);
 }
 
-/** 22 today: every network and coin pair a customer can pay with. */
+/**
+ * 22: every network and coin pair the code supports. The text quotes the
+ * pairs switched on in the super admin instead, as {{rail_count}}.
+ */
 export function mainnetPairCount(): number {
   return MAINNET_RAILS.length;
+}
+
+/**
+ * How long Litecoin's confirmations take, at about 2.5 minutes a block:
+ * "about five minutes" for 2 blocks, "about 15 minutes" for 6.
+ */
+export function litecoinWaitPhrase(confirmations: number): string {
+  const blocks = Number.isFinite(confirmations) && confirmations > 0 ? confirmations : 1;
+  const minutes = Math.max(1, Math.round(blocks * 2.5));
+  const count = (minutes <= 10 && settingsNumberWord(minutes)) || String(minutes);
+  return `about ${count} ${minutes === 1 ? "minute" : "minutes"}`;
 }
 
 interface AcceptPageText {
@@ -94,18 +112,21 @@ export const ACCEPT_PAGE_LLMS_TEXT: Record<AcceptTokenEntry["slug"], AcceptPageT
   ltc: {
     label: "Accept Litecoin (LTC) Payments",
     summary:
-      "Native Litecoin to the merchant's own address, priced at the live rate and counted after two blocks; the {fee} platform fee goes on the fee balance.",
+      "Native Litecoin to the merchant's own address, priced at the live rate and counted after {{blocks:litecoin,word}}; the {fee} platform fee goes on the fee balance.",
   },
   doge: {
     label: "Accept Dogecoin (DOGE) Payments",
     summary:
-      "Native Dogecoin to the merchant's own address, priced at the live rate and counted after six one-minute blocks; the {fee} platform fee goes on the fee balance.",
+      "Native Dogecoin to the merchant's own address, priced at the live rate and counted after {{confirmations:dogecoin,word}} one-minute {{blocks:dogecoin,unit}}; the {fee} platform fee goes on the fee balance.",
   },
 };
 
 type AcceptPage = Pick<AcceptTokenEntry, "slug" | "symbol" | "metaDescription">;
 
-/** One markdown line per /accept page, in the order of accept-data.ts. */
+/**
+ * One markdown line per /accept page, in the order of accept-data.ts. The
+ * lines may hold settings tokens: the caller applies the current values.
+ */
 export function buildAcceptLlmsLines(
   baseUrl: string,
   feePercent: number,
@@ -133,7 +154,10 @@ export function acceptPageUrls(
   return pages.map((page) => `${base}/accept/${page.slug}`);
 }
 
-/** The /solutions/woocommerce line: what the plugin accepts, in which stores. */
+/**
+ * The /solutions/woocommerce line: what the plugin accepts, in which stores.
+ * {{rail_count}} is the number of pairs switched on in the super admin.
+ */
 export function wooCommerceSolutionSummary(): string {
-  return `Free WooCommerce plugin for stores priced in USD or EUR: customers pay with any of the ${mainnetPairCount()} network and coin pairs the store has a payout address for, from USDC and USDT to Bitcoin, straight to the merchant's wallet, and orders are marked paid automatically.`;
+  return "Free WooCommerce plugin for stores priced in USD or EUR: customers pay with any of the {{rail_count}} network and coin pairs the store has a payout address for, from USDC and USDT to Bitcoin, straight to the merchant's wallet, and orders are marked paid automatically.";
 }
