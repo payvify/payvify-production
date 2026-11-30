@@ -185,7 +185,7 @@ export default async function GuidesHubPage() {
               <Compass className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
               <span>
                 {dictGuides?.badge ||
-                  "Step-by-Step Operational Playbooks · Dual Peer-Reviewed"}
+                  "Step-by-Step Operational Playbooks · Technically Reviewed"}
               </span>
             </div>
             <span className="inline-flex items-center px-3 py-1.5 rounded-full bg-carbon-900 border border-white/[0.08] font-mono tabular-metric text-xs font-semibold text-slate-200">

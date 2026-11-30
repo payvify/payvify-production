@@ -616,24 +616,40 @@ dialog::backdrop {
 }
 
 /* IntersectionObserver Scroll-Reveal (strictly opt-in for no-preference) */
+/* Scroll reveal (RevealOnScroll): a scroll-driven animation that runs on the
+   compositor. It completes within the first 140px an element moves into view,
+   so whatever is on screen when the page opens is fully visible. */
 .reveal-on-scroll {
   opacity: 1;
-  transform: translate3d(0, 0, 0);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .reveal-on-scroll[data-reveal="pending"] {
-    opacity: 0;
-    transform: translate3d(0, 10px, 0);
+  @supports (animation-timeline: view()) {
+    .reveal-on-scroll {
+      animation: payvify-reveal linear both;
+      animation-timeline: view();
+      animation-range: entry var(--reveal-start, 0px) entry calc(var(--reveal-start, 0px) + 140px);
+    }
   }
+}
 
-  .reveal-on-scroll[data-reveal="visible"] {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-    transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1),
-      transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
-    transition-delay: var(--reveal-delay, 0ms);
+@keyframes payvify-reveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
   }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Long pages: a section below the fold is laid out and painted only when it
+   comes near the viewport. "auto" in the size remembers the real height once
+   rendered, so the scrollbar does not jump. */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 900px;
 }
 
 /* SVG Atomic Flow & Multi-RPC Failover Compositor Keyframes */

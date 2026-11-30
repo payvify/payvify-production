@@ -16,6 +16,7 @@ import { JsonLd } from "@/components/JsonLd";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { RpcFailoverDiagram } from "@/components/RpcFailoverDiagram";
 import { RevealOnScroll } from "@/components/RevealOnScroll";
+import { ProtectedEmail } from "@/components/ProtectedEmail";
 import Link from "next/link";
 
 export function generateMetadata(): Metadata {
@@ -221,7 +222,7 @@ export default function SecurityPage() {
               <strong>Safe Testing Rules:</strong> Perform all exploit reproduction strictly on local Hardhat forks or <strong>Base Sepolia Testnet</strong>. Never attempt denial-of-service floods, social engineering, or unauthorized modification of third-party merchant data.
             </li>
             <li>
-              <strong>Reporting:</strong> Submit reproducible Proof-of-Concept reports to <code className="font-mono text-emerald-300">security@payvify.io</code>. We aim to acknowledge critical findings within 24 hours and to coordinate a fix as quickly as the issue allows.
+              <strong>Reporting:</strong> Submit reproducible Proof-of-Concept reports to <code className="font-mono text-emerald-300"><ProtectedEmail address="security@payvify.io" className="text-emerald-300 underline underline-offset-4" /></code>. We aim to acknowledge critical findings within 24 hours and to coordinate a fix as quickly as the issue allows.
             </li>
           </ul>
         </section>

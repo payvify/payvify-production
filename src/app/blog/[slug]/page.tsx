@@ -362,12 +362,12 @@ export default async function BlogArticlePage({
 
             {/* Author & Technical Reviewer Bio Box */}
             <section
-              aria-label="Author and Technical Reviewer Credentials"
+              aria-label="Author and technical review"
               className="p-6 rounded-2xl bg-carbon-900 border border-slate-800 space-y-4"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-mono uppercase tracking-wider text-emerald-400">
-                  Author &amp; Technical Peer-Review Credentials
+                  Author &amp; Technical Review
                 </div>
                 <Link
                   href="/editorial-policy"
@@ -386,13 +386,13 @@ export default async function BlogArticlePage({
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
                   {post.author_bio ||
-                    `${post.author_name} serves as ${post.author_role}, designing non-custodial EVM payment routers, deterministic settlement engines, and cryptographic webhook systems.`}
+                    "Written and maintained by the team that builds and runs Payvify."}
                 </p>
               </div>
 
               <div className="pt-3 border-t border-slate-800 text-xs text-slate-400 leading-relaxed">
                 <strong className="text-slate-200">Technical Verification:</strong>{" "}
-                Independently reviewed by{" "}
+                Reviewed by{" "}
                 <strong className="text-white">{reviewerCleanName}</strong> (
                 {reviewerRole}) on{" "}
                 {new Date(lastReviewedIso).toLocaleDateString("en-US", {

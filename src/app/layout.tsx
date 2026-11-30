@@ -13,6 +13,9 @@ const plusJakarta = localFont({
 const jetbrainsMono = localFont({
   src: "./fonts/JetBrainsMono-Latin.woff2",
   display: "swap",
+  // Used for figures and code, not for the text a page opens with: it loads
+  // after the main font instead of competing with it.
+  preload: false,
   variable: "--font-mono",
   weight: "400 700",
 });
@@ -32,12 +35,14 @@ import { AffiliateRefCapture } from "@/components/AffiliateRefCapture";
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_BASE_URL),
   title: {
-    default:
-      "Payvify.io — Non-Custodial Crypto Payment Processor & 0.5% Smart Contract Router",
-    template: "%s | Payvify.io",
+    default: "Payvify: Non-Custodial Crypto Payment Gateway",
+    template: "%s | Payvify",
   },
   description:
-    "Accept USDC, USDT, SOL, and BTC globally with 100% non-custodial settlement across Base, Solana, Bitcoin, Polygon, Arbitrum One, and BNB Smart Chain. Atomic 0.5% routing, Multi-RPC failover, HMAC-SHA256 webhooks, and WooCommerce integration.",
+    "Accept USDC, USDT, SOL, BTC and more straight into your own wallet on Base, Solana, Bitcoin, Polygon, Arbitrum and BNB Chain. No custody, no chargebacks.",
+  applicationName: "Payvify",
+  appleWebApp: { title: "Payvify", statusBarStyle: "black-translucent" },
+  formatDetection: { telephone: false, address: false, email: false },
   keywords: [
     "non-custodial crypto payment gateway",
     "USDC payment processor",
@@ -49,12 +54,13 @@ export const metadata: Metadata = {
     "WooCommerce crypto plugin no KYC",
     "Payvify",
   ],
-  alternates: {
-    canonical: "/",
-  },
+  // No site-wide canonical: each page states its own (buildPageMetadata). An
+  // inherited "/" would tell search engines every other page is the homepage.
   openGraph: {
     type: "website",
-    siteName: "Payvify.io",
+    siteName: "Payvify",
+    locale: "en_US",
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Payvify: non-custodial crypto payment gateway" }],
     title:
       "Payvify.io — Non-Custodial Multi-Chain Crypto Payment Gateway (0.5% Flat Fee)",
     description:
@@ -67,6 +73,7 @@ export const metadata: Metadata = {
       "Payvify.io — Non-Custodial Multi-Chain Crypto Payment Gateway (0.5% Flat Fee)",
     description:
       "Direct wallet-to-wallet USDC, USDT, SOL, and BTC checkout across Base, Solana, Bitcoin, Polygon, Arbitrum, and BNB Chain. Zero custody, zero chargebacks, instant settlement.",
+    images: ["/opengraph-image"],
   },
   robots: {
     index: true,

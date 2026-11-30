@@ -150,7 +150,7 @@ export default async function BlogIndexPage({
                   <span>YMYL Editorial Review Standard</span>
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Every Payvify economics and engineering publication undergoes dual verification by a Principal Fintech Strategist and Smart Contract Security Architect against public regulatory, interchange, and EVM specifications.
+                  Every article is checked by a second Payvify team against primary sources (issuer registries, EIPs, regulations and block explorers) before it is published, and corrected when the facts change.
                 </p>
                 <Link
                   href="/editorial-policy"
@@ -164,6 +164,26 @@ export default async function BlogIndexPage({
             </>
           }
         />
+
+        {/* Every live article as a plain link: the directory above pages on the
+            client, and a crawler that does not click would miss what is past page one. */}
+        <section aria-labelledby="blog-archive-heading" className="cv-auto pt-10 border-t border-white/[0.06] space-y-4">
+          <h2 id="blog-archive-heading" className="text-lg font-bold text-white">
+            All articles
+          </h2>
+          <ul className="grid sm:grid-cols-2 gap-x-8 gap-y-2">
+            {cardItems.map((post) => (
+              <li key={post.id} className="flex items-baseline justify-between gap-4 text-sm">
+                <Link href={`/blog/${post.slug}`} className="text-slate-300 hover:text-emerald-300">
+                  {post.title}
+                </Link>
+                <time dateTime={post.published_at} className="shrink-0 font-mono text-[11px] text-slate-500">
+                  {post.published_at.slice(0, 10)}
+                </time>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
     </>
   );

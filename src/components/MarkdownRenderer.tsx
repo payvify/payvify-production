@@ -1,4 +1,5 @@
 import React from "react";
+import { withProtectedEmails } from "@/components/ProtectedEmail";
 
 export interface TocHeading {
   id: string;
@@ -72,7 +73,7 @@ function renderInlineFormatting(text: string): React.ReactNode[] {
           key={idx}
           className="px-1.5 py-0.5 rounded-md bg-carbon-850 border border-white/[0.09] font-mono text-[0.85em] text-emerald-300"
         >
-          {part.slice(1, -1)}
+          {withProtectedEmails(part.slice(1, -1), "text-emerald-300 underline underline-offset-4")}
         </code>
       );
     }
@@ -95,7 +96,7 @@ function renderInlineFormatting(text: string): React.ReactNode[] {
         </a>
       );
     }
-    return <React.Fragment key={idx}>{part}</React.Fragment>;
+    return <React.Fragment key={idx}>{withProtectedEmails(part)}</React.Fragment>;
   });
 }
 

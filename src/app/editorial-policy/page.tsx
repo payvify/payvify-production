@@ -34,7 +34,7 @@ const EDITORIAL_FAQS = [
   {
     question: "Who writes and reviews technical guides on Payvify.io?",
     answer:
-      "Every article on Payvify.io is written by a domain specialist in Web3 systems architecture, Solidity smart contracts, or payment UX, and undergoes mandatory secondary technical verification by a Smart Contract Auditor or Protocol Integration Engineer before publication.",
+      "Articles are written by the Payvify team that works on the subject (security, protocol, product or research) and are checked by a second Payvify team before publication. Bylines name the team, not an individual. No article has been reviewed by an outside auditor, and none claims to be.",
   },
   {
     question: "How are token contract addresses and code examples verified?",
@@ -95,7 +95,7 @@ export default function EditorialPolicyPage() {
               1. First-Hand Engineering Authorship (Experience &amp; Expertise)
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              We prohibit anonymous or unverified AI-spun articles. Every guide displays named authorship, engineering role, biography, and domain credentials—authored by architects who build and operate non-custodial EVM settlement systems firsthand.
+              Every guide states which Payvify team wrote it and what that team works on. The teams build and run the gateway the articles describe, so instructions are tested against the live product rather than written from second-hand sources.
             </p>
           </section>
 
@@ -112,10 +112,10 @@ export default function EditorialPolicyPage() {
           <section className="p-6 rounded-2xl bg-carbon-900 border border-slate-800 space-y-3">
             <ShieldCheck className="w-6 h-6 text-emerald-400" />
             <h2 className="text-lg font-bold text-white">
-              3. Mandatory Dual Technical Peer Review
+              3. Second-Team Technical Review
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              Before any guide enters publication, an independent Technical Reviewer audits all Solidity patterns, webhook verification snippets, fee calculations, and threat-model claims. Both the publication date and the <strong>Last Technically Reviewed</strong> date are disclosed transparently at the top of every article.
+              Before a guide is published, a second Payvify team checks its code, webhook verification snippets, fee calculations and security claims. This is an internal review, not an independent audit. Both the publication date and the <strong>Last Technically Reviewed</strong> date are shown at the top of every article.
             </p>
           </section>
 

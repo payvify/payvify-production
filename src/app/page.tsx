@@ -43,10 +43,9 @@ export const dynamic = "force-dynamic";
 
 export function generateMetadata(): Metadata {
   return buildPageMetadata({
-    title:
-      "Payvify.io — Non-Custodial Multi-Chain Crypto Payment Processor (EVM, Solana & Bitcoin)",
+    title: "Payvify: Non-Custodial Crypto Payment Gateway for Merchants",
     description:
-      "Accept USDC, USDT, SOL, and BTC globally with 100% non-custodial settlement across Base, Solana, Bitcoin, Polygon, Arbitrum One, and BNB Smart Chain. Flat 0.5% atomic routing, Multi-RPC failover, HMAC-SHA256 webhooks, and WooCommerce integration.",
+      "Accept USDC, USDT, EURC, SOL, BTC and ETH into your own wallet on Base, Solana, Bitcoin, Polygon, Arbitrum and BNB Chain. No custody, no chargebacks.",
     path: "/",
     keywords: [
       "non-custodial crypto payment gateway",
@@ -287,7 +286,7 @@ export default async function HomePage() {
           </section>
 
           {/* ASYMMETRIC 2026 NEO-FINTECH BENTO GRID */}
-          <RevealOnScroll as="section" className="space-y-8 scroll-mt-24">
+          <RevealOnScroll as="section" className="cv-auto space-y-8 scroll-mt-24">
             <div className="max-w-3xl">
               <div className="eyebrow-pill mb-3">
                 <Cpu className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
@@ -525,7 +524,7 @@ export default async function HomePage() {
           </RevealOnScroll>
 
         {/* FIRST-PRINCIPLES MULTI-CHAIN SETTLEMENT ARCHITECTURE + PROCESSOR MATRIX */}
-        <RevealOnScroll as="section" className="space-y-10 scroll-mt-24">
+        <RevealOnScroll as="section" className="cv-auto space-y-10 scroll-mt-24">
           <div id="architecture" className="max-w-3xl scroll-mt-24">
             <div className="text-xs font-mono uppercase tracking-widest text-emerald-400 mb-2">
               {dict.processorMatrix.archEyebrow}
@@ -646,7 +645,7 @@ export default async function HomePage() {
         </RevealOnScroll>
 
         {/* SUPPORTED NETWORKS & STABLECOINS MATRIX */}
-        <section className="space-y-6">
+        <section className="cv-auto space-y-6">
           <div>
             <div className="text-xs font-mono uppercase tracking-widest text-emerald-400 mb-2">
               Canonical Multi-Chain Whitelist
@@ -798,7 +797,7 @@ export default async function HomePage() {
         </div>
 
         {/* RESEARCH & TECHNICAL BLOG PREVIEW */}
-        <section className="space-y-8">
+        <section className="cv-auto space-y-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
               <div className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-widest text-emerald-400 mb-2">

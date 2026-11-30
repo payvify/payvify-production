@@ -12,6 +12,7 @@ export function generateMetadata(): Metadata {
     description:
       "Authenticate to your Payvify Merchant Console using your username, password, and 256-bit Personal Access API Key.",
     path: "/login",
+    noindex: true,
   });
 }
 

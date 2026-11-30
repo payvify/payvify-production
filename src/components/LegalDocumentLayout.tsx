@@ -1,5 +1,6 @@
 import React from "react";
 import Link from "next/link";
+import { withProtectedEmails } from "@/components/ProtectedEmail";
 import { ChevronRight, ListTree, ShieldCheck } from "lucide-react";
 import type {
   LegalLocaleBundle,
@@ -230,7 +231,7 @@ export function LegalDocumentLayout({
               </h2>
               <div className="space-y-3 text-sm text-slate-300 leading-relaxed">
                 {section.paragraphs.map((para, idx) => (
-                  <p key={idx}>{para}</p>
+                  <p key={idx}>{withProtectedEmails(para)}</p>
                 ))}
               </div>
               {section.bullets && section.bullets.length > 0 && (

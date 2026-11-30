@@ -6,6 +6,15 @@ import {
   CONTENT_CORRECTIONS_MARKER_KEY,
   correctContentRow,
 } from "./content-corrections";
+import {
+  CONTENT_SEO_METADATA_CHANGES,
+  CONTENT_SEO_METADATA_MARKER_KEY,
+} from "./content-seo-metadata";
+import {
+  BYLINE_REPLACEMENTS,
+  CONTENT_BYLINES_MARKER_KEY,
+  TEAM_BYLINES,
+} from "./content-bylines";
 
 export interface PlatformSettingsRow {
   id: number;
@@ -1256,6 +1265,138 @@ async function applyStoredContentCorrections(): Promise<boolean> {
   }
 }
 
+/**
+ * Applies the search titles and descriptions in content-seo-metadata.ts. A
+ * change applies only while the stored text is still the text it replaces,
+ * and the original is copied to content_corrections_backup first. Safe to run
+ * again: once applied, no change matches. Returns false when it could not
+ * complete, so the marker is not recorded and a later cold start tries again.
+ */
+export async function applyContentSeoMetadata(): Promise<{ ok: boolean; changed: number }> {
+  try {
+    await rawExecute(
+      `CREATE TABLE IF NOT EXISTS content_corrections_backup (
+         table_name TEXT NOT NULL,
+         row_id TEXT NOT NULL,
+         column_name TEXT NOT NULL,
+         original TEXT NOT NULL,
+         corrected_at TEXT NOT NULL,
+         PRIMARY KEY (table_name, row_id, column_name)
+       )`
+    );
+    let changed = 0;
+    const now = new Date().toISOString();
+    for (const change of CONTENT_SEO_METADATA_CHANGES) {
+      // Table and column names come from these two fixed lists only.
+      const table = change.table === "guides" ? "guides" : "blog_posts";
+      const edits = [
+        ["meta_title", change.title],
+        ["meta_description", change.description],
+      ] as const;
+      for (const [column, edit] of edits) {
+        if (!edit) continue;
+        await rawExecute(
+          `INSERT INTO content_corrections_backup (table_name, row_id, column_name, original, corrected_at)
+           SELECT $1, id, $2, ${column}, $3 FROM ${table} WHERE slug = $4 AND ${column} = $5
+           ON CONFLICT (table_name, row_id, column_name) DO NOTHING`,
+          [table, column, now, change.slug, edit.from]
+        );
+        const res = await rawExecute(
+          `UPDATE ${table} SET ${column} = $1 WHERE slug = $2 AND ${column} = $3`,
+          [edit.to, change.slug, edit.from]
+        );
+        changed += res.rowCount;
+      }
+    }
+    if (changed > 0) {
+      console.log(`[Payvify DB] Search titles and descriptions updated: ${changed} column(s).`);
+    }
+    return { ok: true, changed };
+  } catch (err) {
+    console.error(
+      "[Payvify DB] Search metadata update failed:",
+      err instanceof Error ? err.message : err
+    );
+    return { ok: false, changed: 0 };
+  }
+}
+
+/**
+ * Replaces the seeded individual bylines with Payvify team bylines (see
+ * content-bylines.ts). Runs once: after its marker is recorded a later
+ * bootstrap leaves bylines alone, so an admin's own edits are never undone.
+ * Every changed value is copied to content_corrections_backup first.
+ */
+export async function applyContentBylines(): Promise<{ ok: boolean; changed: number }> {
+  try {
+    const done = await rawQueryOne<{ n: number }>(
+      "SELECT COUNT(*)::int AS n FROM system_settings WHERE key = $1",
+      [CONTENT_BYLINES_MARKER_KEY]
+    );
+    if (Number(done?.n) > 0) return { ok: true, changed: 0 };
+    await rawExecute(
+      `CREATE TABLE IF NOT EXISTS content_corrections_backup (
+         table_name TEXT NOT NULL,
+         row_id TEXT NOT NULL,
+         column_name TEXT NOT NULL,
+         original TEXT NOT NULL,
+         corrected_at TEXT NOT NULL,
+         PRIMARY KEY (table_name, row_id, column_name)
+       )`
+    );
+    const now = new Date().toISOString();
+    let changed = 0;
+    // Table and column names below come from fixed lists only.
+    const backup = (table: string, column: string, where: string, params: unknown[]) =>
+      rawExecute(
+        `INSERT INTO content_corrections_backup (table_name, row_id, column_name, original, corrected_at)
+         SELECT '${table}', id, '${column}', COALESCE(${column}, ''), '${now}' FROM ${table} WHERE ${where}
+         ON CONFLICT (table_name, row_id, column_name) DO NOTHING`,
+        params
+      );
+    for (const table of ["blog_posts", "guides"] as const) {
+      for (const person of BYLINE_REPLACEMENTS) {
+        await backup(table, "author_name", "author_name = $1", [person.from]);
+        changed += (
+          await rawExecute(`UPDATE ${table} SET author_name = $1 WHERE author_name = $2`, [person.to, person.from])
+        ).rowCount;
+        const reviewerMatch = "btrim(split_part(reviewer_name, ',', 1)) = $1";
+        await backup(table, "reviewer_name", reviewerMatch, [person.from]);
+        changed += (
+          await rawExecute(
+            `UPDATE ${table} SET reviewer_name = $1 WHERE btrim(split_part(reviewer_name, ',', 1)) = $2`,
+            [person.to, person.from]
+          )
+        ).rowCount;
+      }
+      for (const team of TEAM_BYLINES) {
+        const columns: Array<[string, string, string]> = [
+          ["author_role", "author_name", team.role],
+          ["reviewer_role", "reviewer_name", team.role],
+        ];
+        if (table === "blog_posts") columns.push(["author_bio", "author_name", team.bio]);
+        for (const [column, nameColumn, value] of columns) {
+          const where = `${nameColumn} = $1 AND ${column} IS DISTINCT FROM $2`;
+          await backup(table, column, where, [team.name, value]);
+          changed += (
+            await rawExecute(`UPDATE ${table} SET ${column} = $2 WHERE ${where}`, [team.name, value])
+          ).rowCount;
+        }
+      }
+    }
+    if (changed > 0) {
+      console.log(`[Payvify DB] Team bylines applied: ${changed} value(s).`);
+    }
+    return { ok: true, changed };
+  } catch (err) {
+    console.error(
+      "[Payvify DB] Byline update failed:",
+      err instanceof Error ? err.message : err
+    );
+    return { ok: false, changed: 0 };
+  }
+}
+
 async function runBootstrap(forceFullSeed: boolean): Promise<void> {
   if (!forceFullSeed) {
     try {
@@ -1277,6 +1418,8 @@ async function runBootstrap(forceFullSeed: boolean): Promise<void> {
           [
             ...MARKED_SCHEMA_MIGRATIONS.map((m) => m.key),
             CONTENT_CORRECTIONS_MARKER_KEY,
+            CONTENT_SEO_METADATA_MARKER_KEY,
+            CONTENT_BYLINES_MARKER_KEY,
           ],
           CONTENT_SEED_MARKER_KEY,
         ]
@@ -1285,7 +1428,7 @@ async function runBootstrap(forceFullSeed: boolean): Promise<void> {
         probe &&
         Number(probe.s) >= 1 &&
         Number(probe.s9) >= 1 &&
-        Number(probe.txu) >= MARKED_SCHEMA_MIGRATIONS.length + 1 &&
+        Number(probe.txu) >= MARKED_SCHEMA_MIGRATIONS.length + 3 &&
         Number(probe.seeded) >= 1
       ) {
         globalThis.__payvifyDbReady = true;
@@ -1315,6 +1458,23 @@ async function runBootstrap(forceFullSeed: boolean): Promise<void> {
        VALUES ($1, 'applied', $2)
        ON CONFLICT (key) DO NOTHING`,
       [CONTENT_CORRECTIONS_MARKER_KEY, new Date().toISOString()]
+    );
+  }
+  // After the corrections, whose rules may have touched the same text.
+  if ((await applyContentSeoMetadata()).ok) {
+    await rawExecute(
+      `INSERT INTO system_settings (key, value, updated_at)
+       VALUES ($1, 'applied', $2)
+       ON CONFLICT (key) DO NOTHING`,
+      [CONTENT_SEO_METADATA_MARKER_KEY, new Date().toISOString()]
+    );
+  }
+  if ((await applyContentBylines()).ok) {
+    await rawExecute(
+      `INSERT INTO system_settings (key, value, updated_at)
+       VALUES ($1, 'applied', $2)
+       ON CONFLICT (key) DO NOTHING`,
+      [CONTENT_BYLINES_MARKER_KEY, new Date().toISOString()]
     );
   }
   globalThis.__payvifyDbReady = true;

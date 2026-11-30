@@ -49,7 +49,7 @@ export interface BlogDirectoryLabels {
   noArticlesMatch: string;
 }
 
-const ARTICLES_PER_PAGE = 10;
+const ARTICLES_PER_PAGE = 12;
 
 export function BlogDirectoryClient({
   posts,

@@ -1,19 +1,22 @@
-"use client";
-
-import React, { useEffect, useRef, useState } from "react";
+import React from "react";
 
 interface RevealOnScrollProps {
   children: React.ReactNode;
   className?: string;
+  /** Starts the fade a little later in the scroll, to stagger neighbours. */
   delayMs?: number;
   as?: "div" | "section" | "article";
 }
 
 /**
- * Lightweight IntersectionObserver scroll-reveal wrapper.
- * - Renders visible (opacity: 1) in SSR so LCP and no-JS crawlers are never delayed.
- * - Strictly skips motion when prefers-reduced-motion: reduce is active or when the
- *   element is already inside the initial viewport (CLS = 0, zero LCP penalty).
+ * Fades content in as it scrolls into view with a CSS scroll-driven animation
+ * (animation-timeline: view(), see .reveal-on-scroll in globals.css).
+ *
+ * No JavaScript runs: nothing to hydrate, no observers and no layout reads, so
+ * the page's main thread stays free. The fade completes within the first
+ * ~140px an element travels into the viewport, so anything visible when the
+ * page opens is shown at full opacity. Browsers without scroll-driven
+ * animations, and visitors who prefer reduced motion, see the content as is.
  */
 export function RevealOnScroll({
   children,
@@ -21,64 +24,13 @@ export function RevealOnScroll({
   delayMs = 0,
   as: Tag = "div",
 }: RevealOnScrollProps) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [revealState, setRevealState] = useState<"idle" | "pending" | "visible">(
-    "idle"
-  );
-
-  useEffect(() => {
-    const node = ref.current;
-    if (!node || typeof window === "undefined") return;
-
-    const allowsMotion = window.matchMedia(
-      "(prefers-reduced-motion: no-preference)"
-    ).matches;
-    if (!allowsMotion || typeof IntersectionObserver === "undefined") {
-      setRevealState("visible");
-      return;
-    }
-
-    const rect = node.getBoundingClientRect();
-    // Keep elements already visible in the initial viewport untouched for zero LCP impact
-    if (rect.top <= window.innerHeight * 0.92) {
-      setRevealState("visible");
-      return;
-    }
-
-    setRevealState("pending");
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setRevealState("visible");
-            observer.disconnect();
-            break;
-          }
-        }
-      },
-      {
-        threshold: 0.1,
-        rootMargin: "0px 0px -32px 0px",
-      }
-    );
-
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-
   const style =
     delayMs > 0
-      ? ({ "--reveal-delay": `${delayMs}ms` } as React.CSSProperties)
+      ? ({ "--reveal-start": `${Math.min(96, Math.round(delayMs / 2))}px` } as React.CSSProperties)
       : undefined;
 
   return (
-    <Tag
-      ref={ref as React.RefObject<HTMLDivElement>}
-      data-reveal={revealState === "idle" ? undefined : revealState}
-      style={style}
-      className={`reveal-on-scroll ${className}`.trim()}
-    >
+    <Tag style={style} className={`reveal-on-scroll ${className}`.trim()}>
       {children}
     </Tag>
   );

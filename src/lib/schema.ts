@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildOgImagePath } from "./og";
 
 export const SITE_BASE_URL = (
   process.env.NEXT_PUBLIC_APP_URL || "https://payvify.io"
@@ -112,28 +113,66 @@ export interface SchemaGraphOptions {
 }
 
 /**
- * Generates consistent multilingual hreflang alternates (`en`, `ru`, `es`, `fr`, `de`, `x-default`)
- * for Next.js Metadata and XML Sitemaps.
+ * The canonical URL of a page. There are no language alternates: the
+ * interface language is a visitor preference stored in a cookie, so every URL
+ * serves one document and a ?hl= variant would only be a duplicate of it.
  */
 export function buildHreflangAlternates(
   path: string,
   canonicalOverride?: string | null
 ): NonNullable<Metadata["alternates"]> {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  const fullUrl = `${SITE_BASE_URL}${normalizedPath === "/" ? "" : normalizedPath}`;
-  const sep = normalizedPath.includes("?") ? "&" : "?";
+  return { canonical: canonicalOverride?.trim() || normalizedPath };
+}
 
-  return {
-    canonical: canonicalOverride?.trim() || normalizedPath,
-    languages: {
-      en: `${fullUrl}${sep}hl=en`,
-      ru: `${fullUrl}${sep}hl=ru`,
-      es: `${fullUrl}${sep}hl=es`,
-      fr: `${fullUrl}${sep}hl=fr`,
-      de: `${fullUrl}${sep}hl=de`,
-      "x-default": fullUrl,
-    },
-  };
+const BRAND_SUFFIX = /\s*[|\u2014\u2013-]\s*Payvify(?:\.io)?(?:\s+Guide)?\s*$/i;
+
+/** A title without a trailing "| Payvify" (the brand is added once, where it fits). */
+export function stripBrandSuffix(title: string): string {
+  return String(title || "").replace(/\s+/g, " ").trim().replace(BRAND_SUFFIX, "").trim();
+}
+
+/**
+ * The <title> for search results: at most 60 characters, which is what a
+ * result shows before it is cut. A longer title keeps its main clause (the
+ * text before " | " or an em dash), then drops a trailing parenthesis, then
+ * ends at a word. "| Payvify" is added when it fits and the title does not
+ * already name Payvify.
+ */
+export function buildSearchTitle(raw: string, max = 60): string {
+  let t = stripBrandSuffix(raw);
+  if (t.length > max) {
+    const pipe = t.indexOf(" | ");
+    if (pipe >= 24) t = t.slice(0, pipe).trim();
+  }
+  if (t.length > max) {
+    const dash = t.search(/ [\u2014\u2013] /);
+    if (dash >= 12) t = t.slice(0, dash).trim();
+  }
+  if (t.length > max) {
+    const noParen = t.replace(/\s*\([^)]*\)\s*$/, "").trim();
+    if (noParen.length >= 24) t = noParen;
+  }
+  if (t.length > max) {
+    const cut = t.slice(0, max + 1);
+    t = cut.slice(0, cut.lastIndexOf(" ")).replace(/[\s,:;&|\u2014\u2013-]+$/, "").trim();
+  }
+  if (!/payvify/i.test(t) && t.length + 10 <= max) t = `${t} | Payvify`;
+  return t;
+}
+
+/**
+ * A meta description of at most 155 characters: whole sentences when they
+ * fit, otherwise cut at a word with an ellipsis.
+ */
+export function clampDescription(raw: string, max = 155): string {
+  const text = String(raw || "").replace(/\s+/g, " ").trim();
+  if (text.length <= max) return text;
+  const window = text.slice(0, max + 1);
+  const sentence = /^(.*[.!?])\s/.exec(window);
+  if (sentence && sentence[1].length >= 100) return sentence[1];
+  const cut = window.slice(0, window.lastIndexOf(" ", max - 1));
+  return `${cut.replace(/[\s,;:\u2014\u2013-]+$/, "")}\u2026`;
 }
 
 /**
@@ -150,15 +189,28 @@ export function buildPageMetadata(params: {
   modifiedTime?: string;
   authors?: string[];
   section?: string;
+  /** Keep the page out of search results (sign-in and similar pages). */
+  noindex?: boolean;
 }): Metadata {
   const normalizedPath = params.path.startsWith("/")
     ? params.path
     : `/${params.path}`;
   const fullUrl = `${SITE_BASE_URL}${normalizedPath === "/" ? "" : normalizedPath}`;
+  // Search results get the short title; social cards the full one.
+  const searchTitle = buildSearchTitle(params.title);
+  const socialTitle = stripBrandSuffix(params.title);
+  const description = clampDescription(params.description);
+  const image = {
+    url: buildOgImagePath(socialTitle, normalizedPath),
+    width: 1200,
+    height: 630,
+    alt: socialTitle,
+  };
 
   return {
-    title: params.title,
-    description: params.description,
+    title: { absolute: searchTitle },
+    description,
+    ...(params.noindex ? { robots: { index: false, follow: true } } : {}),
     keywords: params.keywords,
     alternates: buildHreflangAlternates(
       normalizedPath,
@@ -166,10 +218,12 @@ export function buildPageMetadata(params: {
     ),
     openGraph: {
       type: params.ogType || "website",
-      siteName: "Payvify.io",
-      title: params.title,
-      description: params.description,
+      siteName: "Payvify",
+      locale: "en_US",
+      title: socialTitle,
+      description,
       url: fullUrl,
+      images: [image],
       ...(params.ogType === "article"
         ? {
             publishedTime: params.publishedTime,
@@ -181,8 +235,9 @@ export function buildPageMetadata(params: {
     },
     twitter: {
       card: "summary_large_image",
-      title: params.title,
-      description: params.description,
+      title: socialTitle,
+      description,
+      images: [image.url],
     },
   };
 }
@@ -251,9 +306,11 @@ export function buildSchemaGraph(options: SchemaGraphOptions = {}): {
       "@type": "WebSite",
       "@id": websiteId,
       url: SITE_BASE_URL,
-      name: "Payvify.io — Non-Custodial Multi-Chain Crypto Payment Gateway",
+      name: "Payvify",
+      alternateName: "Payvify.io",
+      description: "Non-custodial multi-chain crypto payment gateway: customers pay straight into the merchant's own wallet.",
       publisher: { "@id": orgId },
-      inLanguage: ["en", "ru", "es", "fr", "de"],
+      inLanguage: "en",
       potentialAction: {
         "@type": "SearchAction",
         target: {
@@ -358,28 +415,36 @@ export function buildSchemaGraph(options: SchemaGraphOptions = {}): {
     const reviewerSlug = reviewerCleanName
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-");
-    const authorId = `${SITE_BASE_URL}/#person-${authorSlug}`;
-    const reviewerId = `${SITE_BASE_URL}/#person-${reviewerSlug}`;
+    const authorId = `${SITE_BASE_URL}/#author-${authorSlug}`;
+    const reviewerId = `${SITE_BASE_URL}/#author-${reviewerSlug}`;
 
-    graph.push({
-      "@type": "Person",
-      "@id": authorId,
-      name: article.authorName,
-      jobTitle: article.authorRole,
-      ...(article.authorBio ? { description: article.authorBio } : {}),
-      worksFor: { "@id": orgId },
-    });
-
-    graph.push({
-      "@type": "Person",
-      "@id": reviewerId,
-      name: reviewerCleanName,
-      jobTitle:
-        article.reviewerRole ||
-        article.reviewerName.split(",").slice(1).join(",").trim() ||
-        "Technical Security Reviewer",
-      worksFor: { "@id": orgId },
-    });
+    // A team byline ("Payvify Security Engineering") is part of the
+    // organization; a person's name stays a Person.
+    const bylineNode = (id: string, name: string, role: string | undefined, bio?: string) =>
+      /^payvify\b/i.test(name)
+        ? {
+            "@type": "Organization",
+            "@id": id,
+            name,
+            ...(bio || role ? { description: bio || role } : {}),
+            parentOrganization: { "@id": orgId },
+          }
+        : {
+            "@type": "Person",
+            "@id": id,
+            name,
+            ...(role ? { jobTitle: role } : {}),
+            ...(bio ? { description: bio } : {}),
+            worksFor: { "@id": orgId },
+          };
+    graph.push(bylineNode(authorId, article.authorName, article.authorRole, article.authorBio || undefined));
+    graph.push(
+      bylineNode(
+        reviewerId,
+        reviewerCleanName,
+        article.reviewerRole || article.reviewerName.split(",").slice(1).join(",").trim() || undefined
+      )
+    );
 
     const primaryType = article.schemaType || "TechArticle";
     const speakableCss = article.speakableSelectors?.length

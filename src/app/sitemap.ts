@@ -9,16 +9,21 @@ import { COMPARE_PAGES_LIST } from "@/lib/commercial/compare-data";
 
 export const dynamic = "force-dynamic";
 
-function buildLanguageMap(path: string): Record<string, string> {
-  const fullUrl = `${SITE_BASE_URL}${path === "/" ? "" : path}`;
-  return {
-    en: `${fullUrl}?hl=en`,
-    ru: `${fullUrl}?hl=ru`,
-    es: `${fullUrl}?hl=es`,
-    fr: `${fullUrl}?hl=fr`,
-    de: `${fullUrl}?hl=de`,
-    "x-default": fullUrl,
-  };
+/**
+ * When the pages built from code last changed in substance. A sitemap date
+ * that moves on every request tells crawlers nothing, so it is a fixed date,
+ * moved forward when those pages are rewritten.
+ */
+const SITE_PAGES_REVISED_AT = new Date("2026-11-30T00:00:00.000Z");
+
+function latest(dates: Array<string | null | undefined>, fallback: Date): Date {
+  let best: Date | null = null;
+  for (const raw of dates) {
+    if (!raw) continue;
+    const d = new Date(raw);
+    if (!Number.isNaN(d.getTime()) && (!best || d > best)) best = d;
+  }
+  return best || fallback;
 }
 
 function safeLastModified(raw: string | null | undefined, fallback: Date): Date {
@@ -124,21 +129,26 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "/editorial-policy", changeFrequency: "monthly", priority: 0.6 },
     { path: "/contact", changeFrequency: "monthly", priority: 0.6 },
     { path: "/register", changeFrequency: "monthly", priority: 0.6 },
-    { path: "/login", changeFrequency: "monthly", priority: 0.5 },
     { path: "/status", changeFrequency: "hourly", priority: 0.5 },
     { path: "/privacy", changeFrequency: "yearly", priority: 0.5 },
     { path: "/terms", changeFrequency: "yearly", priority: 0.5 },
     { path: "/cookies", changeFrequency: "yearly", priority: 0.5 },
   ];
 
+  const blogIndexDate = latest(posts.map((p) => p.updated_at), SITE_PAGES_REVISED_AT);
+  const guidesIndexDate = latest(guides.map((g) => g.updated_at), SITE_PAGES_REVISED_AT);
   const staticRoutes: MetadataRoute.Sitemap = staticEntries.map((item) => ({
     url: `${SITE_BASE_URL}${item.path === "/" ? "/" : item.path}`,
-    lastModified: now,
+    lastModified:
+      item.path === "/status"
+        ? now
+        : item.path === "/blog"
+          ? blogIndexDate
+          : item.path === "/guides"
+            ? guidesIndexDate
+            : SITE_PAGES_REVISED_AT,
     changeFrequency: item.changeFrequency,
     priority: item.priority,
-    alternates: {
-      languages: buildLanguageMap(item.path),
-    },
   }));
 
   const guideRoutes: MetadataRoute.Sitemap = guides.map((g) => {
@@ -148,9 +158,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: safeLastModified(g.updated_at, now),
       changeFrequency: "monthly",
       priority: 0.8,
-      alternates: {
-        languages: buildLanguageMap(guidePath),
-      },
     };
   });
 
@@ -161,9 +168,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: safeLastModified(post.updated_at, now),
       changeFrequency: "monthly",
       priority: 0.7,
-      alternates: {
-        languages: buildLanguageMap(postPath),
-      },
     };
   });
 

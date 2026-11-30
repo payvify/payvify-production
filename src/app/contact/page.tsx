@@ -11,6 +11,7 @@ import {
 import { LOCALE_COOKIE_NAME, resolveLocale, getDictionary } from "@/i18n";
 import { buildPageMetadata } from "@/lib/schema";
 import { JsonLd } from "@/components/JsonLd";
+import { ProtectedEmail } from "@/components/ProtectedEmail";
 import {
   ContactFormClient,
   type ContactFormLabels,
@@ -131,7 +132,7 @@ export default async function ContactPage() {
                 <span>Merchant &amp; API Support</span>
               </div>
               <div className="text-sm font-mono font-bold text-white">
-                support@payvify.io
+                <ProtectedEmail address="support@payvify.io" className="text-white hover:text-emerald-300" />
               </div>
               <p className="text-xs text-slate-400 leading-relaxed">
                 Invoice troubleshooting, REST API v1 webhooks, and WooCommerce plugin assistance.
@@ -148,7 +149,7 @@ export default async function ContactPage() {
                 <span>Security &amp; Safe Harbor</span>
               </div>
               <div className="text-sm font-mono font-bold text-white">
-                security@payvify.io
+                <ProtectedEmail address="security@payvify.io" className="text-white hover:text-amber-200" />
               </div>
               <p className="text-xs text-slate-400 leading-relaxed">
                 Vulnerability reports, cryptographic disclosures, and urgent sanctions/exploit alerts.
@@ -165,7 +166,7 @@ export default async function ContactPage() {
                 <span>GDPR &amp; Data Protection</span>
               </div>
               <div className="text-sm font-mono font-bold text-white">
-                privacy@payvify.io
+                <ProtectedEmail address="privacy@payvify.io" className="text-white hover:text-cyan-200" />
               </div>
               <p className="text-xs text-slate-400 leading-relaxed">
                 Data subject access/erasure requests, cookie governance, and legal compliance inquiries.

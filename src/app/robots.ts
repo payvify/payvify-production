@@ -31,6 +31,5 @@ export default function robots(): MetadataRoute.Robots {
       disallow: disallowedPrivatePaths,
     })),
     sitemap: `${SITE_BASE_URL}/sitemap.xml`,
-    host: SITE_BASE_URL,
   };
 }
