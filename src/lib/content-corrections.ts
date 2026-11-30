@@ -32,10 +32,7 @@ import { WRITTEN_SETTINGS_TEXT_VALUES, renderSettingsToken } from "./settings-te
  * bootstrap writes settings tokens into the stored articles, guides and seeded
  * ad slots (content-settings-tokens.ts); the key is recorded once both are done.
  */
-// Stays at v2 for one deploy: the code that renders every settings token goes
-// live first, and the next deploy moves the key to v3, so the stored text is
-// converted while that code is already serving it (no raw token in between).
-export const CONTENT_CORRECTIONS_MARKER_KEY = "content_corrections_v2";
+export const CONTENT_CORRECTIONS_MARKER_KEY = "content_corrections_v3";
 
 interface CorrectionRule {
   pattern: RegExp;

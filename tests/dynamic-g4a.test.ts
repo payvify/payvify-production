@@ -205,8 +205,8 @@ test("correction rules match text written with tokens as it reads at the WRITTEN
   assert.ok(change && JSON.parse(change.corrected)[0].body_markdown.startsWith("Type a value (minimum {{min_invoice}}). Pick a suggested amount"));
 });
 
-test("the marker is held at content_corrections_v2 for one deploy and the corrections run on the calendar without changing it", () => {
-  assert.equal(CONTENT_CORRECTIONS_MARKER_KEY, "content_corrections_v2");
+test("the marker is content_corrections_v3 and the corrections run on the calendar without changing it", () => {
+  assert.equal(CONTENT_CORRECTIONS_MARKER_KEY, "content_corrections_v3");
   for (const text of allStrings([VERTICAL_ARTICLES, VERTICAL_GUIDES])) {
     assert.equal(correctContentText(text), text, text.slice(0, 80));
   }

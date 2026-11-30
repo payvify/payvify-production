@@ -663,8 +663,7 @@ test("the corrected fee limit text keeps JSON columns valid", () => {
 test("the marker version is the one that ships the fee limit rules and the settings tokens", () => {
   // The rules run once per marker; v2 made a deploy apply FEE_LIMIT_RULES, and
   // v3 the settings token step (content-settings-tokens.ts) after the rules.
-  // Held at v2 for one deploy (see content-corrections.ts); the next one sets v3.
-  assert.equal(CONTENT_CORRECTIONS_MARKER_KEY, "content_corrections_v2");
+  assert.equal(CONTENT_CORRECTIONS_MARKER_KEY, "content_corrections_v3");
   const db = readFileSync(join(__dirname, "..", "src", "lib", "db.ts"), "utf8");
   // The bootstrap probe and the marker write use the constant, never a literal,
   // so the new key sends the next cold start through the full bootstrap once.
