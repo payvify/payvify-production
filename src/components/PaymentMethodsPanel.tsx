@@ -3,13 +3,19 @@
 import { useMemo } from "react";
 import { CheckCircle2, CircleAlert, CirclePause, Plus } from "lucide-react";
 import type { PaymentMethod, PaymentMethodStatus } from "@/lib/payment-methods";
-import { FEE_BALANCE_LIMIT_USD, FEE_BALANCE_MIN_PAYMENT_USD } from "@/lib/fee-ledger";
+import {
+  FEE_BALANCE_LIMIT_USD,
+  FEE_BALANCE_MIN_PAYMENT_USD,
+  type FeeBalanceLimit,
+} from "@/lib/fee-ledger";
 
 /**
  * What a store's customers can pay with, network by network: active, waiting
  * for a payout address, paused by the platform (a whole network or a single
  * coin), or paused until the fee balance is paid, and how the platform fee is
  * taken for each coin. "Add a payout address" opens the payout wallet editor.
+ * The fee-balance limit named is the account's own (`feeBalanceLimit`, from
+ * getFeeBalanceForUser); the platform default only when it is not given.
  */
 
 export const EDIT_PAYOUT_WALLETS_EVENT = "payvify:edit-payout-wallets";
@@ -73,12 +79,22 @@ function networkStatus(list: PaymentMethod[]): PaymentMethodStatus {
   return list[0]?.status ?? "active";
 }
 
+/** "your limit of $5.00", and who set it when it is this account's own. */
+function limitPhrase(limit: FeeBalanceLimit): string {
+  return `your limit of ${formatUsd(limit.limitUsd)}${
+    limit.source === "custom" ? ", set by Payvify for your account" : ""
+  }`;
+}
+
 export function PaymentMethodsPanel({
   methods,
   storeName,
+  feeBalanceLimit = { limitUsd: FEE_BALANCE_LIMIT_USD, source: "default" },
 }: {
   methods: PaymentMethod[];
   storeName: string;
+  /** The account's fee-balance limit and where it comes from. */
+  feeBalanceLimit?: FeeBalanceLimit;
 }) {
   const networks = useMemo(() => {
     const byNetwork = new Map<string, PaymentMethod[]>();
@@ -162,8 +178,8 @@ export function PaymentMethodsPanel({
           data-tour="payment-methods-fee-due"
           className="p-3.5 rounded-xl bg-sky-950/40 border border-sky-500/40 text-xs text-sky-100"
         >
-          Coins that cannot take the fee inside the payment are paused: the fee balance has reached the{" "}
-          {formatUsd(FEE_BALANCE_LIMIT_USD)} limit. They turn back on as soon as the balance is paid.
+          Coins that cannot take the fee inside the payment are paused: the fee balance has reached{" "}
+          {limitPhrase(feeBalanceLimit)}. They turn back on as soon as the balance is paid.
         </p>
       )}
 
@@ -269,7 +285,7 @@ export function PaymentMethodsPanel({
                 Fee balance: you receive the full amount and{" "}
                 {balanceRate !== null ? `the ${formatFeePercent(balanceRate)}` : "the fee"} is added to your balance,
                 which you pay from this dashboard (from {formatUsd(FEE_BALANCE_MIN_PAYMENT_USD)}). When it reaches{" "}
-                {formatUsd(FEE_BALANCE_LIMIT_USD)}, those coins pause until it is paid.
+                {limitPhrase(feeBalanceLimit)}, those coins pause until it is paid.
               </>
             )}
           </>

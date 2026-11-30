@@ -19,7 +19,7 @@ import { GuidedTour } from "@/components/GuidedTour";
 import { MasterControlCenterButton, type ControlCenterStatus } from "@/components/MasterControlCenterButton";
 import { getRuntimeConfig } from "@/lib/runtime-config";
 import { queryOne } from "@/lib/db";
-import { FEE_BALANCE_LIMIT_USD } from "@/lib/fee-ledger";
+import { ACCOUNTS_AT_FEE_LIMIT_COUNT_SQL, FEE_BALANCES_SQL } from "@/lib/admin-merchant-detail";
 import { isTourDismissed } from "@/lib/tour-state";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +28,30 @@ export const metadata: Metadata = {
   title: "Super Admin Control Center",
   robots: { index: false, follow: false },
 };
+
+/**
+ * Accounts whose fee balance reached their own limit, or the platform default
+ * (`defaultLimitUsd`) when they have none. This layout gates every admin page,
+ * so if the per-account column cannot be read (a schema change not applied
+ * yet) the count falls back to the platform default for every account instead
+ * of failing the page.
+ */
+async function countAccountsAtFeeLimit(defaultLimitUsd: number): Promise<number> {
+  try {
+    const row = await queryOne<{ at_limit: number }>(ACCOUNTS_AT_FEE_LIMIT_COUNT_SQL, [defaultLimitUsd]);
+    return Number(row?.at_limit ?? 0);
+  } catch (err) {
+    console.error(
+      "[Payvify Admin] Per-account fee limits could not be read; counting with the platform default:",
+      err instanceof Error ? err.message : err
+    );
+    const row = await queryOne<{ at_limit: number }>(
+      `SELECT COUNT(*)::int AS at_limit FROM (${FEE_BALANCES_SQL}) b WHERE b.balance >= $1`,
+      [defaultLimitUsd]
+    );
+    return Number(row?.at_limit ?? 0);
+  }
+}
 
 export default async function AdminLayout({
   children,
@@ -89,13 +113,16 @@ export default async function AdminLayout({
 
   // The live summary behind the Master Control Center title.
   const runtime = await getRuntimeConfig();
-  const counts = await queryOne<{ open_invoices: number; paid_today: number; balances_due: number }>(
-    `SELECT
-       (SELECT COUNT(*)::int FROM invoices WHERE status IN ('pending', 'confirming')) AS open_invoices,
-       (SELECT COUNT(*)::int FROM invoices WHERE status = 'paid' AND paid_at >= $1) AS paid_today,
-       (SELECT COUNT(*)::int FROM (SELECT user_id FROM fee_ledger GROUP BY user_id HAVING SUM(amount_usd) >= $2) d) AS balances_due`,
-    [new Date(new Date().setUTCHours(0, 0, 0, 0)).toISOString(), FEE_BALANCE_LIMIT_USD]
-  );
+  const [counts, balancesDue] = await Promise.all([
+    queryOne<{ open_invoices: number; paid_today: number }>(
+      `SELECT
+         (SELECT COUNT(*)::int FROM invoices WHERE status IN ('pending', 'confirming')) AS open_invoices,
+         (SELECT COUNT(*)::int FROM invoices WHERE status = 'paid' AND paid_at >= $1) AS paid_today`,
+      [new Date(new Date().setUTCHours(0, 0, 0, 0)).toISOString()]
+    ),
+    // Each account against its own limit, rounded to the cent as the invoice gate does.
+    countAccountsAtFeeLimit(runtime.feeBalanceLimitUsd),
+  ]);
   const controlStatus: ControlCenterStatus = {
     checkoutPaused: runtime.maintenanceCheckoutPaused,
     enabledNetworks: runtime.enabledChainKeys.filter((k) => k !== "base_sepolia").length,
@@ -106,7 +133,7 @@ export default async function AdminLayout({
     emailConfigured: Boolean(runtime.resendApiKey),
     openInvoices: Number(counts?.open_invoices ?? 0),
     paidToday: Number(counts?.paid_today ?? 0),
-    feeBalancesDue: Number(counts?.balances_due ?? 0),
+    feeBalancesDue: balancesDue,
   };
 
   const adminNav: Array<{ href: string; label: string; icon: LucideIcon }> = [

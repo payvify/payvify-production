@@ -122,10 +122,12 @@ async function main() {
     const invoices = await import("../../src/lib/invoices");
     const { verifyAndSettleInvoice } = await import("../../src/lib/invoice-verification");
     const ledger = await import("../../src/lib/fee-ledger-store");
-    const { FeeBalanceDueError, FEE_BALANCE_LIMIT_USD } = await import("../../src/lib/fee-ledger");
+    const { FeeBalanceDueError } = await import("../../src/lib/fee-ledger");
     const { getRuntimeConfig } = await import("../../src/lib/runtime-config");
 
     const runtime = await getRuntimeConfig();
+    // The platform limit in force (the test account has no limit of its own).
+    const limitUsd = runtime.feeBalanceLimitUsd;
     const baseCfg = await invoices.getPlatformChainConfig("base");
     const solCfg = await invoices.getPlatformChainConfig("solana");
     // The platform fee owed on a payment that could not carry it, and the
@@ -134,7 +136,7 @@ async function main() {
     const routerFeeBps = BigInt(Math.round(baseCfg.feePercent * 100));
     if (fee <= 0) throw new Error("the platform fee is 0 (zero-fee promotion?): the fee balance steps of this flow cannot run");
     // A Bitcoin payment large enough that its fee alone passes the balance limit.
-    const btcUsd = Math.ceil((FEE_BALANCE_LIMIT_USD + 1) / (fee / 100));
+    const btcUsd = Math.ceil((limitUsd + 1) / (fee / 100));
     const btcOwed = Math.round(btcUsd * fee * 10_000) / 1_000_000;
     const usdcSol = (constants.ALL_SUPPORTED_NETWORKS as any).solana.assets.USDC.address as string;
     const sol = await findRealSolanaUsdcPayment(usdcSol, solCfg.treasuryWallet);
@@ -231,10 +233,10 @@ async function main() {
     const l3 = await ledgerRows(inv3.id);
     check(l3.length === 1 && l3[0].kind === "accrual" && Math.abs(Number(l3[0].amount) - btcOwed) < 0.000001, `${fee}% of $${btcUsd} is recorded as owed ($${btcOwed})`);
     let state = await ledger.getFeeBalanceForUser(user.id);
-    check(state.balanceUsd === Math.round(btcOwed * 100) / 100 && state.blocked, `the account's fee balance is $${state.balanceUsd.toFixed(2)} and over the $${FEE_BALANCE_LIMIT_USD.toFixed(2)} limit`);
+    check(state.balanceUsd === Math.round(btcOwed * 100) / 100 && state.blocked, `the account's fee balance is $${state.balanceUsd.toFixed(2)} and over the $${limitUsd.toFixed(2)} limit`);
 
     // ================= 4. the limit =================
-    console.log("[4] the $5 limit");
+    console.log(`[4] the $${limitUsd.toFixed(2)} limit`);
     let refusal = "";
     try { await invoices.createInvoiceForMerchant(merchant, { amount: 50, currency: "BTC", network: "bitcoin", order_id: "E2E-BTC-2" } as any); }
     catch (e) { refusal = e instanceof FeeBalanceDueError ? e.code + ": " + e.message : "other: " + (e as Error).message; }

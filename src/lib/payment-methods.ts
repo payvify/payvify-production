@@ -39,7 +39,8 @@ import { isFeeUncollectableRail, isSameWallet } from "./fee-ledger";
  * paused: the platform switched the whole network off.
  * coin_paused: the platform switched this coin off on the network.
  * fee_balance_due: the coin cannot take the fee on-chain and the account's fee
- *   balance has reached the limit; it resumes once the balance is paid.
+ *   balance has reached its limit (the account's own, or the platform-wide
+ *   one); it resumes once the balance is paid or the limit is raised.
  */
 export type PaymentMethodStatus =
   | "active"
@@ -260,9 +261,10 @@ export async function describeStorePaymentMethods(
   store: PaymentStore,
   opts?: {
     /**
-     * True when the account's fee balance has reached the limit
-     * (getFeeBalanceForUser(...).blocked): coins that cannot take the fee
-     * on-chain are then shown as paused until it is paid.
+     * True when the account's fee balance has reached its limit
+     * (getFeeBalanceForUser(...).blocked, which compares it with the
+     * account's own limit or the platform-wide one): coins that cannot take
+     * the fee on-chain are then shown as paused until it is paid.
      */
     feeBalanceBlocked?: boolean;
   }

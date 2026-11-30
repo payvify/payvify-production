@@ -36,6 +36,8 @@ import {
   getSafeAdminIntegrationsView,
 } from "@/lib/runtime-config";
 import { getSafeAdmin2FaStatus } from "@/lib/totp";
+import { feeLimitSettingIsUnusable } from "@/lib/admin-merchant-detail";
+import { FEE_BALANCE_LIMIT_SETTING_KEY } from "@/lib/fee-ledger";
 import type { AdminWebhookDeliveryView } from "@/app/api/admin/audit/route";
 import {
   AdminCommandCenterClient,
@@ -315,6 +317,12 @@ export default async function AdminOverviewPage({
         confirmations: runtime.confirmationsRequired,
         whitelabelSurchargeBps: runtime.whitelabelSurchargeBps,
         whitelabelFreeThresholdUsd: runtime.whitelabelFreeThresholdUsd,
+        feeBalanceLimitUsd: runtime.feeBalanceLimitUsd,
+        // A saved default the runtime cannot use: saving the field, even unchanged, replaces it.
+        feeBalanceLimitSavedUnusable: feeLimitSettingIsUnusable(
+          sysMap[FEE_BALANCE_LIMIT_SETTING_KEY],
+          runtime.feeBalanceLimitUsd
+        ),
       }}
       integrationsView={integrationsView}
       admin2FaStatus={admin2FaStatus}

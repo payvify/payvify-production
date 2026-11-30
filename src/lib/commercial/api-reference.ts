@@ -298,7 +298,7 @@ export const API_ERRORS: readonly ApiErrorDoc[] = [
   {
     status: 400,
     code: "FEE_BALANCE_DUE",
-    when: "Your fee balance reached its $5 limit, which pauses the coins whose fee goes on the balance until you pay it in the dashboard.",
+    when: "Your fee balance reached its limit ($5 by default; Payvify can set a different limit for your account, and `error` names the one that applies), which pauses the coins whose fee goes on the balance until you pay it in the dashboard.",
   },
   {
     status: 400,

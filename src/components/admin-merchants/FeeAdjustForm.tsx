@@ -23,7 +23,8 @@ export function FeeAdjustForm({
   userId: string;
   username: string;
   balanceUsd: number;
-  limitUsd: number;
+  /** The account's limit in force; null when it could not be read. */
+  limitUsd: number | null;
 }) {
   const { send, notify, refresh } = useAdminActions();
   const [direction, setDirection] = useState<"forgive" | "add">("forgive");
@@ -94,7 +95,17 @@ export function FeeAdjustForm({
         </div>
         <p id={hintId} className="text-[11px] text-slate-400 leading-relaxed">
           Recorded as an adjustment in the fee ledger with your note. Write the note for the merchant: ledger entries
-          and their notes can be shown to them. Direct rails pause while the balance is {usd(limitUsd)} or more.
+          and their notes can be shown to them.{" "}
+          {limitUsd === null ? (
+            <>
+              Direct rails pause while the balance is at or above this account&apos;s limit, which could not be read
+              just now.
+            </>
+          ) : (
+            <>
+              Direct rails pause while the balance is {usd(limitUsd)} or more (this account&apos;s limit).
+            </>
+          )}
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,10rem)_minmax(0,9rem)_1fr] gap-3">
           <div className="space-y-1">

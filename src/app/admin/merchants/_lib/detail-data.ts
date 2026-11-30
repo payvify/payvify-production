@@ -3,7 +3,7 @@ import { decryptAesGcm } from "@/lib/security";
 import { getRuntimeConfig } from "@/lib/runtime-config";
 import { describeStorePaymentMethods, type PaymentMethod } from "@/lib/payment-methods";
 import { getWhiteLabelStatus } from "@/lib/whitelabel";
-import { describeFeeBalance } from "@/lib/fee-ledger";
+import { describeFeeBalance, resolveFeeBalanceLimit } from "@/lib/fee-ledger";
 import { getAffiliateProgramConfig } from "@/lib/affiliates";
 import { maskChatId, parseTelegramPrefs } from "@/lib/telegram";
 import { normalizeAddressForAml } from "@/lib/chain-constants";
@@ -137,6 +137,25 @@ function num(value: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+/**
+ * The account's own fee balance limit, read as the invoice gate reads it
+ * (readFeeBalanceLimitOverride in fee-ledger-store.ts): before the column
+ * exists (PostgreSQL 42703, schema_fee_limit_override_v1 not run yet) no
+ * account has a limit of its own, so the platform default is the limit in
+ * force and is known. Any other failure is thrown, and the limit is then
+ * shown as not known.
+ */
+async function readOwnFeeLimit(userId: string): Promise<{ fee_balance_limit_usd: string | null } | null> {
+  try {
+    return await queryOne<{ fee_balance_limit_usd: string | null }>(DETAIL_SQL.feeLimit, [userId]);
+  } catch (err) {
+    if (err && typeof err === "object" && (err as { code?: unknown }).code === "42703") {
+      return { fee_balance_limit_usd: null };
+    }
+    throw err;
+  }
+}
+
 export async function loadMerchantDetail(
   userId: string,
   options: LoadMerchantDetailOptions = {}
@@ -204,6 +223,7 @@ export async function loadMerchantDetail(
 
   const [
     runtime,
+    feeLimitRow,
     feeTotals,
     kpiRow,
     storeVolumes,
@@ -234,6 +254,12 @@ export async function loadMerchantDetail(
     noteRows,
   ] = await Promise.all([
     getRuntimeConfig(),
+    // Undefined (not null) when the read fails: the limit in force is then not known.
+    attempt<{ fee_balance_limit_usd: string | null } | null | undefined>(
+      "fee-limit",
+      () => readOwnFeeLimit(userId),
+      undefined
+    ),
     attempt(
       "fee-ledger",
       () =>
@@ -603,9 +629,16 @@ export async function loadMerchantDetail(
     ),
   ]);
 
-  // --- Fee balance -------------------------------------------------------
+  // --- Fee balance and the limit in force -------------------------------
+  // The account's own limit when it has one, else the platform default: the
+  // rule the invoice gate applies (fee-ledger-store getFeeBalanceLimitForUser).
+  // When the account's own limit could not be read, the limit in force is not
+  // known: nothing below presents the platform default as that limit.
+  const feeLimitKnown = feeLimitRow !== undefined;
+  const feeLimit = resolveFeeBalanceLimit(feeLimitRow?.fee_balance_limit_usd ?? null, runtime.feeBalanceLimitUsd);
   const feeBalanceRaw = num(feeTotals?.balance);
-  const feeState = describeFeeBalance(feeBalanceRaw);
+  const feeState = describeFeeBalance(feeBalanceRaw, feeLimit.limitUsd);
+  const feeBalanceAtLimit = feeLimitKnown && feeState.blocked;
 
   // --- Stores --------------------------------------------------------------
   const volumes = new Map(storeVolumes.map((v) => [v.merchant_id, v]));
@@ -629,7 +662,9 @@ export async function loadMerchantDetail(
         attempt(
           "payment-methods",
           async () =>
-            (await describeMethods(store, { feeBalanceBlocked: feeState.blocked })).map((method): PaymentMethodView => {
+            // With the limit not known, the statuses leave the fee balance out
+            // and the Stores section says so (StoreCard, feeLimitKnown).
+            (await describeMethods(store, { feeBalanceBlocked: feeBalanceAtLimit })).map((method): PaymentMethodView => {
               const m = method as PaymentMethod & { min_usd?: number; max_usd?: number; fee_percent?: number };
               return {
                 network: m.network,
@@ -791,8 +826,11 @@ export async function loadMerchantDetail(
       feeAdjustmentsUsd: num(feeTotals?.adjustments),
       feeBalanceUsd: feeState.balanceUsd,
       feeBalanceRawUsd: feeBalanceRaw,
-      feeBalanceAtLimit: feeState.blocked,
+      feeBalanceAtLimit,
       feeLimitUsd: feeState.limitUsd,
+      feeLimitSource: feeLimit.source,
+      feeLimitDefaultUsd: runtime.feeBalanceLimitUsd,
+      feeLimitKnown,
       uniquePayers: num(kpiRow?.unique_payers),
       invoiceCount: num(kpiRow?.invoice_count),
       firstInvoiceAt: kpiRow?.first_invoice_at ?? null,

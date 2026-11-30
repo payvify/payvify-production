@@ -332,6 +332,8 @@ export function testUserFrom(template: TestRow, overrides: TestRow): TestRow {
     affiliate_rate_override: null,
     affiliate_payout_address: "",
     bio: null,
+    // The test account follows the platform limit, never the template's own.
+    fee_balance_limit_usd: null,
   };
   const out: Record<string, unknown> = { ...template };
   // Only columns the table has (older databases lack some of them).

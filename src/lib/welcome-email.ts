@@ -1,5 +1,4 @@
 import { checkRateLimit, logSecurityEvent } from "./db";
-import { FEE_BALANCE_LIMIT_USD } from "./fee-ledger";
 import { sendTransactionalEmail } from "./mailer";
 import { getRuntimeConfig } from "./runtime-config";
 import { sha256Hex } from "./security";
@@ -45,7 +44,8 @@ export async function buildWelcomeEmailFor(params: {
       email: params.email,
       registeredAt: params.registeredAt,
       feePercent: runtime.effectiveFeePercent,
-      feeBalanceLimitUsd: FEE_BALANCE_LIMIT_USD,
+      // A new account has no limit of its own yet: the platform-wide one applies.
+      feeBalanceLimitUsd: runtime.feeBalanceLimitUsd,
     },
     { baseUrl: appBaseUrl(), preview: params.preview }
   );

@@ -656,7 +656,7 @@ async function runChecks(h: VerifyHarness, account: TestAccount, receiver: Webho
     {
       id: "db.fee-balance.limit",
       area: AREA.settle,
-      proves: `At a fee balance of $${feeLedger.FEE_BALANCE_LIMIT_USD} a direct rail is refused with FEE_BALANCE_DUE (also through the API), while a router rail still works; paying the balance re-opens it.`,
+      proves: `At the account's fee balance limit (its own, else the platform default; $${feeLedger.FEE_BALANCE_LIMIT_USD} unless changed) a direct rail is refused with FEE_BALANCE_DUE (also through the API), while a router rail still works; paying the balance re-opens it.`,
     },
     async () => {
       if (!directKey) throw new SkipCheck("No direct-rail invoice could be created to test with.");
@@ -664,7 +664,8 @@ async function runChecks(h: VerifyHarness, account: TestAccount, receiver: Webho
       // The raw sum: a credit (an earlier fee payment) can make it negative, which the shown balance hides.
       const rawSum = async () =>
         Number((await exec<{ s: string }>("SELECT COALESCE(SUM(amount_usd), 0)::text AS s FROM fee_ledger WHERE user_id = $1", [account.userId]))[0]?.s ?? 0);
-      const top = Math.round((feeLedger.FEE_BALANCE_LIMIT_USD - (await rawSum()) + 0.01) * 100) / 100;
+      const limitUsd = (await feeStore.getFeeBalanceLimitForUser(account.userId)).limitUsd;
+      const top = Math.round((limitUsd - (await rawSum()) + 0.01) * 100) / 100;
       await feeStore.recordFeeAdjustment({ userId: account.userId, amountUsd: top, note: "verify: reach the limit" });
       const blocked = await feeStore.getFeeBalanceForUser(account.userId);
       expect(blocked.blocked, `balance ${blocked.balanceUsd} is not blocked`);

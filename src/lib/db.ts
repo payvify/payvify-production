@@ -80,6 +80,12 @@ export interface UserRow {
   affiliate_payout_chain: AffiliatePayoutChain;
   affiliate_payout_token: AffiliatePayoutToken;
   affiliate_payout_address: string;
+  /**
+   * This account's own fee-balance limit in USD (NUMERIC(18,2), read as text),
+   * set by the operator; NULL means the platform-wide limit applies. See
+   * resolveFeeBalanceLimit (fee-ledger.ts).
+   */
+  fee_balance_limit_usd: string | number | null;
   created_at: string;
   updated_at: string;
 }
@@ -1322,6 +1328,22 @@ const SCHEMA_ROUND3_DDL = `
      AND position('Accept USDC & USDT Globally at 0.50% Flat Fee' in html_code) > 0;
 `;
 
+/**
+ * An account's own fee-balance limit, set by the operator on the merchant
+ * profile; NULL (every existing row) keeps the platform-wide limit. No
+ * default, so adding the column is a catalog change with no table rewrite;
+ * the CHECK is validated with one read of the table, where every row is NULL.
+ * Its range is the one the admin API accepts and the invoice gate clamps to
+ * (FEE_BALANCE_LIMIT_MIN_USD and FEE_BALANCE_LIMIT_MAX_USD in fee-ledger.ts),
+ * so a value written by hand cannot make the SQL counts of accounts at their
+ * limit disagree with the gate.
+ */
+const FEE_LIMIT_OVERRIDE_DDL = `
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS fee_balance_limit_usd NUMERIC(18,2)
+    CONSTRAINT users_fee_balance_limit_usd_range
+    CHECK (fee_balance_limit_usd IS NULL OR fee_balance_limit_usd BETWEEN 1 AND 100000);
+`;
+
 const MARKED_SCHEMA_MIGRATIONS: ReadonlyArray<{ key: string; sql: string }> = [
   { key: "schema_paid_tx_unique_v1", sql: PAID_TX_UNIQUE_INDEX_DDL },
   {
@@ -1343,6 +1365,8 @@ const MARKED_SCHEMA_MIGRATIONS: ReadonlyArray<{ key: string; sql: string }> = [
   { key: "schema_whitelabel_media_tour_v1", sql: WHITELABEL_MEDIA_TOUR_DDL },
   { key: "schema_page_views_v1", sql: PAGE_VIEWS_DDL },
   { key: "schema_round3_v1", sql: SCHEMA_ROUND3_DDL },
+  // An account's own fee-balance limit, from $1 to $100,000 (see FEE_LIMIT_OVERRIDE_DDL).
+  { key: "schema_fee_limit_override_v1", sql: FEE_LIMIT_OVERRIDE_DDL },
 ];
 
 /** Keys of every marked schema migration, for read-only health checks. */

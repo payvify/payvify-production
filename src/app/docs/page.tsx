@@ -404,13 +404,14 @@ export default function ApiDocsPage() {
               address and the platform fee (0.5% by default) to Payvify in the same transaction; the contract caps
               its own fee at 5%. On Solana one transaction carries both transfers. On Bitcoin, Litecoin, Dogecoin
               and TRON, and for ETH, POL and BNB sent as native coins, the whole payment goes to your address and
-              the fee is added to your fee balance. When the balance reaches $5, those coins pause until you pay
-              it in USDC or USDT from the dashboard.
+              the fee is added to your fee balance. When the balance reaches its limit, $5 by default, those coins
+              pause until you pay it in USDC or USDT from the dashboard. Payvify can set a different limit for your
+              account; the dashboard always shows the limit that applies to you.
             </p>
             <p>
               EURC on Base goes through PayvifyRouter only when the contract lists the EURC token. Otherwise it is
-              paid to your address in full, its fee is added to your fee balance and it pauses with those coins at
-              $5.
+              paid to your address in full, its fee is added to your fee balance and it pauses with those coins when
+              the balance reaches its limit.
             </p>
             <p>
               Confirmation counts are the defaults; the platform can require more. ETH, POL and BNB payments are

@@ -75,6 +75,9 @@ export async function GET(request: Request) {
     rawSystemSettings,
     rpcEndpointsMasked,
   ] = await Promise.all([
+    // fee_balance_limit_usd is added by the schema_fee_limit_override_v1
+    // migration on the first cold start; until then the column does not exist
+    // (42703) and the export simply leaves it out instead of failing.
     query(
       `SELECT id, username, default_payout_wallet, role, status, is_verified,
               two_fa_enabled, telegram_chat_id, telegram_username, telegram_prefs,
@@ -82,10 +85,24 @@ export async function GET(request: Request) {
               dashboard_mode, bio, mode_onboarded, guided_tour_state,
               referral_code, referred_by_user_id, affiliate_rate_override,
               affiliate_payout_chain, affiliate_payout_token, affiliate_payout_address,
+              fee_balance_limit_usd::text AS fee_balance_limit_usd,
               created_at, updated_at
        FROM users
        ORDER BY created_at DESC`
-    ),
+    ).catch((err: unknown) => {
+      if ((err as { code?: unknown })?.code !== "42703") throw err;
+      return query(
+        `SELECT id, username, default_payout_wallet, role, status, is_verified,
+                two_fa_enabled, telegram_chat_id, telegram_username, telegram_prefs,
+                telegram_pending_chat_id, telegram_pending_username, telegram_pending_at,
+                dashboard_mode, bio, mode_onboarded, guided_tour_state,
+                referral_code, referred_by_user_id, affiliate_rate_override,
+                affiliate_payout_chain, affiliate_payout_token, affiliate_payout_address,
+                created_at, updated_at
+         FROM users
+         ORDER BY created_at DESC`
+      );
+    }),
     query(
       `SELECT id, user_id, name, website_url, api_key_prefix, callback_url,
               default_settlement_mode, allow_direct_settlement,

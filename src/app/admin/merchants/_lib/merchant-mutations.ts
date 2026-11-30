@@ -4,6 +4,8 @@ import {
   ADMIN_CONSOLE_IP_LABEL,
   MERCHANT_TIMELINE_EVENTS,
   merchantTimelineDetails,
+  roundLimitUsd,
+  storedFeeLimitUsd,
 } from "@/lib/admin-merchant-detail";
 
 /**
@@ -90,6 +92,34 @@ export async function applyAccountVerified(userId: string, verified: boolean): P
     new Date().toISOString(),
     userId,
   ]);
+}
+
+/**
+ * Gives the account a fee balance limit of its own (US dollars, whole cents),
+ * or removes it (null) so the platform default applies again. One statement
+ * locks the row, changes it only when the value differs, and returns the
+ * value it replaced, so the audit trail records the exact previous limit even
+ * when two operators act at once. The invoice gate reads the column on every
+ * new invoice, so the change applies at once; invoices already created are
+ * not touched.
+ */
+export async function applyFeeBalanceLimit(
+  userId: string,
+  limitUsd: number | null
+): Promise<{ changed: boolean; previous: number | null }> {
+  const row = await queryOne<{ previous: string | null }>(
+    `WITH prev AS (
+       SELECT id, fee_balance_limit_usd FROM users WHERE id = $3 FOR UPDATE
+     )
+     UPDATE users u
+     SET fee_balance_limit_usd = $1::numeric, updated_at = $2
+     FROM prev
+     WHERE u.id = prev.id AND prev.fee_balance_limit_usd IS DISTINCT FROM $1::numeric
+     RETURNING prev.fee_balance_limit_usd::text AS previous`,
+    [limitUsd === null ? null : roundLimitUsd(limitUsd).toFixed(2), new Date().toISOString(), userId]
+  );
+  if (!row) return { changed: false, previous: null };
+  return { changed: true, previous: storedFeeLimitUsd(row.previous) };
 }
 
 /** Turns off 2FA on a merchant account. Returns false when it was already off. */

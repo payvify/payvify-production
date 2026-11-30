@@ -7,6 +7,7 @@ import {
   FEE_LEDGER_KIND_LABELS,
   feeBalanceRailGroups,
   feeLedgerKindRefersToPayment,
+  type FeeBalanceLimitSource,
   type FeeLedgerKind,
 } from "@/lib/fee-ledger";
 
@@ -26,9 +27,13 @@ interface LedgerEntry {
   created_at: string;
 }
 
-interface FeeBalanceResponse {
+/** GET /api/merchant/fee-balance. */
+export interface FeeBalanceResponse {
   balance_usd: number;
+  /** This account's limit: its own, or the platform-wide one. */
   limit_usd: number;
+  /** "custom" when Payvify set the limit for this account; absent from older responses. */
+  limit_source?: FeeBalanceLimitSource;
   blocked: boolean;
   payable: boolean;
   min_payment_usd: number;
@@ -72,6 +77,40 @@ function formatWhen(iso: string): string {
 const SELECT_CLASS =
   "w-full min-w-0 rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 disabled:opacity-60 sm:w-auto";
 
+/**
+ * The two figures the notice is about: what is owed and the account's limit,
+ * with who set the limit when it is this account's own.
+ */
+function FeeBalanceFigures({
+  balance,
+  limit,
+  customLimit,
+  tone,
+}: {
+  balance: string;
+  limit: string;
+  customLimit: boolean;
+  tone: "alert" | "info";
+}) {
+  const label = tone === "alert" ? "text-amber-100" : "text-slate-300";
+  const note = tone === "alert" ? "text-amber-200/90" : "text-slate-400";
+  return (
+    <dl className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-xs sm:text-sm">
+      <div className="flex items-baseline gap-1.5">
+        <dt className={label}>Fee balance:</dt>
+        <dd className="font-bold text-white">{balance}</dd>
+      </div>
+      <div data-tour="fee-balance-limit" className="flex flex-wrap items-baseline gap-x-1.5">
+        <dt className={label}>Your limit:</dt>
+        <dd className="font-bold text-white">
+          {limit}
+          {customLimit && <span className={`font-normal ${note}`}>, set by Payvify for your account</span>}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
 function MethodChips({
   label,
   items,
@@ -99,12 +138,15 @@ function MethodChips({
 
 /**
  * Tells a merchant what they owe in fees that could not be taken on-chain,
- * which payment methods that pauses, lets them pay it (network first, then the
- * coin) and shows the last 20 ledger entries. Renders nothing for an account
- * that has never owed a fee.
+ * the account's limit (and when Payvify set it for this account), which
+ * payment methods reaching it pauses, lets them pay it (network first, then
+ * the coin) and shows the last 20 ledger entries. Renders nothing for an
+ * account that has never owed a fee.
+ *
+ * `initialData`, when given, is shown until the first refresh from the API.
  */
-export function FeeBalanceNotice() {
-  const [data, setData] = useState<FeeBalanceResponse | null>(null);
+export function FeeBalanceNotice({ initialData }: { initialData?: FeeBalanceResponse }) {
+  const [data, setData] = useState<FeeBalanceResponse | null>(initialData ?? null);
   const [network, setNetwork] = useState("");
   const [currency, setCurrency] = useState("");
   const [paying, setPaying] = useState(false);
@@ -138,6 +180,7 @@ export function FeeBalanceNotice() {
 
   const balance = formatUsd(data.balance_usd);
   const limit = formatUsd(data.limit_usd);
+  const customLimit = data.limit_source === "custom";
   const feeText = `${data.fee_percent}%`;
   const groups = feeBalanceRailGroups(data.fee_on_chain ?? { bitcoin: false, solana: false });
 
@@ -300,11 +343,13 @@ export function FeeBalanceNotice() {
             <h2 className="text-sm font-bold text-white">
               Some payment methods are paused until you pay your fee balance
             </h2>
-            <p className="mt-1 text-xs leading-relaxed text-amber-100 sm:text-sm">
-              Your Payvify fee balance is <strong className="text-white">{balance}</strong> and the
-              limit is {limit}. Payments that go straight to your wallet cannot have the {feeText}{" "}
-              platform fee taken on-chain, so it is added to this balance instead. These are paused
-              now and turn back on as soon as your fee payment is confirmed:
+            <div className="mt-1.5">
+              <FeeBalanceFigures balance={balance} limit={limit} customLimit={customLimit} tone="alert" />
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-amber-100 sm:text-sm">
+              Your balance has reached your limit. Payments that go straight to your wallet cannot
+              have the {feeText} platform fee taken on-chain, so it is added to this balance instead.
+              These are paused now and turn back on as soon as your fee payment is confirmed:
             </p>
             <MethodChips label="Paused payment methods" items={groups.paused} tone="paused" />
             <p className="mt-3 text-xs leading-relaxed text-amber-200/80">
@@ -326,21 +371,20 @@ export function FeeBalanceNotice() {
       <div className="flex items-start gap-3">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" aria-hidden="true" />
         <div className="min-w-0 flex-1">
+          <FeeBalanceFigures balance={balance} limit={limit} customLimit={customLimit} tone="info" />
           {data.balance_usd > 0 ? (
             <>
-              <p className="text-xs leading-relaxed text-slate-200 sm:text-sm">
-                <strong className="text-white">Fee balance: {balance}</strong> of {limit}. The{" "}
-                {feeText} platform fee on payments that go straight to your wallet cannot be taken
-                on-chain, so it is added here, together with any white-label surcharge. When the
-                balance reaches {limit}, these payment methods pause until you pay it:
+              <p className="mt-1 text-xs leading-relaxed text-slate-200 sm:text-sm">
+                The {feeText} platform fee on payments that go straight to your wallet cannot be
+                taken on-chain, so it is added here, together with any white-label surcharge. When the
+                balance reaches your limit of {limit}, these payment methods pause until you pay it:
               </p>
               <MethodChips label="Payment methods paused at the limit" items={groups.paused} tone="paused" />
             </>
           ) : (
-            <p className="text-xs leading-relaxed text-slate-200 sm:text-sm">
-              <strong className="text-white">Fee balance: {balance}.</strong> Nothing is owed. Fees
-              on payments that cannot carry them on-chain are added here; at {limit} those payment
-              methods pause until the balance is paid.
+            <p className="mt-1 text-xs leading-relaxed text-slate-200 sm:text-sm">
+              Nothing is owed. Fees on payments that cannot carry them on-chain are added here; when
+              the balance reaches your limit of {limit}, those payment methods pause until it is paid.
             </p>
           )}
           {payControls}

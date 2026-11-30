@@ -43,6 +43,7 @@ import {
   evaluateEurUsd,
   evaluateFailedAdminLogins,
   evaluateFeeAgainstRouters,
+  evaluateFeeBalanceLimitSetting,
   evaluateFeeBalances,
   evaluateFeePaymentOptions,
   evaluateFeeWallet,
@@ -1008,20 +1009,78 @@ test("invoices: open, stuck in confirming for more than 2 hours, paid in 24 hour
 });
 
 test("fee balances at the limit, and the ways to pay one", () => {
-  assert.equal(evaluateFeeBalances({ atLimit: 0, owing: 0, outstandingUsd: 0 }).status, "ok");
+  const none = evaluateFeeBalances({ atLimit: 0, owing: 0, outstandingUsd: 0 });
+  assert.equal(none.status, "ok");
+  assert.equal(none.detail, "No account has reached its fee balance limit. No account owes a fee. The limit is $5.00 for every account.");
   const limited = evaluateFeeBalances({ atLimit: 2, owing: 5, outstandingUsd: 17.5 });
   assert.equal(limited.status, "warn");
-  assert.match(limited.detail, /^2 accounts owe \$5\.00 or more/);
+  assert.match(limited.detail, /^2 accounts have reached their fee balance limit, so their Bitcoin, .* are paused until they pay\./);
   assert.match(limited.detail, /5 accounts owe \$17\.50 in total\./);
-  const none = evaluateFeePaymentOptions([]);
-  assert.equal(none.status, "fail");
-  assert.ok(none.fix);
+  assert.ok(limited.fix);
+  // Each account against its own limit; the platform default is named, and custom limits are counted.
+  const one = evaluateFeeBalances({ atLimit: 1, owing: 3, outstandingUsd: 40, defaultLimitUsd: 20, customLimits: 2 });
+  assert.match(one.detail, /^1 account has reached its fee balance limit, so its .* until it pays\./);
+  assert.match(one.detail, /The limit is \$20\.00 by default; 2 accounts have a limit of their own\.$/);
+  assert.match(
+    evaluateFeeBalances({ atLimit: 0, owing: 1, outstandingUsd: 3, customLimits: 1 }).detail,
+    /The limit is \$5\.00 by default; 1 account has a limit of its own\.$/
+  );
+  const noOption = evaluateFeePaymentOptions([]);
+  assert.equal(noOption.status, "fail");
+  assert.ok(noOption.fix);
+  assert.match(noOption.detail, /reaches their fee balance limit/);
   const some = evaluateFeePaymentOptions([
     { network: "base", currencies: ["USDC", "USDT"] },
     { network: "tron", currencies: ["USDT"] },
   ]);
   assert.equal(some.status, "ok");
   assert.equal(some.detail, "Fee balances can be paid on Base (USDC, USDT) and TRON (USDT).");
+});
+
+test("the fee balance limit setting: the default in force, custom limits, and a saved value that is not used", () => {
+  const builtIn = evaluateFeeBalanceLimitSetting({
+    saved: "",
+    effectiveUsd: 5,
+    custom: { count: 0, lowestUsd: null, highestUsd: null },
+  });
+  assert.equal(builtIn.status, "info");
+  assert.equal(
+    builtIn.detail,
+    "Platform default $5.00 (the built-in default): rails whose fee goes on the balance pause for an account when it owes this much. No account has a limit of its own."
+  );
+  const set = evaluateFeeBalanceLimitSetting({
+    saved: "25.00",
+    effectiveUsd: 25,
+    custom: { count: 3, lowestUsd: 10, highestUsd: 500 },
+  });
+  assert.equal(set.status, "info");
+  assert.match(set.detail, /^Platform default \$25\.00 \(set in Kill-Switches & Fees\)/);
+  assert.match(set.detail, /3 accounts have a limit of their own \(from \$10\.00 to \$500\.00\), set on the merchant profile\./);
+  assert.match(set.detail, /The public pages, docs and guides describe the \$5\.00 default\.$/);
+  const single = evaluateFeeBalanceLimitSetting({
+    saved: "5",
+    effectiveUsd: 5,
+    custom: { count: 1, lowestUsd: 40, highestUsd: 40 },
+  });
+  assert.match(single.detail, /1 account has a limit of its own \(\$40\.00\)/);
+  assert.doesNotMatch(single.detail, /public pages/, "the default the public pages describe needs no note");
+  // A saved value the runtime cannot use: the fallback applies silently, so it is flagged.
+  for (const saved of ["abc", "0.5", "12.345"]) {
+    const broken = evaluateFeeBalanceLimitSetting({
+      saved,
+      effectiveUsd: saved === "0.5" ? 1 : saved === "12.345" ? 12.35 : 5,
+      custom: { count: 0, lowestUsd: null, highestUsd: null },
+    });
+    assert.equal(broken.status, "warn", saved);
+    assert.match(broken.detail, /is not a limit from \$1 to \$100,000 in dollars and cents/, saved);
+    assert.ok(broken.fix, saved);
+  }
+  const long = evaluateFeeBalanceLimitSetting({
+    saved: "9".repeat(80),
+    effectiveUsd: 100000,
+    custom: { count: 0, lowestUsd: null, highestUsd: null },
+  });
+  assert.ok(long.detail.length < 300, "the saved value is cut short in the report");
 });
 
 // ---------------------------------------------------------------------------
@@ -1208,6 +1267,7 @@ test("every check has a unique id, a time limit of 3 to 8 seconds, and every cat
     "invoices.confirming",
     "invoices.paid_24h",
     "fees.at_limit",
+    "fees.limit_setting",
     "notifications.email",
     "notifications.telegram_bot",
     "notifications.admin_chat",

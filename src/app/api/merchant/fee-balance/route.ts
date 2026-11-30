@@ -45,6 +45,9 @@ async function loadPaymentOptions(): Promise<FeeSettlementOption[]> {
  * The signed-in merchant's fee balance, whether it pauses anything, how it can
  * be paid and its last 20 ledger entries.
  *
+ * `limit_usd` is this account's limit and `limit_source` where it comes from:
+ * "default" the platform-wide limit, "custom" a limit Payvify set for this
+ * account.
  * `payment_options` lists the networks and coins accepted for a fee payment
  * (only networks that are on and have a real platform address).
  * `payment_networks` and `payment_currencies` are the older flat form of the
@@ -69,6 +72,7 @@ export async function GET() {
     {
       balance_usd: state.balanceUsd,
       limit_usd: state.limitUsd,
+      limit_source: state.limitSource,
       blocked: state.blocked,
       payable: state.payable,
       min_payment_usd: FEE_BALANCE_MIN_PAYMENT_USD,

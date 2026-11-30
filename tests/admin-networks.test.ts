@@ -680,9 +680,92 @@ test("Operations lists every network with its real coins and tells the truth abo
   }
   assert.match(text, /The fee applies to every payment/);
   assert.match(text, /On Bitcoin, Litecoin, Dogecoin and TRON/);
-  assert.match(text, /needed to change the platform fee, the 0% promotion or the white-label surcharge/);
+  assert.match(
+    text,
+    /needed to change the platform fee, the 0% promotion, the white-label surcharge and threshold, or the fee balance limit/
+  );
   assert.equal(/This setting sets the fee on Solana and Bitcoin/.test(text), false, "the old note is gone");
   assert.match(text, /Confirmations per network are set in Networks & Coins/);
+  // The fee balance limit: built-in $5 when no value is passed, and what it does.
+  assert.match(text, /Fee balance limit \(USD\)/);
+  assert.match(text, /From \$1 to \$100,000\. Built-in default: \$5\./);
+  assert.match(text, /When an account's balance reaches this limit, those payment methods pause for that account until the balance is paid/);
+  assert.match(text, /A custom limit set on a merchant's profile .* overrides this default for that account/);
+  assert.match(text, /The public pages, the docs and the guides describe the \$5 default/);
+  // What a new value reaches and when, as the gate and the 15-second runtime cache apply it.
+  assert.match(text, /and so does its white-label branding/);
+  assert.match(
+    text,
+    /A new value applies within 15 seconds, in both directions, to new invoices, and checkouts already open where the customer has not yet chosen the coin or entered the amount; a checkout whose coin and amount are already set is not affected\./
+  );
+  assert.match(text, /Lowering it asks you to confirm and says how many accounts it pauses\./);
+  assert.equal(text.includes("invoices already created are not affected"), false);
+  assert.equal(text.includes("applies to new invoices at once"), false);
+  // No repair note while the saved value is usable.
+  assert.equal(text.includes("The saved value is not a limit Payvify can use"), false);
+});
+
+test("Operations: an unusable saved limit counts as a change, so saving the amount shown repairs it", () => {
+  const html = renderToStaticMarkup(
+    createElement(
+      AppRouterContext.Provider,
+      { value: stubRouter as never },
+      createElement(AdminSettingsClient, {
+        initialSettings: { ...PLATFORM, id: 1, fee_percent: 0.5, promo_zero_fee: 0, updated_at: "" },
+        initialPolicy: {
+          maintenanceCheckoutPaused: false,
+          maintenanceMessage: "Paused for maintenance.",
+          chainEnabled: resolveChainToggles({}).chainEnabled,
+          platformFeeBps: 50,
+          promoZeroFee: false,
+          invoiceExpiryMinutes: 30,
+          minInvoiceUsd: 0.5,
+          maxInvoiceUsd: 1_000_000,
+          confirmations: CONFIRMATIONS,
+          whitelabelSurchargeBps: 50,
+          whitelabelFreeThresholdUsd: 20000,
+          feeBalanceLimitUsd: 5,
+          feeBalanceLimitSavedUnusable: true,
+        },
+      })
+    )
+  );
+  const text = html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/\s+/g, " ");
+  assert.match(text, /The saved value is not a limit Payvify can use, so \$5\.00 applies\. Save to store the amount shown\./);
+  // The field counts as changed: step-up is asked for before anything is sent.
+  assert.match(text, /Your change includes the fee, the white-label values or the fee balance limit/);
+  assert.match(html, /aria-describedby="admin-fee-limit-note admin-fee-limit-repair admin-fee-limit-help"/);
+  assert.match(html, /id="admin-fee-limit-repair"/);
+});
+
+test("Operations: the fee balance limit field shows the platform default in force", () => {
+  const html = renderToStaticMarkup(
+    createElement(
+      AppRouterContext.Provider,
+      { value: stubRouter as never },
+      createElement(AdminSettingsClient, {
+        initialSettings: { ...PLATFORM, id: 1, fee_percent: 0.5, promo_zero_fee: 0, updated_at: "" },
+        initialPolicy: {
+          maintenanceCheckoutPaused: false,
+          maintenanceMessage: "Paused for maintenance.",
+          chainEnabled: resolveChainToggles({}).chainEnabled,
+          platformFeeBps: 50,
+          promoZeroFee: false,
+          invoiceExpiryMinutes: 30,
+          minInvoiceUsd: 0.5,
+          maxInvoiceUsd: 1_000_000,
+          confirmations: CONFIRMATIONS,
+          whitelabelSurchargeBps: 50,
+          whitelabelFreeThresholdUsd: 20000,
+          feeBalanceLimitUsd: 12.5,
+        },
+      })
+    )
+  );
+  assert.match(html, /id="admin-fee-limit"[^>]*value="12\.50"|value="12\.50"[^>]*id="admin-fee-limit"/);
+  assert.match(html, /data-tour="ops-fee-balance-limit"/);
+  // Nothing is changed on a fresh form, so no step-up warning is shown.
+  assert.equal(html.includes("Your change includes the fee"), false);
 });
 
 test("the RPC tab has groups for Litecoin, Dogecoin and TRON and no stale network count", () => {
@@ -1091,11 +1174,27 @@ test("the Overview form shows the server's values and says only changed fields a
 // ------------------------------------------------------------------ F12: fee balances follow the server's gate
 
 test("fee balances: the status uses the gate's rounding and threshold", () => {
-  assert.deepEqual(feeBalanceStatus({ balance_usd: 4.996 }), { owedUsd: 5, blocked: true });
-  assert.deepEqual(feeBalanceStatus({ balance_usd: 4.994 }), { owedUsd: 4.99, blocked: false });
-  assert.deepEqual(feeBalanceStatus({ balance_usd: -2 }), { owedUsd: 0, blocked: false });
+  assert.deepEqual(feeBalanceStatus({ balance_usd: 4.996 }), { owedUsd: 5, blocked: true, limitUsd: 5 });
+  assert.deepEqual(feeBalanceStatus({ balance_usd: 4.994 }), { owedUsd: 4.99, blocked: false, limitUsd: 5 });
+  assert.deepEqual(feeBalanceStatus({ balance_usd: -2 }), { owedUsd: 0, blocked: false, limitUsd: 5 });
   assert.equal(feeBalanceStatus({ balance_usd: 4.996 }).blocked, describeFeeBalance(4.996).blocked);
   assert.equal(feeBalanceStatus({ balance_usd: 4.996, blocked: false }).blocked, false, "the server's own answer wins");
+});
+
+test("fee balances: each account is held to its own limit, else the platform default", () => {
+  // A custom limit above the balance: not paused, although the balance is over the default.
+  assert.deepEqual(feeBalanceStatus({ balance_usd: 7.2, limit_usd: 25 }), { owedUsd: 7.2, blocked: false, limitUsd: 25 });
+  // A custom limit below the default: paused at it.
+  assert.deepEqual(feeBalanceStatus({ balance_usd: 2.5, limit_usd: 2 }), { owedUsd: 2.5, blocked: true, limitUsd: 2 });
+  // No limit sent for the account: the platform default the API sent.
+  assert.deepEqual(feeBalanceStatus({ balance_usd: 9.996 }, 10), { owedUsd: 10, blocked: true, limitUsd: 10 });
+  assert.deepEqual(feeBalanceStatus({ balance_usd: 9.994 }, 10), { owedUsd: 9.99, blocked: false, limitUsd: 10 });
+  // An unusable limit never stops the gate's rule.
+  assert.equal(feeBalanceStatus({ balance_usd: 6, limit_usd: Number.NaN }, Number.NaN).limitUsd, 5);
+  // The forgive preview uses the account's limit.
+  assert.equal(previewForgive(30, 10, 25).after.blocked, false, "$20 left is under a $25 limit");
+  assert.equal(previewForgive(30, 4, 25).after.blocked, true, "$26 left is over it");
+  assert.deepEqual(previewForgive(30, 10, 25).after, describeFeeBalance(20, 25));
 });
 
 test("fee balances: the forgive preview shows the balance the gate will see afterwards", () => {
@@ -1136,4 +1235,30 @@ test("fee balances panel: paused accounts read paused, and account names link to
   assert.match(html, /href="\/admin\/merchants\/usr_b"/);
   assert.equal(/href="\/admin\/merchants\/usr_c"/.test(html), false, "a deleted account has no page to open");
   assert.match(html, /href="\/admin\/merchants\?q=mrc_2"/, "without the owner's id the directory finds it by store");
+});
+
+test("fee balances panel: each account's limit and its source, with a link to change it on the profile", () => {
+  const data: FeesResponse = {
+    limit_usd: 5,
+    default_limit_usd: 5,
+    balances: [
+      // Over the default but under its own $25 limit: active.
+      { user_id: "usr_v", username: "vip", store_names: "VIP shop", balance_usd: 7.2, accrued_usd: 7.2, paid_usd: 0, last_entry_at: null, limit_usd: 25, limit_source: "custom", blocked: false },
+      // At its own $2 limit: paused.
+      { user_id: "usr_n", username: "newbie", store_names: "New shop", balance_usd: 2, accrued_usd: 2, paid_usd: 0, last_entry_at: null, limit_usd: 2, limit_source: "custom", blocked: true },
+      { user_id: "usr_d", username: "dora", store_names: "Dora shop", balance_usd: 1, accrued_usd: 1, paid_usd: 0, last_entry_at: null, limit_usd: 5, limit_source: "default", blocked: false },
+      { user_id: "usr_x", username: "(deleted account)", store_names: "", balance_usd: 3, accrued_usd: 3, paid_usd: 0, last_entry_at: null, limit_usd: 5, limit_source: "default", blocked: false },
+    ],
+    stores: [],
+  };
+  const html = renderHtml(createElement(AdminFeeBalancesPanel, { initialData: data }));
+  const text = html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+  assert.match(text, /vip VIP shop \$7\.20 \$25\.00 Custom Change/);
+  assert.match(text, /newbie New shop \$2\.00 \$2\.00 Custom Change/);
+  assert.match(text, /dora Dora shop \$1\.00 \$5\.00 Platform default Change/);
+  assert.equal(text.match(/Direct rails paused/g)?.length, 1, "only the account at its own limit");
+  assert.match(html, /href="\/admin\/merchants\/usr_v#section-fee-ledger"/);
+  assert.match(html, /aria-label="Change the fee balance limit of vip"/);
+  assert.equal(/usr_x#section-fee-ledger/.test(html), false, "a deleted account has no profile to change");
+  assert.match(text, /The limit is \$5\.00 unless the account has its own, set on its merchant profile/);
 });

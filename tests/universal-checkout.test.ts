@@ -373,6 +373,25 @@ test("errors reach the API with a status, a reason and a code, and never with se
   }
 });
 
+test("a rail paused by the fee balance reaches the API naming the account's own limit", async () => {
+  const { invoiceErrorResponse } = await import("../src/lib/invoices");
+  const { FeeBalanceDueError, feeBalanceDueMessage } = await import("../src/lib/fee-ledger");
+  assert.deepEqual(
+    invoiceErrorResponse(
+      new FeeBalanceDueError(feeBalanceDueMessage({ network: "tron", balanceUsd: 26, limitUsd: 25 })),
+      "x"
+    ),
+    {
+      status: 400,
+      body: {
+        error:
+          "TRON payments are paused for this store: its Payvify fee balance has reached $26.00 (limit $25.00). The store owner can pay the balance from the dashboard to turn them back on.",
+        code: "FEE_BALANCE_DUE",
+      },
+    }
+  );
+});
+
 test("offers leave out exactly the rails the fee-balance gate would refuse", async () => {
   const { isRailPausedByFeeBalance } = await import("../src/lib/invoices");
   const { isFeeUncollectableRail } = await import("../src/lib/fee-ledger");

@@ -323,6 +323,18 @@ test("/docs: an open invoice comes back with 200 only when the whole request mat
   }
 });
 
+test("/docs: the fee balance limit is $5 by default and can be set per account", () => {
+  const text = pageText(renderToStaticMarkup(createElement(ApiDocsPage)));
+  assert.match(text, /When the balance reaches its limit, \$5 by default, those coins pause until you pay it in USDC or USDT/);
+  assert.match(text, /Payvify can set a different limit for your account; the dashboard always shows the limit that applies to you\./);
+  assert.match(text, /it pauses with those coins when the balance reaches its limit\./);
+  assert.doesNotMatch(text, /reaches \$5,|at \$5\./, "no sentence says the limit is always $5");
+  const due = apiRef.API_ERRORS.find((e) => e.code === "FEE_BALANCE_DUE");
+  assert.ok(due);
+  assert.match(due.when, /reached its limit \(\$5 by default; Payvify can set a different limit for your account/);
+  assert.match(text, /reached its limit \(\$5 by default; Payvify can set a different limit for your account/);
+});
+
 // --- Webhook verification samples on /docs and the homepage -----------------
 
 /** A check that the secret starts with whsec_, in any language the samples use. */

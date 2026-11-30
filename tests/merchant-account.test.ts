@@ -311,7 +311,7 @@ test("security tables: UTC times, parsed devices, and stored text escaped", () =
 test("account activity lists every change Payvify support makes to the account (F6/F16)", () => {
   assert.equal(SUPPORT_IP_LABEL, ADMIN_CONSOLE_IP_LABEL);
   const written = Object.values(MERCHANT_TIMELINE_EVENTS);
-  assert.equal(written.length, 10);
+  assert.equal(written.length, 11);
   for (const type of [
     "ADMIN_ACCOUNT_BANNED",
     "ADMIN_ACCOUNT_REINSTATED",
@@ -322,6 +322,7 @@ test("account activity lists every change Payvify support makes to the account (
     "ADMIN_STORE_WEBHOOK_SECRET_ROTATED",
     "ADMIN_DIRECT_SETTLEMENT_CHANGED",
     "ADMIN_FEE_BALANCE_ADJUSTED",
+    "ADMIN_FEE_BALANCE_LIMIT_CHANGED",
     "ADMIN_EMAIL_REVEALED",
   ]) {
     assert.ok(written.includes(type as (typeof written)[number]), `${type} is written by the admin side`);
@@ -339,6 +340,12 @@ test("account activity lists every change Payvify support makes to the account (
   assert.equal(describeActivityEvent("ADMIN_STORE_API_KEY_ROTATED").category, "keys");
   assert.equal(describeActivityEvent("ADMIN_STORE_WEBHOOK_SECRET_ROTATED").category, "keys");
   assert.equal(describeActivityEvent("ADMIN_ACCOUNT_BANNED").refused, true);
+  // A changed fee balance limit reads as Payvify support's doing, never naming the operator.
+  assert.deepEqual(describeActivityEvent("ADMIN_FEE_BALANCE_LIMIT_CHANGED"), {
+    label: "Fee balance limit changed by Payvify support",
+    category: "account",
+    bySupport: true,
+  });
   // The account's own actions are not marked as support actions.
   assert.equal(isSupportActivity({ event_type: "MERCHANT_API_KEY_ROTATED", ip_address: "203.0.113.7" }), false);
   assert.equal(isSupportActivity({ event_type: "ADMIN_EMAIL_REVEALED", ip_address: "admin-console" }), true);

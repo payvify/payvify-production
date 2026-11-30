@@ -87,6 +87,52 @@ test("the fee line follows the platform setting", () => {
   assert.match(one.text, /reaches \$7\.50/);
 });
 
+test("the sent email names the platform-wide fee balance limit, not a fixed $5", async () => {
+  const { buildResolvedConfig } = await import("../src/lib/runtime-config");
+  const { buildWelcomeEmailFor } = await import("../src/lib/welcome-email");
+  const platform = {
+    id: 1,
+    fee_percent: 0.5,
+    promo_zero_fee: 0,
+    treasury_base: "",
+    treasury_polygon: "",
+    treasury_arbitrum: "",
+    treasury_bsc: "",
+    treasury_base_sepolia: "",
+    router_base: "",
+    router_polygon: "",
+    router_arbitrum: "",
+    router_bsc: "",
+    router_base_sepolia: "",
+    updated_at: "2026-11-30T00:00:00.000Z",
+  };
+  const params = {
+    username: "acme.store",
+    userId: "usr_0123456789abcdef",
+    storeId: "mrc_fedcba9876543210",
+    email: "owner@acme.example",
+    registeredAt: "2026-11-29T18:42:07.123Z",
+  };
+  const saved = globalThis.__payvifyRuntimeConfigCache;
+  try {
+    globalThis.__payvifyRuntimeConfigCache = {
+      expiresAt: Date.now() + 60_000,
+      data: buildResolvedConfig(platform, { fee_balance_limit_usd: "12.5" }),
+    };
+    const raised = await buildWelcomeEmailFor(params);
+    assert.match(raised.text, /once that balance reaches \$12\.50,/);
+    assert.doesNotMatch(raised.text, /reaches \$5\b/);
+
+    globalThis.__payvifyRuntimeConfigCache = {
+      expiresAt: Date.now() + 60_000,
+      data: buildResolvedConfig(platform, {}),
+    };
+    assert.match((await buildWelcomeEmailFor(params)).text, /once that balance reaches \$5,/, "the default while none is saved");
+  } finally {
+    globalThis.__payvifyRuntimeConfigCache = saved;
+  }
+});
+
 test("links only ever point at an https origin", () => {
   assert.equal(welcomeEmailBaseUrl("https://payvify.io/"), "https://payvify.io");
   assert.equal(welcomeEmailBaseUrl("https://payvify.io/some/path"), "https://payvify.io");

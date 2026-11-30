@@ -9,7 +9,8 @@ import {
   listAccountFeeBalances,
   recordFeeAdjustment,
 } from "@/lib/fee-ledger-store";
-import { FEE_BALANCE_LIMIT_USD, describeFeeBalance } from "@/lib/fee-ledger";
+import { describeFeeBalance } from "@/lib/fee-ledger";
+import { getRuntimeConfig } from "@/lib/runtime-config";
 import { merchantAuditTarget, storeAuditTarget } from "@/lib/admin-merchant-detail";
 import {
   applyDirectSettlementPermission,
@@ -19,12 +20,19 @@ import {
 
 export const dynamic = "force-dynamic";
 
-/** Fee balances per account and, per store, whether direct EVM transfers are allowed. */
+/**
+ * Fee balances per account, each with the limit that applies to it (its own,
+ * or the platform default) and whether that limit pauses its direct rails now,
+ * and, per store, whether direct EVM transfers are allowed. `limit_usd` at the
+ * top is the platform default, as before; `default_limit_usd` says so
+ * explicitly and `custom_limits` counts the accounts listed with their own.
+ */
 export async function GET() {
   const guard = await verifySuperAdminRequest();
   if (!guard.authorized) return guard.response;
 
-  const [balances, stores] = await Promise.all([
+  const [runtime, balances, stores] = await Promise.all([
+    getRuntimeConfig(),
     listAccountFeeBalances(),
     query<{
       id: string;
@@ -42,10 +50,16 @@ export async function GET() {
     ),
   ]);
 
+  const defaultLimitUsd = runtime.feeBalanceLimitUsd;
   return NextResponse.json({
-    limit_usd: FEE_BALANCE_LIMIT_USD,
-    // "blocked" uses the same rounding and limit as the invoice gate.
-    balances: balances.map((b) => ({ ...b, blocked: describeFeeBalance(b.balance_usd).blocked })),
+    limit_usd: defaultLimitUsd,
+    default_limit_usd: defaultLimitUsd,
+    custom_limits: balances.filter((b) => b.limit_source === "custom").length,
+    // "blocked" uses the same rounding as the invoice gate, against each account's own limit.
+    balances: balances.map((b) => ({
+      ...b,
+      blocked: describeFeeBalance(b.balance_usd, b.limit_usd).blocked,
+    })),
     stores: stores.map((store) => ({
       ...store,
       allow_direct_settlement: Number(store.allow_direct_settlement) === 1,
@@ -198,5 +212,12 @@ export async function POST(request: Request) {
   });
 
   const state = await getFeeBalanceForUser(target.id);
-  return NextResponse.json({ updated: true, balance_usd: state.balanceUsd });
+  return NextResponse.json({
+    updated: true,
+    balance_usd: state.balanceUsd,
+    // Against the account's own limit, as the invoice gate decides it.
+    blocked: state.blocked,
+    limit_usd: state.limitUsd,
+    limit_source: state.limitSource,
+  });
 }

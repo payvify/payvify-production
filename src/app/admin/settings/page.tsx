@@ -1,7 +1,9 @@
 import React from "react";
-import { getPlatformSettings } from "@/lib/db";
+import { getPlatformSettings, getSystemSettingsMap } from "@/lib/db";
 import { getRuntimeConfig } from "@/lib/runtime-config";
 import { getUnlockedSuperAdmin } from "@/lib/admin-guard";
+import { feeLimitSettingIsUnusable } from "@/lib/admin-merchant-detail";
+import { FEE_BALANCE_LIMIT_SETTING_KEY } from "@/lib/fee-ledger";
 import { AdminSettingsClient } from "@/components/AdminSettingsClient";
 
 export const dynamic = "force-dynamic";
@@ -11,8 +13,9 @@ export default async function AdminSettingsPage() {
   const admin = await getUnlockedSuperAdmin();
   if (!admin) return null;
 
-  const [settings, runtime] = await Promise.all([
+  const [settings, sysMap, runtime] = await Promise.all([
     getPlatformSettings(),
+    getSystemSettingsMap(),
     getRuntimeConfig({ bypassCache: true }),
   ]);
 
@@ -31,6 +34,12 @@ export default async function AdminSettingsPage() {
         confirmations: runtime.confirmationsRequired,
         whitelabelSurchargeBps: runtime.whitelabelSurchargeBps,
         whitelabelFreeThresholdUsd: runtime.whitelabelFreeThresholdUsd,
+        feeBalanceLimitUsd: runtime.feeBalanceLimitUsd,
+        // A saved default the runtime cannot use: saving the field, even unchanged, replaces it.
+        feeBalanceLimitSavedUnusable: feeLimitSettingIsUnusable(
+          sysMap[FEE_BALANCE_LIMIT_SETTING_KEY],
+          runtime.feeBalanceLimitUsd
+        ),
       }}
     />
   );

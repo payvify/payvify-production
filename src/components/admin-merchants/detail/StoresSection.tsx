@@ -3,6 +3,7 @@ import { Store } from "lucide-react";
 import {
   formatUsd,
   formatUtc,
+  isFeeLimitKnown,
   networkLabel,
   type MerchantDetail,
   type MerchantDetailStore,
@@ -14,6 +15,7 @@ import { EmptyState, ExternalA, Fact, Pill, SectionCard, SectionError, TableFram
 import { PAYMENT_METHOD_FEE, SETTLEMENT_MODE_LABELS, paymentMethodStatus } from "../labels";
 
 export function StoresSection({ detail }: { detail: MerchantDetail }) {
+  const feeLimitKnown = isFeeLimitKnown(detail);
   return (
     <SectionCard
       id="section-stores"
@@ -33,7 +35,8 @@ export function StoresSection({ detail }: { detail: MerchantDetail }) {
               store={store}
               userId={detail.account.id}
               platform={detail.platform}
-              feeBalanceAtLimit={detail.kpis.feeBalanceAtLimit}
+              feeBalanceAtLimit={feeLimitKnown && detail.kpis.feeBalanceAtLimit}
+              feeLimitKnown={feeLimitKnown}
             />
           ))}
         </div>
@@ -55,11 +58,14 @@ function StoreCard({
   userId,
   platform,
   feeBalanceAtLimit,
+  feeLimitKnown = true,
 }: {
   store: MerchantDetailStore;
   userId: string;
   platform: MerchantDetail["platform"];
   feeBalanceAtLimit: boolean;
+  /** False when the account's own fee balance limit could not be read. */
+  feeLimitKnown?: boolean;
 }) {
   const titleId = `store-${store.id}-title`;
   const endpoint = { kind: "merchant" as const, userId };
@@ -300,7 +306,11 @@ function StoreCard({
             <p className="text-[11px] text-slate-400 leading-relaxed">
               The same list the merchant sees. Platform fee {platform.feePercent}%. Limits are shown where a coin
               differs from the global {formatUsd(platform.minInvoiceUsd)} to {formatUsd(platform.maxInvoiceUsd, 0)}.
-              {feeBalanceAtLimit ? " The fee balance is at its limit, so rails whose fee goes on the balance are paused." : ""}
+              {!feeLimitKnown
+                ? " This account's fee balance limit could not be read, so these statuses leave the fee balance out: rails whose fee goes on the balance may be paused."
+                : feeBalanceAtLimit
+                  ? " The fee balance is at its limit, so rails whose fee goes on the balance are paused."
+                  : ""}
             </p>
             <TableFrame label={`Payment methods of ${store.name}`}>
               <thead>

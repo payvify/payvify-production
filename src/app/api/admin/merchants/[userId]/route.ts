@@ -4,6 +4,7 @@ import { verifySuperAdminRequest } from "@/lib/admin-guard";
 import { requireAdminStepUp } from "@/lib/admin-step-up";
 import { decryptAesGcm, extractClientIp, sanitizePlainText } from "@/lib/security";
 import { getFeeBalanceForUser, recordFeeAdjustment } from "@/lib/fee-ledger-store";
+import { getRuntimeConfig } from "@/lib/runtime-config";
 import {
   MERCHANT_ACTION_AUDIT,
   MERCHANT_PROFILE_EXPORT_AUDIT,
@@ -11,7 +12,10 @@ import {
   actionNeedsStepUp,
   checkMerchantActionAllowed,
   describeActionError,
+  feeLimitAuditDetails,
+  isFeeLimitKnown,
   merchantAuditTarget,
+  roundLimitUsd,
   storeAuditTarget,
 } from "@/lib/admin-merchant-detail";
 import { isPlausibleUserId, loadMerchantDetail } from "@/app/admin/merchants/_lib/detail-data";
@@ -20,6 +24,7 @@ import {
   applyAccountVerified,
   applyApiKeyRotation,
   applyDirectSettlementPermission,
+  applyFeeBalanceLimit,
   applyTwoFaReset,
   applyWebhookSecretRotation,
   findStore,
@@ -34,10 +39,11 @@ import {
  *      (?format=json makes it a download). Audited.
  * POST runs one action {action, reason?, ...}: set_status, set_verified,
  *      reset_2fa, rotate_api_key, rotate_webhook_secret, set_direct_settlement,
- *      adjust_fee_balance, add_note, reveal_email. Every action except add_note
- *      needs the master PIN or a current 2FA code (requireAdminStepUp). Every
- *      action is written to the admin audit log with its reason, and every
- *      change also to the merchant's own security timeline.
+ *      adjust_fee_balance, set_fee_balance_limit, add_note, reveal_email.
+ *      Every action except add_note needs the master PIN or a current 2FA
+ *      code (requireAdminStepUp). Every action is written to the admin audit
+ *      log with its reason, and every change also to the merchant's own
+ *      security timeline.
  */
 
 export const dynamic = "force-dynamic";
@@ -106,11 +112,22 @@ export async function GET(request: Request, { params }: RouteParams) {
     userAgent: request.headers.get("user-agent"),
   });
 
+  // When the account's own limit could not be read, the export says so instead
+  // of presenting the platform default as the limit in force.
+  const feeLimitKnown = isFeeLimitKnown(detail);
   const payload = {
     export_notice:
       "Merchant profile for support and compliance. No password or key hashes, API keys, webhook secrets or signatures, visitor hashes or IP hashes are included; the email address is masked (reveal it on the page, which is audited).",
     exported_at: detail.generatedAt,
     exported_by: guard.auth.user.username,
+    fee_balance_limit: {
+      known: feeLimitKnown,
+      limit_usd: feeLimitKnown ? detail.kpis.feeLimitUsd : null,
+      source: feeLimitKnown ? detail.kpis.feeLimitSource : null,
+      platform_default_usd: detail.kpis.feeLimitDefaultUsd,
+      balance_usd: detail.kpis.feeBalanceUsd,
+      at_limit: feeLimitKnown ? detail.kpis.feeBalanceAtLimit : null,
+    },
     limits: {
       invoices: "latest 1,000",
       fee_ledger: "latest 20,000 entries",
@@ -323,7 +340,57 @@ export async function POST(request: Request, { params }: RouteParams) {
         context: { amountUsd: amount },
       });
       const state = await getFeeBalanceForUser(target.id);
-      return json({ ok: true, changed: true, balance_usd: state.balanceUsd, blocked: state.blocked });
+      return json({
+        ok: true,
+        changed: true,
+        balance_usd: state.balanceUsd,
+        blocked: state.blocked,
+        limit_usd: state.limitUsd,
+      });
+    }
+
+    case "set_fee_balance_limit": {
+      const next = input.limit_usd === null ? null : roundLimitUsd(input.limit_usd);
+      const applied = await applyFeeBalanceLimit(target.id, next);
+      if (applied.changed) {
+        // The change is made: it goes on record even if the platform default cannot be read.
+        let platformDefaultUsd: number | null = null;
+        try {
+          platformDefaultUsd = (await getRuntimeConfig()).feeBalanceLimitUsd;
+        } catch {
+          platformDefaultUsd = null;
+        }
+        await audit(
+          accountTarget,
+          feeLimitAuditDetails({ before: applied.previous, after: next, platformDefaultUsd, reason })
+        );
+        await logMerchantTimelineEvent({
+          userId: target.id,
+          event: "feeLimitChanged",
+          severity: "info",
+          context: { limitUsd: next },
+        });
+      }
+      // What the invoice gate now applies to this account. The change is already
+      // saved and audited, so a failed read only leaves these figures out.
+      let state: Awaited<ReturnType<typeof getFeeBalanceForUser>> | null = null;
+      try {
+        state = await getFeeBalanceForUser(target.id);
+      } catch (err) {
+        console.error("[Payvify Admin] Fee balance read after a limit change failed:", err instanceof Error ? err.message : err);
+      }
+      return json({
+        ok: true,
+        changed: applied.changed,
+        ...(state
+          ? {
+              limit_usd: state.limitUsd,
+              limit_source: state.limitSource,
+              balance_usd: state.balanceUsd,
+              blocked: state.blocked,
+            }
+          : {}),
+      });
     }
 
     case "add_note": {

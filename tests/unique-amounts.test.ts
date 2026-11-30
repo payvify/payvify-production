@@ -272,6 +272,10 @@ class FakeInvoiceDb {
   /** Rows another request wrote that this request's reads have not seen yet (a race). */
   hidden: Row[] = [];
   feeBalanceUsd = 0;
+  /** The store owner's own fee-balance limit (users.fee_balance_limit_usd as text); null = the platform's. */
+  feeLimitOverride: string | null = null;
+  /** Columns of the store row that differ from `merchant` (read back by the checkout's actions). */
+  storeChanges: Record<string, unknown> = {};
   inserts = 0;
 
   /** idx_invoices_open_amount_unique: open rows whose amount was made unique. */
@@ -323,6 +327,9 @@ class FakeInvoiceDb {
     if (sql.startsWith("UPDATE invoices SET status = 'expired'")) return result([]);
     if (sql.includes("SUM(amount_usd)") && sql.includes("FROM fee_ledger WHERE user_id = $1")) {
       return result([{ balance: String(this.feeBalanceUsd) }]);
+    }
+    if (sql === "SELECT fee_balance_limit_usd::text AS limit_usd FROM users WHERE id = $1") {
+      return result(params[0] === merchant.user_id ? [{ limit_usd: this.feeLimitOverride }] : []);
     }
     if (sql.startsWith("SELECT pay_amount_units, status, settlement_mode, fee_percent FROM invoices")) {
       const [network, wallet, currency, excludeId, since] = params as string[];
@@ -386,7 +393,7 @@ class FakeInvoiceDb {
       return result(this.update(sql, params));
     }
     if (sql.startsWith("SELECT * FROM merchants WHERE id = $1")) {
-      return result(params[0] === merchant.id ? [{ ...merchant }] : []);
+      return result(params[0] === merchant.id ? [{ ...merchant, ...this.storeChanges }] : []);
     }
     if (sql.startsWith("SELECT user_id FROM merchants WHERE id = $1")) {
       return result(params[0] === merchant.id ? [{ user_id: merchant.user_id }] : []);
@@ -685,6 +692,17 @@ test("create: split-output Bitcoin invoices get unique amounts and shares", asyn
   });
 });
 
+/**
+ * A FEE_BALANCE_DUE refusal on the checkout's own actions: the payer's text,
+ * which says nothing about the store's balance or the limit set for it.
+ */
+const payerFeeRefusal = (ending: RegExp) => (err: unknown) =>
+  err instanceof Error &&
+  (err as { code?: string }).code === "FEE_BALANCE_DUE" &&
+  /^This store cannot take payments in this coin right now\. /.test(err.message) &&
+  ending.test(err.message) &&
+  !/\$|limit|balance/i.test(err.message);
+
 test("create: Bitcoin pauses at the fee-balance limit, even in split-output mode", async () => {
   await withFakeWorld({ btc_fee_mode: "atomic_multi_output", treasury_bitcoin_address: BTC_TREASURY }, async (db, inv) => {
     const btc = (order: string, amount = 200) => ({ amount, currency: "BTC", network: "bitcoin", order_id: order }) as never;
@@ -703,11 +721,12 @@ test("create: Bitcoin pauses at the fee-balance limit, even in split-output mode
       inv.createInvoiceForMerchant(merchant as never, { amount: 200, currency: "BTC", order_id: "G-4" } as never),
       (err: unknown) => (err as { code?: string }).code === "FEE_BALANCE_DUE"
     );
-    // An open-amount link made before the limit takes no new Bitcoin amount.
+    // An open-amount link made before the limit takes no new Bitcoin amount;
+    // the payer entering it is told what to do, not the store's balance.
     db.feeBalanceUsd = 0;
     const link = (await inv.createInvoiceForMerchant(merchant as never, { amount: 0, allow_open_amount: true, currency: "BTC", network: "bitcoin", order_id: "G-5" } as never)).invoice;
     db.feeBalanceUsd = 6;
-    await assert.rejects(inv.lockOpenInvoiceAmount(link.id, 200), isFeeDue);
+    await assert.rejects(inv.lockOpenInvoiceAmount(link.id, 200), payerFeeRefusal(/Ask the store for another way to pay\.$/));
   });
 });
 
@@ -857,6 +876,70 @@ test("create: the customer is offered only coins that can take this invoice now"
   );
 });
 
+/** A FEE_BALANCE_DUE refusal whose message names this limit, e.g. "$25.00". */
+const feeDueAt = (limitText: string, rail = /./) => (err: unknown) =>
+  err instanceof Error &&
+  (err as { code?: string }).code === "FEE_BALANCE_DUE" &&
+  rail.test(err.message) &&
+  err.message.includes(`(limit ${limitText})`);
+
+test("create: the account's own fee-balance limit decides when fee-less rails pause", async () => {
+  await withFakeWorld({}, async (db, inv) => {
+    // $6 owed: over the $5 default.
+    db.feeBalanceUsd = 6;
+    await assert.rejects(
+      inv.createInvoiceForMerchant(merchant as never, usdtOnTron("L-1")),
+      feeDueAt("$5.00", /^TRON payments are paused/)
+    );
+    // Payvify sets $25 for this account: open again at once.
+    db.feeLimitOverride = "25.00";
+    const open = (await inv.createInvoiceForMerchant(merchant as never, usdtOnTron("L-2"))).invoice;
+    assert.equal(open.status, "pending");
+    const link = (
+      await inv.createInvoiceForMerchant(
+        merchant as never,
+        { amount: 0, allow_open_amount: true, currency: "BTC", network: "bitcoin", order_id: "L-3" } as never
+      )
+    ).invoice;
+    // At its own limit: refused, naming that limit, for a fixed coin and for the customer's choice.
+    db.feeBalanceUsd = 25;
+    await assert.rejects(
+      inv.createInvoiceForMerchant(merchant as never, usdtOnTron("L-4")),
+      feeDueAt("$25.00", /^TRON payments are paused/)
+    );
+    await assert.rejects(
+      inv.createInvoiceForMerchant(merchant as never, { amount: 25, order_id: "L-5" } as never),
+      feeDueAt("$25.00")
+    );
+    // A payment link opened before takes no new amount on a paused rail either,
+    // and its payer is not told the limit Payvify set for this account.
+    await assert.rejects(inv.lockOpenInvoiceAmount(link.id, 200), payerFeeRefusal(/Ask the store for another way to pay\.$/));
+    // Lowered below the balance: paused at once.
+    db.feeBalanceUsd = 3;
+    db.feeLimitOverride = "2.00";
+    await assert.rejects(inv.createInvoiceForMerchant(merchant as never, usdtOnTron("L-6")), feeDueAt("$2.00"));
+    // Back to the platform default: $3 is under $5.
+    db.feeLimitOverride = null;
+    assert.equal((await inv.createInvoiceForMerchant(merchant as never, usdtOnTron("L-7"))).invoice.status, "pending");
+    // Invoices already made are never touched by a limit change.
+    const kept = db.rows.find((r) => r.id === open.id)!;
+    assert.equal(kept.status, "pending");
+    assert.equal(kept.pay_amount_units, open.pay_amount_units);
+  });
+});
+
+test("create: the platform-wide limit applies to accounts without their own", async () => {
+  await withFakeWorld({ fee_balance_limit_usd: "10" }, async (db, inv) => {
+    db.feeBalanceUsd = 9.99;
+    assert.equal((await inv.createInvoiceForMerchant(merchant as never, usdtOnTron("P-1"))).invoice.status, "pending");
+    db.feeBalanceUsd = 10;
+    await assert.rejects(inv.createInvoiceForMerchant(merchant as never, usdtOnTron("P-2")), feeDueAt("$10.00"));
+    // The account's own limit still wins over the platform's.
+    db.feeLimitOverride = "15.00";
+    assert.equal((await inv.createInvoiceForMerchant(merchant as never, usdtOnTron("P-3"))).invoice.status, "pending");
+  });
+});
+
 test("rail lock: the customer's choice gets a unique amount and the coin's limits", async () => {
   await withFakeWorld({ rail_limits_json: '{"litecoin:LTC":{"minUsd":50}}' }, async (db, inv) => {
     const a = (await inv.createInvoiceForMerchant(merchant as never, { amount: 41.8, order_id: "U-1" } as never)).invoice;
@@ -882,6 +965,34 @@ test("rail lock: the customer's choice gets a unique amount and the coin's limit
       inv.lockInvoiceRail(c.id, "bitcoin", "BTC"),
       (err: unknown) => err instanceof inv.CheckoutPausedError && err.code === "COIN_PAUSED"
     );
+  });
+});
+
+test("rail lock: a coin paused by the fee balance is refused with the payer's text, never the store's balance or limit", async () => {
+  await withFakeWorld({ treasury_solana_address: SOL_TREASURY }, async (db, inv) => {
+    globalThis.__payvifySpotPriceCache?.set("SOL", { usdPrice: 150, fetchedAt: Date.now() });
+    db.storeChanges = { solana_payout_address: SOL_STORE };
+    const store = { ...merchant, ...db.storeChanges };
+    // Made while nothing is owed; the customer chooses the coin on the checkout.
+    const big = (await inv.createInvoiceForMerchant(store as never, { amount: 200, order_id: "PR-1" } as never)).invoice;
+    const small = (await inv.createInvoiceForMerchant(store as never, { amount: 5, order_id: "PR-2" } as never)).invoice;
+    // Payvify set a private $25 limit for this account, and it is reached.
+    db.feeLimitOverride = "25.00";
+    db.feeBalanceUsd = 25;
+    // Bitcoin never takes the fee on-chain: refused when it is chosen.
+    await assert.rejects(inv.lockInvoiceRail(big.id, "bitcoin", "BTC"), payerFeeRefusal(/Choose another coin\.$/));
+    // Solana takes the fee on-chain on $200, so it can still be chosen.
+    assert.equal((await inv.lockInvoiceRail(big.id, "solana", "SOL")).settlement_mode, "router_split");
+    // On $5 the fee is below what a new Solana account needs, so the payment
+    // would carry none: refused once priced, with the same payer's text.
+    await assert.rejects(inv.lockInvoiceRail(small.id, "solana", "SOL"), payerFeeRefusal(/Choose another coin\.$/));
+
+    // An open amount whose coin the customer chose before the limit was reached.
+    db.feeBalanceUsd = 0;
+    const open = (await inv.createInvoiceForMerchant(store as never, { amount: 0, allow_open_amount: true, order_id: "PR-3" } as never)).invoice;
+    await inv.lockInvoiceRail(open.id, "bitcoin", "BTC");
+    db.feeBalanceUsd = 25;
+    await assert.rejects(inv.lockOpenInvoiceAmount(open.id, 200), payerFeeRefusal(/Choose another coin\.$/));
   });
 });
 

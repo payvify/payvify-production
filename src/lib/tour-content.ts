@@ -65,7 +65,7 @@ export const TOUR_PAGES: Record<TourArea, TourPage[]> = {
         {
           target: '[data-tour="fee-balance"]',
           title: "Fee balance",
-          body: "Payments that cannot carry the 0.5% fee on-chain (Bitcoin, Litecoin, Dogecoin, TRON, native coins) add it here. Pay the balance from this card before it reaches $5, or those payment methods pause until you do.",
+          body: "Payments that cannot carry the 0.5% fee on-chain (Bitcoin, Litecoin, Dogecoin, TRON, native coins) add it here. Pay the balance from this card before it reaches your limit, which the card shows, or those payment methods pause until you do.",
         },
         {
           target: '[data-tour="revenue"]',
@@ -396,12 +396,12 @@ export const TOUR_PAGES: Record<TourArea, TourPage[]> = {
         {
           target: '[data-tour="admin-merchant-directory-filters"]',
           title: "Find any merchant",
-          body: "Search by username, store, id or any payout address, and filter by status, 2FA, white-label or fee balance at the limit.",
+          body: "Search by username, store, id or any payout address, and filter by status, 2FA, white-label, fee balance at the account's limit or accounts with a custom limit.",
         },
         {
           target: '[data-tour="admin-merchant-directory"]',
           title: "Open the full profile",
-          body: "Click a username for everything about the account: volume and fees, stores and payout wallets, invoices, fee ledger, webhooks, sign-ins, affiliates, notes and the admin history, with every action audited.",
+          body: "Click a username for everything about the account: volume and fees, stores and payout wallets, invoices, fee ledger and its own fee balance limit, webhooks, sign-ins, affiliates, notes and the admin history, with every action audited.",
         },
       ],
     },
@@ -448,7 +448,7 @@ export const TOUR_PAGES: Record<TourArea, TourPage[]> = {
         {
           target: adminTab("wallets"),
           title: "Treasury wallets, routers and fee balances",
-          body: "The fee wallet of every network (Base, Polygon, Arbitrum, BNB Chain, Solana, Bitcoin, Litecoin, Dogecoin and TRON), the router contracts that split payments, the gas wallets, and every merchant's fee balance with adjustments. Changes here need your master PIN or a 2FA code.",
+          body: "The fee wallet of every network (Base, Polygon, Arbitrum, BNB Chain, Solana, Bitcoin, Litecoin, Dogecoin and TRON), the router contracts that split payments, the gas wallets, and every merchant's fee balance and limit, with adjustments. Changes here need your master PIN or a 2FA code.",
         },
       ],
     },
@@ -462,7 +462,7 @@ export const TOUR_PAGES: Record<TourArea, TourPage[]> = {
         {
           target: adminTab("operations"),
           title: "Checkout switches and fees",
-          body: "Pause all checkouts, turn single networks on or off, set the platform fee, the white-label surcharge and the volume after which it is free, and invoice limits and expiry. Confirmations and single coins are set in Networks & Coins.",
+          body: "Pause all checkouts, turn single networks on or off, set the platform fee, the white-label surcharge and the volume after which it is free, invoice limits and expiry, and the fee balance limit at which direct rails pause ($5 by default; a merchant's profile can set its own). Confirmations and single coins are set in Networks & Coins.",
         },
       ],
     },

@@ -12,7 +12,12 @@ import {
   normalizeAddressForAml,
   type NetworkKey,
 } from "./chain-constants";
-import { FEE_BALANCE_LIMIT_USD } from "./fee-ledger";
+import {
+  FEE_BALANCE_LIMIT_MAX_USD,
+  FEE_BALANCE_LIMIT_MIN_USD,
+  FEE_BALANCE_LIMIT_USD,
+  clampFeeBalanceLimit,
+} from "./fee-ledger";
 
 /**
  * Super admin merchant directory (/admin/merchants) and merchant detail page
@@ -244,7 +249,8 @@ export const DIRECTORY_STATUS_FILTERS = ["", "active", "banned"] as const;
 export const DIRECTORY_ROLE_FILTERS = ["", "merchant", "super_admin"] as const;
 export const DIRECTORY_TWO_FA_FILTERS = ["", "on", "off"] as const;
 export const DIRECTORY_WHITELABEL_FILTERS = ["", "yes", "no"] as const;
-export const DIRECTORY_FEE_FILTERS = ["", "owing", "at_limit"] as const;
+/** "at_limit": the balance reached the account's own limit; "custom_limit": the account has its own limit. */
+export const DIRECTORY_FEE_FILTERS = ["", "owing", "at_limit", "custom_limit"] as const;
 export const DIRECTORY_SORTS = ["newest", "volume", "invoices", "last_login"] as const;
 
 export interface MerchantDirectoryQuery {
@@ -318,6 +324,59 @@ export interface BuiltQuery {
   params: unknown[];
 }
 
+// ---------------------------------------------------------------------------
+// Fee balance limit in SQL (platform default and per-account override)
+// ---------------------------------------------------------------------------
+
+/**
+ * The fee balance limit in force for an account, as SQL: its own limit
+ * (users.fee_balance_limit_usd, NULL when it follows the platform), kept
+ * within $1 to $100,000 as the gate keeps it (clampFeeBalanceLimit), or else
+ * the platform default passed as `defaultParam`. The same rule as
+ * resolveFeeBalanceLimit in fee-ledger.ts, which the invoice gate applies. The
+ * column's CHECK already holds it in that range (schema_fee_limit_override_v1);
+ * the clamp keeps a row written before or around it from being counted
+ * against another limit than the gate's. A CASE, not COALESCE around
+ * GREATEST: GREATEST ignores a NULL and would turn "no limit of its own"
+ * into $1.
+ */
+export function effectiveFeeLimitSql(userAlias: string, defaultParam: string): string {
+  const own = `${userAlias}.fee_balance_limit_usd`;
+  return `CASE WHEN ${own} IS NULL THEN ${defaultParam}::numeric ELSE LEAST(GREATEST(${own}, ${FEE_BALANCE_LIMIT_MIN_USD}), ${FEE_BALANCE_LIMIT_MAX_USD}) END`;
+}
+
+/**
+ * Each account's fee balance, rounded to the cent before any comparison.
+ * ROUND(numeric, 2) rounds half a cent away from zero on the decimal value,
+ * which is what describeFeeBalance does too (roundUsd in fee-ledger.ts): a
+ * ledger sum of 4.996 is $5.00 and one of 9.995 is $10.00 in both.
+ */
+export const FEE_BALANCES_SQL = "SELECT user_id, ROUND(SUM(amount_usd), 2) AS balance FROM fee_ledger GROUP BY user_id";
+
+/**
+ * How many accounts have reached their own limit ($1 = the platform default).
+ * An account whose user row is gone counts against the default.
+ */
+export const ACCOUNTS_AT_FEE_LIMIT_COUNT_SQL = `SELECT COUNT(*)::int AS at_limit
+FROM (${FEE_BALANCES_SQL}) b
+LEFT JOIN users lu ON lu.id = b.user_id
+WHERE b.balance >= ${effectiveFeeLimitSql("lu", "$1")}`;
+
+/**
+ * What a new platform default would do, for the confirmation before it is
+ * saved ($1 = the default in force, $2 = the proposed one). It counts only the
+ * accounts that follow the default (no limit of their own; an account whose
+ * user row is gone counts too, as above): how many are at the limit now, and
+ * how many would be after the change. Balances are rounded to the cent as the
+ * invoice gate rounds them.
+ */
+export const DEFAULT_FEE_LIMIT_PREVIEW_SQL = `SELECT
+  COUNT(*) FILTER (WHERE b.balance >= $1::numeric)::int AS at_limit_now,
+  COUNT(*) FILTER (WHERE b.balance >= $2::numeric)::int AS at_limit_after
+FROM (${FEE_BALANCES_SQL}) b
+LEFT JOIN users lu ON lu.id = b.user_id
+WHERE lu.fee_balance_limit_usd IS NULL`;
+
 /** Invoices that count as settled customer volume: paid, not a fee payment, not the test network. */
 export const SETTLED_INVOICE_SQL = `i.status = 'paid'
     AND COALESCE(i.kind, 'payment') <> 'fee_settlement'
@@ -374,6 +433,8 @@ export const DIRECTORY_STORE_SEARCH_COLUMNS: readonly string[] = [
 /**
  * The page of accounts and the total count for the directory. The account
  * columns are listed one by one: no secret column is ever selected.
+ * `feeLimitUsd` is the platform default fee balance limit; an account with a
+ * limit of its own is compared with that one instead.
  */
 export function buildMerchantDirectoryQueries(
   query: MerchantDirectoryQuery,
@@ -401,11 +462,15 @@ export function buildMerchantDirectoryQueries(
   if (query.twofa === "off") where.push("COALESCE(u.two_fa_enabled, 0) <> 1");
   if (query.whitelabel === "yes") where.push("COALESCE(s.whitelabel_stores, 0) > 0");
   if (query.whitelabel === "no") where.push("COALESCE(s.whitelabel_stores, 0) = 0");
-  // The balance is compared in cents, as describeFeeBalance does.
+  // The balance is compared in cents, as describeFeeBalance does, with the
+  // account's own limit when it has one.
   if (query.fee === "owing") where.push("ROUND(COALESCE(f.fee_balance, 0), 2) > 0");
   if (query.fee === "at_limit") {
-    where.push(`ROUND(COALESCE(f.fee_balance, 0), 2) >= ${add(options.feeLimitUsd ?? FEE_BALANCE_LIMIT_USD)}`);
+    where.push(
+      `ROUND(COALESCE(f.fee_balance, 0), 2) >= ${effectiveFeeLimitSql("u", add(options.feeLimitUsd ?? FEE_BALANCE_LIMIT_USD))}`
+    );
   }
+  if (query.fee === "custom_limit") where.push("u.fee_balance_limit_usd IS NOT NULL");
 
   const whereSql = where.length ? `WHERE ${where.join("\n  AND ")}` : "";
   const countParams = [...params];
@@ -420,6 +485,7 @@ SELECT u.id, u.username, u.role, u.status, u.is_verified, u.two_fa_enabled, u.cr
        COALESCE(p.settled_usd, 0)::float8 AS settled_usd,
        COALESCE(p.paid_count, 0)::int AS paid_count,
        COALESCE(f.fee_balance, 0)::float8 AS fee_balance_usd,
+       u.fee_balance_limit_usd::text AS fee_limit_override,
        l.last_login_at
 ${DIRECTORY_JOINS}
 ${whereSql}
@@ -434,18 +500,25 @@ ${whereSql}`;
   return { list: { sql: list, params }, count: { sql: count, params: countParams }, offset, pageSize };
 }
 
-/** Platform totals for the strip above the directory ($1 = fee balance limit). */
+/**
+ * Platform totals for the strip above the directory ($1 = the platform default
+ * fee balance limit). An account is at its limit when its balance, rounded to
+ * the cent, reaches its own limit, or the default when it has none.
+ */
 export const DIRECTORY_KPI_SQL = `SELECT
   (SELECT COUNT(*) FROM users)::int AS accounts,
   (SELECT COUNT(*) FROM users WHERE status = 'active')::int AS active,
   (SELECT COUNT(*) FROM users WHERE status = 'banned')::int AS banned,
   (SELECT COUNT(*) FROM merchants)::int AS stores,
   (SELECT COALESCE(SUM(i.base_amount), 0) FROM invoices i WHERE ${SETTLED_INVOICE_SQL})::float8 AS volume_usd,
-  (SELECT COUNT(*) FROM (
-     SELECT user_id FROM fee_ledger GROUP BY user_id HAVING ROUND(SUM(amount_usd), 2) >= $1
-   ) d)::int AS at_fee_limit`;
+  (SELECT COUNT(*)
+     FROM (${FEE_BALANCES_SQL}) b
+     LEFT JOIN users lu ON lu.id = b.user_id
+     WHERE b.balance >= ${effectiveFeeLimitSql("lu", "$1")})::int AS at_fee_limit,
+  (SELECT COUNT(*) FROM users WHERE fee_balance_limit_usd IS NOT NULL)::int AS custom_fee_limits`;
 
-export interface MerchantDirectoryRow {
+/** A directory row as the list statement returns it. */
+export interface MerchantDirectoryQueryRow {
   id: string;
   username: string;
   role: string;
@@ -458,7 +531,18 @@ export interface MerchantDirectoryRow {
   settled_usd: number;
   paid_count: number;
   fee_balance_usd: number;
+  /** users.fee_balance_limit_usd as text; null when the account follows the platform default. */
+  fee_limit_override: string | null;
   last_login_at: string | null;
+}
+
+/** A directory row as the page shows it, with the account's fee balance limit resolved. */
+export interface MerchantDirectoryRow extends Omit<MerchantDirectoryQueryRow, "fee_limit_override"> {
+  /** The limit in force for the account: its own, else the platform default. */
+  fee_limit_usd: number;
+  fee_limit_source: "default" | "custom";
+  /** The balance, rounded to the cent, has reached that limit: direct rails are paused. */
+  fee_at_limit: boolean;
 }
 
 export interface MerchantDirectoryKpis {
@@ -467,7 +551,10 @@ export interface MerchantDirectoryKpis {
   banned: number;
   stores: number;
   volumeUsd: number;
+  /** Accounts whose balance reached their own limit (or the default). */
   atFeeLimit: number;
+  /** Accounts with a fee balance limit of their own. */
+  customFeeLimits: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -756,6 +843,119 @@ export function shortenMiddle(value: string | null | undefined, head = 8, tail =
 }
 
 // ---------------------------------------------------------------------------
+// Fee balance limit: validation, stored values and audit details
+// ---------------------------------------------------------------------------
+
+/** True when a dollar amount is a whole number of cents (at most two decimals). */
+export function hasWholeCents(value: number): boolean {
+  if (typeof value !== "number" || !Number.isFinite(value)) return false;
+  const cents = value * 100;
+  return Math.abs(cents - Math.round(cents)) < 1e-6;
+}
+
+/** "$1 and $100,000": the range a fee balance limit must be in. */
+export const FEE_LIMIT_RANGE_TEXT = `${formatUsd(FEE_BALANCE_LIMIT_MIN_USD, 0)} and ${formatUsd(FEE_BALANCE_LIMIT_MAX_USD, 0)}`;
+
+/**
+ * A fee balance limit as the admin API takes it, for the platform default
+ * (PUT /api/admin/settings) and for one account (set_fee_balance_limit): US
+ * dollars from $1 to $100,000 in whole cents. The minimum of $1 keeps every
+ * limit at or above the smallest balance that can be paid.
+ */
+export const FeeBalanceLimitUsdSchema = z
+  .number({ error: "Give the limit in US dollars." })
+  .min(FEE_BALANCE_LIMIT_MIN_USD, `The limit must be between ${FEE_LIMIT_RANGE_TEXT}.`)
+  .max(FEE_BALANCE_LIMIT_MAX_USD, `The limit must be between ${FEE_LIMIT_RANGE_TEXT}.`)
+  .refine(hasWholeCents, "Give the limit in dollars and cents, with at most 2 decimals.");
+
+/** A limit rounded to the cent, as it is stored (NUMERIC(18,2)). */
+export function roundLimitUsd(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/**
+ * An account's own limit as read from users.fee_balance_limit_usd (text or a
+ * number), as the invoice gate applies it (resolveFeeBalanceLimit: rounded to
+ * the cent, kept within $1 to $100,000), or null when it follows the platform
+ * default or the value is not an amount, in which case the gate uses the
+ * default too. A stored 0 is therefore $1, not the default.
+ */
+export function storedFeeLimitUsd(raw: unknown): number | null {
+  if (raw === null || raw === undefined) return null;
+  return clampFeeBalanceLimit(raw);
+}
+
+/**
+ * True when the platform default saved in system_settings
+ * (fee_balance_limit_usd) is not the amount the runtime uses: text that is not
+ * a limit from $1 to $100,000 in dollars and cents, which the runtime replaced
+ * with a fallback. Saving any amount, the same one included, repairs it
+ * (planPlatformFeeLimitSave); the system check flags it.
+ */
+export function feeLimitSettingIsUnusable(savedRaw: string | null | undefined, effectiveUsd: number): boolean {
+  const saved = String(savedRaw ?? "").trim();
+  return saved !== "" && Number(saved) !== effectiveUsd;
+}
+
+/**
+ * What saving the platform default limit does (PUT /api/admin/settings): the
+ * amount to store and whether it is a change. It is one when the limit in
+ * force would change, or when the saved text is not that amount (an unusable
+ * value the runtime replaced with a fallback), so that saving the same amount
+ * again repairs the setting. `replacedSavedValue` is that unusable text, kept
+ * for the audit trail (at most 40 characters).
+ */
+export function planPlatformFeeLimitSave(params: {
+  sentUsd: number | undefined;
+  effectiveBeforeUsd: number;
+  savedRaw: string | null | undefined;
+}): { changed: boolean; nextUsd: number; replacedSavedValue: string | null } {
+  const saved = String(params.savedRaw ?? "").trim();
+  if (params.sentUsd === undefined) {
+    return { changed: false, nextUsd: params.effectiveBeforeUsd, replacedSavedValue: null };
+  }
+  const nextUsd = roundLimitUsd(params.sentUsd);
+  const savedIsEffective = !feeLimitSettingIsUnusable(saved, params.effectiveBeforeUsd);
+  const changed =
+    Math.round(nextUsd * 100) !== Math.round(params.effectiveBeforeUsd * 100) ||
+    (saved !== "" && Number(saved) !== nextUsd);
+  return {
+    changed,
+    nextUsd,
+    replacedSavedValue: changed && !savedIsEffective ? saved.slice(0, 40) : null,
+  };
+}
+
+/**
+ * The admin audit details of a change to an account's limit: the stored value
+ * before and after (null = the platform default), the amount each meant at
+ * the time of the change (null when the platform default could not be read),
+ * and the reason.
+ */
+export function feeLimitAuditDetails(params: {
+  before: number | null;
+  after: number | null;
+  platformDefaultUsd: number | null;
+  reason?: string;
+}): Record<string, unknown> {
+  const platformDefault =
+    typeof params.platformDefaultUsd === "number" && Number.isFinite(params.platformDefaultUsd)
+      ? params.platformDefaultUsd
+      : null;
+  const describe = (value: number | null) => (value === null ? "platform_default" : "custom");
+  return {
+    from: params.before,
+    to: params.after,
+    from_kind: describe(params.before),
+    to_kind: describe(params.after),
+    effective_before_usd: params.before ?? platformDefault,
+    effective_after_usd: params.after ?? platformDefault,
+    platform_default_usd: platformDefault,
+    reason: params.reason,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Admin actions (POST /api/admin/merchants/[userId])
 // ---------------------------------------------------------------------------
 
@@ -767,6 +967,7 @@ export const MERCHANT_ACTIONS = [
   "rotate_webhook_secret",
   "set_direct_settlement",
   "adjust_fee_balance",
+  "set_fee_balance_limit",
   "add_note",
   "reveal_email",
 ] as const;
@@ -809,6 +1010,12 @@ export const MerchantActionSchema = z.discriminatedUnion("action", [
       .max(240, "Keep the note under 240 characters."),
   }),
   z.object({
+    action: z.literal("set_fee_balance_limit"),
+    /** The account's own limit in US dollars, or null to follow the platform default again. */
+    limit_usd: FeeBalanceLimitUsdSchema.nullable(),
+    reason: requiredReason,
+  }),
+  z.object({
     action: z.literal("add_note"),
     note: z
       .string({ error: "Write the note (at least 3 characters)." })
@@ -843,6 +1050,7 @@ export const MERCHANT_ACTION_AUDIT: Record<MerchantAction, string> = {
   rotate_webhook_secret: "ADMIN_ROTATE_STORE_WEBHOOK_SECRET",
   set_direct_settlement: "SET_DIRECT_SETTLEMENT_PERMISSION",
   adjust_fee_balance: "ADJUST_FEE_BALANCE",
+  set_fee_balance_limit: "ADMIN_FEE_BALANCE_LIMIT_CHANGED",
   add_note: "ADMIN_MERCHANT_NOTE",
   reveal_email: "ADMIN_REVEAL_MERCHANT_EMAIL",
 };
@@ -911,6 +1119,7 @@ export const MERCHANT_TIMELINE_EVENTS = {
   webhookSecretRotated: "ADMIN_STORE_WEBHOOK_SECRET_ROTATED",
   directSettlement: "ADMIN_DIRECT_SETTLEMENT_CHANGED",
   feeAdjusted: "ADMIN_FEE_BALANCE_ADJUSTED",
+  feeLimitChanged: "ADMIN_FEE_BALANCE_LIMIT_CHANGED",
   emailRevealed: "ADMIN_EMAIL_REVEALED",
 } as const;
 
@@ -927,7 +1136,14 @@ export const ADMIN_CONSOLE_IP_LABEL = "admin-console";
  */
 export function merchantTimelineDetails(
   event: keyof typeof MERCHANT_TIMELINE_EVENTS,
-  context: { storeName?: string; storeId?: string; allowed?: boolean; amountUsd?: number } = {}
+  context: {
+    storeName?: string;
+    storeId?: string;
+    allowed?: boolean;
+    amountUsd?: number;
+    /** feeLimitChanged: the account's new limit, or null when it follows the platform default again. */
+    limitUsd?: number | null;
+  } = {}
 ): string {
   const store = context.storeId ? `store "${context.storeName || "store"}" (${context.storeId})` : "the store";
   switch (event) {
@@ -952,6 +1168,12 @@ export function merchantTimelineDetails(
     case "feeAdjusted": {
       const amount = Number(context.amountUsd) || 0;
       return `Fee balance adjusted by ${amount < 0 ? "-" : "+"}${formatUsd(Math.abs(amount))} by Payvify support.`;
+    }
+    case "feeLimitChanged": {
+      const limit = typeof context.limitUsd === "number" && Number.isFinite(context.limitUsd) ? context.limitUsd : null;
+      return limit === null
+        ? "Fee balance limit set back to the platform default by Payvify support. Your dashboard shows the limit in force."
+        : `Fee balance limit set to ${formatUsd(limit)} for this account by Payvify support. Payment methods whose fee goes on the balance pause when it reaches this amount, until it is paid.`;
     }
     case "emailRevealed":
       return "Payvify support viewed the email address on this account.";
@@ -980,6 +1202,12 @@ FROM users WHERE id = $1`,
 
   /** $1 user id. */
   accountName: `SELECT id, username, status FROM users WHERE id = $1`,
+
+  /**
+   * $1 user id. The account's own fee balance limit (NULL: the platform
+   * default). Read on its own so that a failure only affects the limit.
+   */
+  feeLimit: `SELECT fee_balance_limit_usd::text AS fee_balance_limit_usd FROM users WHERE id = $1`,
 
   /** $1 user id. No API key hash or ciphertext, no webhook secret. */
   stores: `SELECT id, user_id, name, website_url, api_key_prefix, callback_url, default_settlement_mode,
@@ -1295,8 +1523,26 @@ export interface MerchantDetailKpis {
   feeAdjustmentsUsd: number;
   feeBalanceUsd: number;
   feeBalanceRawUsd: number;
+  /**
+   * The balance reached the account's limit: rails whose fee goes on the
+   * balance are paused. False when the limit is not known (feeLimitKnown).
+   */
   feeBalanceAtLimit: boolean;
+  /**
+   * The limit in force for this account: its own, else the platform default.
+   * When feeLimitKnown is false it is only the platform default.
+   */
   feeLimitUsd: number;
+  /** "custom" when the account has a limit of its own (set on this page). */
+  feeLimitSource: "default" | "custom";
+  /** The platform default (Kill-Switches & Fees), which applies when the account has no limit of its own. */
+  feeLimitDefaultUsd: number;
+  /**
+   * False when the account's own limit could not be read (section
+   * "fee-limit"): the limit in force, and whether the balance reached it, are
+   * then not known, and every figure that depends on them says so.
+   */
+  feeLimitKnown: boolean;
   uniquePayers: number;
   invoiceCount: number;
   firstInvoiceAt: string | null;
@@ -1503,4 +1749,14 @@ export interface MerchantDetail {
   notes: MerchantDetailNote[];
   /** Sections that could not be read; the page shows a notice for each instead of failing. */
   sectionErrors: string[];
+}
+
+/**
+ * Whether the profile knows the account's fee balance limit. When its own
+ * limit could not be read (section "fee-limit"), the limit in force and
+ * whether the balance reached it are shown as not known, never as the
+ * platform default.
+ */
+export function isFeeLimitKnown(detail: Pick<MerchantDetail, "kpis" | "sectionErrors">): boolean {
+  return detail.kpis.feeLimitKnown !== false && !detail.sectionErrors.includes("fee-limit");
 }

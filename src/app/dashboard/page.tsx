@@ -152,6 +152,7 @@ export default async function MerchantDashboardPage({
         selectedStoreId={selectedStore?.id ?? null}
         invoices={invoices}
         paymentMethods={paymentMethods}
+        feeBalanceLimit={{ limitUsd: feeBalance.limitUsd, source: feeBalance.limitSource }}
         whiteLabel={whiteLabel}
         whitelabelSurchargeBps={runtime.whitelabelSurchargeBps}
         earnings={earnings}

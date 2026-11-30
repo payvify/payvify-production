@@ -106,6 +106,11 @@ export const SUPPORT_ACTIVITY_EVENTS: Readonly<Record<SupportEventType, Activity
     bySupport: true,
   },
   ADMIN_FEE_BALANCE_ADJUSTED: { label: "Fee balance adjusted by Payvify support", category: "account", bySupport: true },
+  ADMIN_FEE_BALANCE_LIMIT_CHANGED: {
+    label: "Fee balance limit changed by Payvify support",
+    category: "account",
+    bySupport: true,
+  },
   ADMIN_EMAIL_REVEALED: { label: "Email address viewed by Payvify support", category: "account", bySupport: true },
 };
 

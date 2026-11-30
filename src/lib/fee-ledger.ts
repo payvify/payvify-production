@@ -12,13 +12,101 @@
  * The ledger is signed: a positive row is a fee owed, a negative row a payment
  * or credit. The balance is the sum, per account (all of a user's stores
  * together, so opening a second store does not reset it).
+ *
+ * The limit is set by the operator: a platform-wide default (system setting
+ * `fee_balance_limit_usd`, FEE_BALANCE_LIMIT_USD while none is saved) and,
+ * for a single account, its own limit (users.fee_balance_limit_usd), which
+ * overrides the default. resolveFeeBalanceLimit decides which applies.
  */
 
-/** Amount owed at which fee-less rails are paused. */
+/**
+ * The default amount owed at which fee-less rails are paused, used while the
+ * operator has saved no platform-wide limit. Public pages describe this value.
+ */
 export const FEE_BALANCE_LIMIT_USD = 5;
 
-/** Smallest balance that can be paid off (an invoice below this is not practical). */
+/** The smallest limit the operator can set, platform-wide or for one account. */
+export const FEE_BALANCE_LIMIT_MIN_USD = 1;
+
+/** The largest limit the operator can set, platform-wide or for one account. */
+export const FEE_BALANCE_LIMIT_MAX_USD = 100000;
+
+/** system_settings key of the platform-wide limit, a decimal string in USD. */
+export const FEE_BALANCE_LIMIT_SETTING_KEY = "fee_balance_limit_usd";
+
+/**
+ * Smallest balance that can be paid off (an invoice below this is not
+ * practical). Never above a limit: no limit can be set below
+ * FEE_BALANCE_LIMIT_MIN_USD, which is the same amount.
+ */
 export const FEE_BALANCE_MIN_PAYMENT_USD = 1;
+
+/**
+ * Where an account's limit comes from: `default` the platform-wide limit,
+ * `custom` a limit the operator set for that account.
+ */
+export type FeeBalanceLimitSource = "default" | "custom";
+
+export interface FeeBalanceLimit {
+  limitUsd: number;
+  source: FeeBalanceLimitSource;
+}
+
+/** A decimal amount as text: "5", "25.50", ".5", "1e3"; not hex, not "Infinity". */
+const DECIMAL_TEXT = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+
+/**
+ * A limit as the gate uses it: rounded to the cent and kept within
+ * FEE_BALANCE_LIMIT_MIN_USD..FEE_BALANCE_LIMIT_MAX_USD. Takes a number or
+ * decimal text (a system setting, a NUMERIC column). Null when the value is
+ * not a finite number (missing, empty, text, NaN), so the caller can fall
+ * back to the next source.
+ */
+export function clampFeeBalanceLimit(value: unknown): number | null {
+  let amount: number;
+  if (typeof value === "number") {
+    amount = value;
+  } else if (typeof value === "string") {
+    const clean = value.trim();
+    if (!DECIMAL_TEXT.test(clean)) return null;
+    amount = Number(clean);
+  } else {
+    return null;
+  }
+  if (!Number.isFinite(amount)) return null;
+  return Math.min(
+    FEE_BALANCE_LIMIT_MAX_USD,
+    Math.max(FEE_BALANCE_LIMIT_MIN_USD, roundUsd(amount))
+  );
+}
+
+/**
+ * The limit that applies to an account: its own (`override`, from
+ * users.fee_balance_limit_usd) when one is set and valid, otherwise the
+ * platform-wide limit (`globalLimitUsd`, ResolvedRuntimeConfig.feeBalanceLimitUsd).
+ * An unusable platform value falls back to FEE_BALANCE_LIMIT_USD.
+ */
+export function resolveFeeBalanceLimit(
+  override: number | string | null | undefined,
+  globalLimitUsd: number
+): FeeBalanceLimit {
+  const custom =
+    override === null || override === undefined ? null : clampFeeBalanceLimit(override);
+  if (custom !== null) return { limitUsd: custom, source: "custom" };
+  return {
+    limitUsd: clampFeeBalanceLimit(globalLimitUsd) ?? FEE_BALANCE_LIMIT_USD,
+    source: "default",
+  };
+}
+
+/** "$5.00", "$1,250.00". */
+export function formatFeeBalanceUsd(value: number): string {
+  const amount = Number.isFinite(value) ? value : 0;
+  return `$${amount.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
 
 export const FEE_SETTLEMENT_ORDER_PREFIX = "FEE-";
 
@@ -48,6 +136,7 @@ export function feeLedgerKindRefersToPayment(kind: string): boolean {
 export interface FeeBalanceState {
   /** Amount owed in USD, never negative. */
   balanceUsd: number;
+  /** The limit the balance was compared with. */
   limitUsd: number;
   /** True when invoices on rails without an on-chain fee are refused. */
   blocked: boolean;
@@ -55,16 +144,47 @@ export interface FeeBalanceState {
   payable: boolean;
 }
 
-export function roundUsd(value: number): number {
-  return Math.round((Number(value) || 0) * 100) / 100;
+/** An account's balance against its own limit (getFeeBalanceForUser). */
+export interface AccountFeeBalanceState extends FeeBalanceState {
+  /** Whether `limitUsd` is the platform-wide limit or one set for this account. */
+  limitSource: FeeBalanceLimitSource;
 }
 
-export function describeFeeBalance(rawBalanceUsd: number): FeeBalanceState {
+/**
+ * An amount in US dollars rounded to the cent exactly as PostgreSQL's
+ * ROUND(numeric, 2) rounds the ledger sum in the admin counts
+ * (FEE_BALANCES_SQL in admin-merchant-detail.ts): on the decimal value, with
+ * half a cent rounded away from zero. The amount is first taken to whole
+ * micro-dollars, the ledger's own precision (NUMERIC(18,6)), which is exact
+ * for any balance below a billion dollars. Rounding the binary value instead
+ * (Math.round(x * 100)) turns a ledger sum of 9.995 into $9.99, because
+ * 9.995 * 100 is 999.4999999999999 in floating point, while the SQL makes it
+ * $10.00: the gate and the admin would then disagree at a $10 limit.
+ */
+export function roundUsd(value: number): number {
+  const micros = Math.round((Number(value) || 0) * 1_000_000);
+  const cents = Math.floor((Math.abs(micros) + 5_000) / 10_000);
+  if (cents === 0) return 0;
+  return (micros < 0 ? -cents : cents) / 100;
+}
+
+/**
+ * The balance as the gate sees it: rounded to the cent (roundUsd, the same
+ * rounding as the SQL counts), and compared with `limitUsd` (the account's
+ * limit; the default when left out). The limit is kept within the range an
+ * operator can set, so `payable` is never false for a balance that is
+ * `blocked`.
+ */
+export function describeFeeBalance(
+  rawBalanceUsd: number,
+  limitUsd: number = FEE_BALANCE_LIMIT_USD
+): FeeBalanceState {
   const balanceUsd = Math.max(0, roundUsd(rawBalanceUsd));
+  const limit = clampFeeBalanceLimit(limitUsd) ?? FEE_BALANCE_LIMIT_USD;
   return {
     balanceUsd,
-    limitUsd: FEE_BALANCE_LIMIT_USD,
-    blocked: balanceUsd >= FEE_BALANCE_LIMIT_USD,
+    limitUsd: limit,
+    blocked: balanceUsd >= limit,
     payable: balanceUsd >= FEE_BALANCE_MIN_PAYMENT_USD,
   };
 }
@@ -169,10 +289,17 @@ export function feeBalanceRailGroups(feeOnChain: {
   return { paused, unaffected };
 }
 
-/** What a merchant or a payer is told when a rail is paused for an unpaid balance. */
+/**
+ * What the store is told when a rail is paused for an unpaid balance: where
+ * the merchant creates invoices (dashboard and API key). It names the
+ * balance and `limitUsd`, the account's own limit (FeeBalanceState.limitUsd);
+ * the default is named only when it is left out. A payer is never shown it:
+ * see feeBalanceDuePayerMessage.
+ */
 export function feeBalanceDueMessage(params: {
   network: string;
   balanceUsd: number;
+  limitUsd?: number;
 }): string {
   const RAIL_NAMES: Record<string, string> = {
     bitcoin: "Bitcoin payments",
@@ -182,11 +309,26 @@ export function feeBalanceDueMessage(params: {
     solana: "Solana payments",
   };
   const rail = RAIL_NAMES[params.network] ?? "Direct transfers";
-  return `${rail} are paused for this store: its Payvify fee balance has reached $${params.balanceUsd.toFixed(
-    2
-  )} (limit $${FEE_BALANCE_LIMIT_USD.toFixed(
-    2
+  const limit = clampFeeBalanceLimit(params.limitUsd ?? FEE_BALANCE_LIMIT_USD) ?? FEE_BALANCE_LIMIT_USD;
+  return `${rail} are paused for this store: its Payvify fee balance has reached ${formatFeeBalanceUsd(
+    params.balanceUsd
+  )} (limit ${formatFeeBalanceUsd(
+    limit
   )}). The store owner can pay the balance from the dashboard to turn them back on.`;
+}
+
+/**
+ * What a payer is told when the coin they picked is paused by the store's fee
+ * balance, on the checkout's own actions (choosing the coin, entering the
+ * amount), which anyone with the invoice link can call. It says what to do
+ * and nothing about the store's account: not its balance, and not the limit
+ * Payvify set for it, which can be a private commercial term.
+ * `canChooseAnotherCoin` is false when the store fixed the coin itself.
+ */
+export function feeBalanceDuePayerMessage(params: { canChooseAnotherCoin: boolean }): string {
+  return params.canChooseAnotherCoin
+    ? "This store cannot take payments in this coin right now. Choose another coin."
+    : "This store cannot take payments in this coin right now. Ask the store for another way to pay.";
 }
 
 export class FeeBalanceDueError extends Error {

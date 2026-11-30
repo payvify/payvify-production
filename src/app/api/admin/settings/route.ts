@@ -6,6 +6,7 @@ import {
   getSystemSettingsMap,
   logAdminAudit,
   logSecurityEvent,
+  queryOne,
   setSystemSetting,
 } from "@/lib/db";
 import { verifySuperAdminRequest } from "@/lib/admin-guard";
@@ -31,6 +32,25 @@ import {
 } from "@/lib/runtime-config";
 import { encryptAesGcm, extractClientIp } from "@/lib/security";
 import { verifyAdminStepUp } from "@/lib/totp";
+import {
+  DEFAULT_FEE_LIMIT_PREVIEW_SQL,
+  FeeBalanceLimitUsdSchema,
+  planPlatformFeeLimitSave,
+  roundLimitUsd,
+} from "@/lib/admin-merchant-detail";
+import { FEE_BALANCE_LIMIT_SETTING_KEY } from "@/lib/fee-ledger";
+
+/** The policy values the Kill-Switches & Fees form reads back. */
+function policyFromRuntime(runtime: ResolvedRuntimeConfig) {
+  return {
+    platform_fee_bps: runtime.baseFeeBps,
+    invoice_expiry_minutes: runtime.invoiceExpiryMinutes,
+    min_invoice_usd: runtime.minInvoiceUsd,
+    max_invoice_usd: runtime.maxInvoiceUsd,
+    confirmations: runtime.confirmationsRequired,
+    fee_balance_limit_usd: runtime.feeBalanceLimitUsd,
+  };
+}
 
 /**
  * Warnings about the fee wallets the platform really uses (runtime config,
@@ -50,9 +70,60 @@ function warningsFromRuntime(runtime: ResolvedRuntimeConfig) {
   });
 }
 
-export async function GET() {
+const NO_STORE = { "Cache-Control": "no-store" };
+
+/**
+ * GET ?fee_limit_preview=<amount>: of the accounts that follow the platform
+ * default fee balance limit (no limit of their own), how many are at the
+ * default in force now and how many would be at `amount`. Read only: the
+ * confirmation shown before a lower default is saved uses it.
+ */
+async function feeLimitPreviewResponse(raw: string): Promise<NextResponse> {
+  const text = raw.trim();
+  const parsed = FeeBalanceLimitUsdSchema.safeParse(text === "" ? Number.NaN : Number(text));
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Give the limit in US dollars." },
+      { status: 400, headers: NO_STORE }
+    );
+  }
+  try {
+    const runtime = await getRuntimeConfig({ bypassCache: true });
+    const proposedUsd = roundLimitUsd(parsed.data);
+    const row = await queryOne<{ at_limit_now: number; at_limit_after: number }>(
+      DEFAULT_FEE_LIMIT_PREVIEW_SQL,
+      [runtime.feeBalanceLimitUsd, proposedUsd]
+    );
+    return NextResponse.json(
+      {
+        fee_limit_preview: {
+          current_limit_usd: runtime.feeBalanceLimitUsd,
+          proposed_limit_usd: proposedUsd,
+          at_limit_now: Number(row?.at_limit_now ?? 0),
+          at_limit_after: Number(row?.at_limit_after ?? 0),
+        },
+      },
+      { headers: NO_STORE }
+    );
+  } catch (err) {
+    console.error(
+      "[Payvify Admin] Fee balance limit preview failed:",
+      err instanceof Error ? err.message : err
+    );
+    return NextResponse.json(
+      { error: "The accounts at the limit could not be counted just now." },
+      { status: 500, headers: NO_STORE }
+    );
+  }
+}
+
+export async function GET(request: Request) {
   const guard = await verifySuperAdminRequest();
   if (!guard.authorized) return guard.response;
+
+  const feeLimitPreview = new URL(request.url).searchParams.get("fee_limit_preview");
+  if (feeLimitPreview !== null) return feeLimitPreviewResponse(feeLimitPreview);
+
   const [settings, runtime] = await Promise.all([
     getPlatformSettings(),
     getRuntimeConfig({ bypassCache: true }),
@@ -64,13 +135,7 @@ export async function GET() {
     ...settings,
     multichain,
     warnings,
-    policy: {
-      platform_fee_bps: runtime.baseFeeBps,
-      invoice_expiry_minutes: runtime.invoiceExpiryMinutes,
-      min_invoice_usd: runtime.minInvoiceUsd,
-      max_invoice_usd: runtime.maxInvoiceUsd,
-      confirmations: runtime.confirmationsRequired,
-    },
+    policy: policyFromRuntime(runtime),
   });
 }
 
@@ -128,6 +193,11 @@ const UpdateSettingsSchema = z.object({
   max_invoice_usd: z.number().min(1).max(10000000).optional(),
   whitelabel_surcharge_bps: z.number().int().min(0).max(200).optional(),
   whitelabel_free_threshold_usd: z.number().min(0).max(10000000).optional(),
+  /**
+   * The platform default fee balance limit: $1 to $100,000 in whole cents.
+   * An account with a limit of its own (its merchant profile) is not affected.
+   */
+  fee_balance_limit_usd: FeeBalanceLimitUsdSchema.optional(),
   confirmations_base: z.number().int().min(1).max(64).optional(),
   confirmations_polygon: z.number().int().min(1).max(128).optional(),
   confirmations_arbitrum: z.number().int().min(1).max(64).optional(),
@@ -523,9 +593,21 @@ export async function PUT(request: Request) {
     ] as const
   ).some((key) => (parsed.data[key] ?? "").trim() !== "");
 
+  // The platform default fee balance limit decides when merchants' direct
+  // rails pause, so changing it needs the same step-up as the fee itself.
+  const feeLimitBeforeUsd = runtimeBefore.feeBalanceLimitUsd;
+  const feeLimitPlan = planPlatformFeeLimitSave({
+    sentUsd: parsed.data.fee_balance_limit_usd,
+    effectiveBeforeUsd: feeLimitBeforeUsd,
+    savedRaw: currentSys[FEE_BALANCE_LIMIT_SETTING_KEY],
+  });
+  const nextFeeLimitUsd = feeLimitPlan.nextUsd;
+  const feeBalanceLimitChanged = feeLimitPlan.changed;
+
   if (
     feeChanged ||
     whitelabelChanged ||
+    feeBalanceLimitChanged ||
     treasuryChanged ||
     routerChanged ||
     deployerWalletChanged ||
@@ -636,6 +718,11 @@ export async function PUT(request: Request) {
   if (parsed.data.btc_fee_mode !== undefined) {
     await setSystemSetting("btc_fee_mode", parsed.data.btc_fee_mode);
   }
+  if (feeBalanceLimitChanged) {
+    // Stored in dollars and cents; the runtime config reads it within 15 seconds
+    // on every server (at once on this one, see invalidateRuntimeConfigCache below).
+    await setSystemSetting(FEE_BALANCE_LIMIT_SETTING_KEY, nextFeeLimitUsd.toFixed(2));
+  }
 
   const nextBtcConf =
     parsed.data.confirmations_bitcoin ?? parsed.data.btc_min_confirmations;
@@ -691,6 +778,8 @@ export async function PUT(request: Request) {
 
   invalidateRuntimeConfigCache();
 
+  // One row per save, named after its most sensitive change; every changed
+  // value is in policy_changes with its old and new value.
   const auditAction =
     treasuryChanged ||
     routerChanged ||
@@ -699,7 +788,9 @@ export async function PUT(request: Request) {
       ? "UPDATE_WALLET_OR_ROUTER"
       : feeChanged || whitelabelChanged
         ? "UPDATE_FEE_POLICY"
-        : "UPDATE_INVOICE_POLICY";
+        : feeBalanceLimitChanged
+          ? "UPDATE_FEE_BALANCE_LIMIT"
+          : "UPDATE_INVOICE_POLICY";
 
   // Every changed policy value with its old and new value.
   const policyChanges: Record<string, { from: unknown; to: unknown }> = {};
@@ -728,6 +819,9 @@ export async function PUT(request: Request) {
       from: currentSys.btc_fee_mode || "direct_merchant_verified",
       to: parsed.data.btc_fee_mode,
     };
+  }
+  if (feeBalanceLimitChanged) {
+    policyChanges.fee_balance_limit_usd = { from: feeLimitBeforeUsd, to: nextFeeLimitUsd };
   }
 
   await logAdminAudit({
@@ -760,6 +854,9 @@ export async function PUT(request: Request) {
       max_invoice_usd: parsed.data.max_invoice_usd,
       whitelabel_surcharge_bps: parsed.data.whitelabel_surcharge_bps,
       whitelabel_free_threshold_usd: parsed.data.whitelabel_free_threshold_usd,
+      fee_balance_limit_usd: feeBalanceLimitChanged ? nextFeeLimitUsd : undefined,
+      // A saved value the runtime could not use (it fell back to the default), kept on record.
+      fee_balance_limit_saved_value_replaced: feeLimitPlan.replacedSavedValue ?? undefined,
       btc_fee_mode: parsed.data.btc_fee_mode,
     },
     ipAddress: ip,
@@ -774,7 +871,11 @@ export async function PUT(request: Request) {
     severity: "critical",
     details: `Updated platform settings (${auditAction}: fee=${roundedFee.toFixed(2)}%, promo=${nextPromoZero}${
       treasuryChanged ? `, fee wallets changed on ${Object.keys(treasuryChanges).join(", ")}` : ""
-    }${routerChanged ? `, routers changed on ${Object.keys(routerChanges).join(", ")}` : ""}).`,
+    }${routerChanged ? `, routers changed on ${Object.keys(routerChanges).join(", ")}` : ""}${
+      feeBalanceLimitChanged
+        ? `, fee balance limit $${feeLimitBeforeUsd.toFixed(2)} to $${nextFeeLimitUsd.toFixed(2)}`
+        : ""
+    }).`,
   });
 
   const [settings, runtime] = await Promise.all([
@@ -788,12 +889,6 @@ export async function PUT(request: Request) {
     settings,
     multichain,
     warnings: warningsFromRuntime(runtime),
-    policy: {
-      platform_fee_bps: runtime.baseFeeBps,
-      invoice_expiry_minutes: runtime.invoiceExpiryMinutes,
-      min_invoice_usd: runtime.minInvoiceUsd,
-      max_invoice_usd: runtime.maxInvoiceUsd,
-      confirmations: runtime.confirmationsRequired,
-    },
+    policy: policyFromRuntime(runtime),
   });
 }

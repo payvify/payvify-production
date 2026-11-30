@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PaymentMethodsPanel } from "../src/components/PaymentMethodsPanel";
+import { FeeBalanceNotice, type FeeBalanceResponse } from "../src/components/FeeBalanceNotice";
 import {
   describeStorePaymentMethods,
   isMethodPausedByFeeBalance,
@@ -80,7 +81,95 @@ test("payment methods: a coin paused on its own, and coins paused by the fee bal
   assert.match(page, /1 of 4 active/);
   assert.match(page, /EURC ERC-20 on-chain fee 0\.5% Coin paused by the platform/, "the coin says why, the network stays Active");
   assert.match(page, /TRON Mainnet Paused until the fee balance is paid/);
-  assert.match(page, /the fee balance has reached the \$5\.00 limit\. They turn back on as soon as the balance is paid\./);
+  assert.match(page, /the fee balance has reached your limit of \$5\.00\. They turn back on as soon as the balance is paid\./);
+});
+
+test("payment methods: the account's own limit is named, and who set it", () => {
+  const due = [
+    m({}),
+    m({ network: "tron", network_name: "TRON Mainnet", currency: "USDT", token_standard: "TRC-20", fee: "fee_balance", status: "fee_balance_due", address_kind: "tron" }),
+  ];
+  const custom = text(
+    renderToStaticMarkup(
+      createElement(PaymentMethodsPanel, {
+        methods: due,
+        storeName: "Acme",
+        feeBalanceLimit: { limitUsd: 25, source: "custom" },
+      })
+    )
+  );
+  assert.match(
+    custom,
+    /the fee balance has reached your limit of \$25\.00, set by Payvify for your account\. They turn back on as soon as the balance is paid\./
+  );
+  assert.match(custom, /When it reaches your limit of \$25\.00, set by Payvify for your account, those coins pause until it is paid\./);
+  assert.doesNotMatch(custom, /\$5\.00/, "never the default when the account has its own");
+
+  // The platform-wide limit, whatever the operator set it to, is not called the account's own.
+  const platform = text(
+    renderToStaticMarkup(
+      createElement(PaymentMethodsPanel, {
+        methods: due,
+        storeName: "Acme",
+        feeBalanceLimit: { limitUsd: 10, source: "default" },
+      })
+    )
+  );
+  assert.match(platform, /the fee balance has reached your limit of \$10\.00\. They turn back on/);
+  assert.match(platform, /When it reaches your limit of \$10\.00, those coins pause/);
+  assert.doesNotMatch(platform, /set by Payvify/);
+  assert.equal(EMOJI.test(custom + platform), false);
+});
+
+const feeData = (o: Partial<FeeBalanceResponse>): FeeBalanceResponse => ({
+  balance_usd: 2.1,
+  limit_usd: 5,
+  limit_source: "default",
+  blocked: false,
+  payable: true,
+  min_payment_usd: 1,
+  fee_percent: 0.5,
+  payment_options: [{ network: "base", network_name: "Base Mainnet", currencies: ["USDC", "USDT"] }],
+  payment_networks: ["base"],
+  payment_currencies: ["USDC", "USDT"],
+  fee_on_chain: { bitcoin: false, solana: true },
+  entries: [],
+  ...o,
+});
+
+test("fee balance notice: the balance, the account's limit and who set it", () => {
+  const render = (data: FeeBalanceResponse) => renderToStaticMarkup(createElement(FeeBalanceNotice, { initialData: data }));
+
+  const under = text(render(feeData({})));
+  assert.match(under, /Fee balance: \$2\.10 Your limit: \$5\.00 /);
+  assert.match(under, /When the balance reaches your limit of \$5\.00, these payment methods pause until you pay it:/);
+  assert.doesNotMatch(under, /set by Payvify/);
+
+  const custom = text(render(feeData({ balance_usd: 30, limit_usd: 25, limit_source: "custom", blocked: true })));
+  assert.match(custom, /Some payment methods are paused until you pay your fee balance/);
+  assert.match(custom, /Fee balance: \$30\.00 Your limit: \$25\.00\s?, set by Payvify for your account/);
+  assert.match(custom, /Your balance has reached your limit\./);
+  assert.match(custom, /Pay \$30\.00 now/);
+  assert.doesNotMatch(custom, /\$5\.00/, "never the default when the account has its own");
+
+  const customUnder = text(render(feeData({ balance_usd: 12, limit_usd: 25, limit_source: "custom" })));
+  assert.match(customUnder, /Your limit: \$25\.00\s?, set by Payvify for your account/);
+  assert.match(customUnder, /When the balance reaches your limit of \$25\.00, these payment methods pause/);
+
+  const nothingOwed = text(
+    render(feeData({ balance_usd: 0, entries: [{ id: "fl_1", kind: "payment", amount_usd: -5, invoice_id: null, network: "base", note: null, created_at: "2026-11-30T10:00:00.000Z" }] }))
+  );
+  assert.match(nothingOwed, /Fee balance: \$0\.00 Your limit: \$5\.00 Nothing is owed\./);
+  assert.match(nothingOwed, /when the balance reaches your limit of \$5\.00, those payment methods pause until it is paid\./);
+
+  // A response from before limit_source existed reads as the platform's limit.
+  assert.doesNotMatch(text(render(feeData({ limit_source: undefined }))), /set by Payvify/);
+  // An account that never owed anything sees no notice.
+  assert.equal(render(feeData({ balance_usd: 0, entries: [] })), "");
+
+  const html = render(feeData({ limit_source: "custom", limit_usd: 25 }));
+  assert.match(html, /data-tour="fee-balance-limit"/);
+  assert.equal(EMOJI.test(under + custom + nothingOwed), false);
 });
 
 test("payment methods: limits are shown only where a coin has its own", () => {
@@ -109,7 +198,7 @@ test("payment methods: the fee text follows the actual rate and limits, never a 
     )
   );
   assert.match(page, /On-chain fee: the 0\.25% is split off inside the customer's payment\./);
-  assert.match(page, /the 0\.25% is added to your balance, which you pay from this dashboard \(from \$1\.00\)\. When it reaches \$5\.00, those coins pause until it is paid\./);
+  assert.match(page, /the 0\.25% is added to your balance, which you pay from this dashboard \(from \$1\.00\)\. When it reaches your limit of \$5\.00, those coins pause until it is paid\./);
   assert.doesNotMatch(page, /0\.5%/);
 
   const free = text(

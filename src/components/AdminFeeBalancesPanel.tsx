@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 
 import Link from "next/link";
 import { useAdminStepUp } from "./AdminStepUpDialog";
 import { Loader2, RefreshCw } from "lucide-react";
-import { describeFeeBalance, type FeeBalanceState } from "@/lib/fee-ledger";
+import { FEE_BALANCE_LIMIT_USD, describeFeeBalance, type FeeBalanceState } from "@/lib/fee-ledger";
 
 export interface AccountBalance {
   user_id: string;
@@ -17,6 +17,10 @@ export interface AccountBalance {
   last_entry_at: string | null;
   /** The server's own answer (describeFeeBalance), when GET /api/admin/fees sends it. */
   blocked?: boolean;
+  /** The limit that applies to the account: its own, else the platform default. */
+  limit_usd?: number;
+  /** "custom" when the account has a limit of its own, set on its merchant profile. */
+  limit_source?: "default" | "custom";
 }
 
 export interface StoreRow {
@@ -29,7 +33,10 @@ export interface StoreRow {
 }
 
 export interface FeesResponse {
+  /** The platform default limit (Kill-Switches & Fees). */
   limit_usd: number;
+  /** The same platform default, named for what it is. */
+  default_limit_usd?: number;
   balances: AccountBalance[];
   stores: StoreRow[];
 }
@@ -49,21 +56,44 @@ function toMicros(value: number): number {
   return Math.round((Number(value) || 0) * 1_000_000);
 }
 
+/** A usable limit in US dollars, else `fallback`. */
+function usableLimit(value: unknown, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+/**
+ * The limit that applies to an account: the one the API sends for it (its
+ * own, or the platform default), else the platform default `defaultLimitUsd`.
+ */
+export function accountLimitUsd(
+  account: Pick<AccountBalance, "limit_usd">,
+  defaultLimitUsd: number = FEE_BALANCE_LIMIT_USD
+): number {
+  return usableLimit(account.limit_usd, usableLimit(defaultLimitUsd, FEE_BALANCE_LIMIT_USD));
+}
+
 /**
  * What the invoice gate decides for an account: describeFeeBalance, the
  * function the server runs on the same ledger sum, so the amount is rounded
- * to cents before it is compared with the limit (a sum of 4.996 is $5.00 and
- * pauses the direct rails). When the API sends its own `blocked`, that answer
- * is shown as it is.
+ * to cents before it is compared with the account's limit (with a $5.00 limit
+ * a sum of 4.996 is $5.00 and pauses the direct rails). When the API sends its
+ * own `blocked`, that answer is shown as it is.
  */
-export function feeBalanceStatus(account: Pick<AccountBalance, "balance_usd" | "blocked">): {
+export function feeBalanceStatus(
+  account: Pick<AccountBalance, "balance_usd" | "blocked" | "limit_usd">,
+  defaultLimitUsd: number = FEE_BALANCE_LIMIT_USD
+): {
   owedUsd: number;
   blocked: boolean;
+  limitUsd: number;
 } {
-  const state = describeFeeBalance(Number(account.balance_usd) || 0);
+  const limitUsd = accountLimitUsd(account, defaultLimitUsd);
+  const state = describeFeeBalance(Number(account.balance_usd) || 0, limitUsd);
   return {
     owedUsd: state.balanceUsd,
     blocked: typeof account.blocked === "boolean" ? account.blocked : state.blocked,
+    limitUsd,
   };
 }
 
@@ -72,24 +102,55 @@ export function feeBalanceStatus(account: Pick<AccountBalance, "balance_usd" | "
  * raw ledger balance does: whether it clears the whole balance (the amount
  * shown, rounded to cents, also clears the fractions of a cent the ledger
  * keeps), the amount to send, and the balance afterwards as the gate will
- * see it. Worked out in micro-dollars, as the ledger stores it.
+ * see it against the account's limit. Worked out in micro-dollars, as the
+ * ledger stores it.
  */
 export function previewForgive(
   balanceUsd: number,
-  amountUsd: number
+  amountUsd: number,
+  limitUsd: number = FEE_BALANCE_LIMIT_USD
 ): { forgivesAll: boolean; amountUsd: number; after: FeeBalanceState } {
-  const owed = describeFeeBalance(Number(balanceUsd) || 0).balanceUsd;
+  const limit = usableLimit(limitUsd, FEE_BALANCE_LIMIT_USD);
+  const owed = describeFeeBalance(Number(balanceUsd) || 0, limit).balanceUsd;
   const forgivesAll = amountUsd >= owed - 1e-9;
   const sentMicros = forgivesAll ? Math.max(0, toMicros(balanceUsd)) : toMicros(amountUsd);
   return {
     forgivesAll,
     amountUsd: sentMicros / 1_000_000,
-    after: describeFeeBalance((toMicros(balanceUsd) - sentMicros) / 1_000_000),
+    after: describeFeeBalance((toMicros(balanceUsd) - sentMicros) / 1_000_000, limit),
   };
 }
 
 const LINK_CLASS =
   "text-emerald-300 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 rounded";
+
+/** Where an account's own limit is set: the fee ledger section of its merchant profile. */
+export function feeLimitProfileHref(userId: string): string {
+  return `/admin/merchants/${encodeURIComponent(userId)}#section-fee-ledger`;
+}
+
+/** The account's limit, whether it is its own, and a link to change it on its profile. */
+function AccountLimit({ account, limitUsd }: { account: AccountBalance; limitUsd: number }) {
+  const custom = account.limit_source === "custom";
+  const hasProfile = Boolean(account.user_id) && account.username !== DELETED_ACCOUNT_LABEL;
+  return (
+    <span className="whitespace-nowrap">
+      <span className="font-mono text-white">{usd(limitUsd)}</span>
+      <span className={`block text-[11px] ${custom ? "text-sky-300" : "text-slate-500"}`}>
+        {custom ? "Custom" : "Platform default"}
+      </span>
+      {hasProfile && (
+        <Link
+          href={feeLimitProfileHref(account.user_id)}
+          className={`text-[11px] ${LINK_CLASS}`}
+          aria-label={`Change the fee balance limit of ${account.username}`}
+        >
+          Change
+        </Link>
+      )}
+    </span>
+  );
+}
 
 /** The account's name, linked to its page in the merchant directory. */
 function AccountName({ userId, username }: { userId: string; username: string }) {
@@ -206,11 +267,16 @@ export function AdminFeeBalancesPanel({ initialData = null }: { initialData?: Fe
     openerRef.current?.focus();
   }
 
+  // The platform default, for accounts the API sends without a limit of their own.
+  const defaultLimitUsd = data?.default_limit_usd ?? data?.limit_usd ?? FEE_BALANCE_LIMIT_USD;
   const parsedAmount = parseAmount(amountInput);
   // The amount owed as the server rounds it (the figure shown everywhere).
-  const forgivingOwed = forgiving ? feeBalanceStatus(forgiving).owedUsd : 0;
+  const forgivingStatus = forgiving ? feeBalanceStatus(forgiving, defaultLimitUsd) : null;
+  const forgivingOwed = forgivingStatus ? forgivingStatus.owedUsd : 0;
   const preview =
-    forgiving !== null && parsedAmount !== null ? previewForgive(forgiving.balance_usd, parsedAmount) : null;
+    forgiving !== null && forgivingStatus !== null && parsedAmount !== null
+      ? previewForgive(forgiving.balance_usd, parsedAmount, forgivingStatus.limitUsd)
+      : null;
 
   async function confirmForgive(e: FormEvent) {
     e.preventDefault();
@@ -228,7 +294,8 @@ export function AdminFeeBalancesPanel({ initialData = null }: { initialData?: Fe
       setDialogError("Give a reason of 3 to 240 characters. It is kept in the ledger.");
       return;
     }
-    const plan = previewForgive(forgiving.balance_usd, parsedAmount);
+    const limitUsd = accountLimitUsd(forgiving, defaultLimitUsd);
+    const plan = previewForgive(forgiving.balance_usd, parsedAmount, limitUsd);
     if (!(plan.amountUsd > 0)) {
       setDialogError("There is nothing to forgive on this account.");
       return;
@@ -245,16 +312,25 @@ export function AdminFeeBalancesPanel({ initialData = null }: { initialData?: Fe
           note,
         }),
       });
-      const json = (await res.json().catch(() => ({}))) as { error?: string; balance_usd?: number };
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        balance_usd?: number;
+        blocked?: boolean;
+        limit_usd?: number;
+      };
       if (!res.ok) {
         setDialogError(json.error || "Could not record the adjustment.");
         return;
       }
-      const owedNow = typeof json.balance_usd === "number" ? describeFeeBalance(json.balance_usd) : plan.after;
+      // The server's answer against the account's own limit when it sends one.
+      const limitAfter = usableLimit(json.limit_usd, limitUsd);
+      const owedNow =
+        typeof json.balance_usd === "number" ? describeFeeBalance(json.balance_usd, limitAfter) : plan.after;
+      const stillPaused = typeof json.blocked === "boolean" ? json.blocked : owedNow.blocked;
       setMessage({
         type: "success",
         text: `Forgave ${usd(plan.amountUsd)} of ${forgiving.username}'s fee balance. Owed now: ${usd(owedNow.balanceUsd)}${
-          owedNow.blocked ? "; its direct rails stay paused" : ""
+          stillPaused ? `; it is still at its ${usd(limitAfter)} limit, so its direct rails stay paused` : ""
         }.`,
       });
       closeForgive();
@@ -265,8 +341,6 @@ export function AdminFeeBalancesPanel({ initialData = null }: { initialData?: Fe
       setBusy(null);
     }
   }
-
-  const limitUsd = data?.limit_usd ?? 5;
 
   return (
     <>
@@ -285,9 +359,12 @@ export function AdminFeeBalancesPanel({ initialData = null }: { initialData?: Fe
             at the checkout, pay the fee inside the customer&apos;s transaction.
             Payments on Bitcoin, Litecoin, Dogecoin and TRON, in native ETH, POL
             and BNB, Solana payments sent by hand and direct EVM transfers
-            cannot, so their fee is recorded here as owed by the merchant. At{" "}
-            {usd(limitUsd)} those direct rails pause for that account until the
-            balance is paid; rails that take the fee in the payment keep working.
+            cannot, so their fee is recorded here as owed by the merchant. When
+            an account&apos;s balance reaches its limit, those direct rails
+            pause for that account until the balance is paid; rails that take
+            the fee in the payment keep working. The limit is{" "}
+            {usd(defaultLimitUsd)} unless the account has its own, set on its
+            merchant profile (Change, in the Limit column).
           </p>
         </div>
         <button
@@ -331,6 +408,7 @@ export function AdminFeeBalancesPanel({ initialData = null }: { initialData?: Fe
                 <th className="py-2 pr-4 font-medium">Account</th>
                 <th className="py-2 pr-4 font-medium">Stores</th>
                 <th className="py-2 pr-4 font-medium text-right">Owed</th>
+                <th className="py-2 pr-4 font-medium">Limit</th>
                 <th className="py-2 pr-4 font-medium text-right">Accrued</th>
                 <th className="py-2 pr-4 font-medium text-right">Paid</th>
                 <th className="py-2 pr-4 font-medium">Status</th>
@@ -341,8 +419,8 @@ export function AdminFeeBalancesPanel({ initialData = null }: { initialData?: Fe
             </thead>
             <tbody>
               {(data?.balances ?? []).map((account) => {
-                // The same rounding and threshold as the server's gate.
-                const { owedUsd: owed, blocked } = feeBalanceStatus(account);
+                // The same rounding as the server's gate, against the account's own limit.
+                const { owedUsd: owed, blocked, limitUsd } = feeBalanceStatus(account, defaultLimitUsd);
                 return (
                   <tr key={account.user_id} className="border-t border-slate-800 align-top">
                     <td className="py-2 pr-4 break-all">
@@ -351,6 +429,9 @@ export function AdminFeeBalancesPanel({ initialData = null }: { initialData?: Fe
                     <td className="py-2 pr-4">{account.store_names}</td>
                     <td className="py-2 pr-4 text-right font-mono text-white">
                       {usd(owed)}
+                    </td>
+                    <td className="py-2 pr-4">
+                      <AccountLimit account={account} limitUsd={limitUsd} />
                     </td>
                     <td className="py-2 pr-4 text-right font-mono">
                       {usd(account.accrued_usd)}

@@ -76,6 +76,7 @@ import { assertFeeBalanceAllowsRail, getFeeBalanceForUser } from "./fee-ledger-s
 import {
   FeeBalanceDueError,
   feeBalanceDueMessage,
+  feeBalanceDuePayerMessage,
   isFeeUncollectableRail,
   isSameWallet,
   owedFeePercentIfUncollected,
@@ -848,6 +849,27 @@ async function assertFeeBalanceAllowsPricedRail(params: {
     merchantWallet: params.merchantWallet,
     treasuryWallet: params.treasuryWallet,
   });
+}
+
+/**
+ * Runs a fee-balance check on one of the checkout's own actions (the payer
+ * choosing the coin or entering the amount), which anyone with the invoice
+ * link can call. A refusal keeps its FEE_BALANCE_DUE code, but its message
+ * becomes the payer's (feeBalanceDuePayerMessage): the store's own message
+ * names its balance and the limit Payvify set for the account.
+ */
+async function checkFeeBalanceForPayer<T>(
+  canChooseAnotherCoin: boolean,
+  check: () => Promise<T>
+): Promise<T> {
+  try {
+    return await check();
+  } catch (err) {
+    if (err instanceof FeeBalanceDueError) {
+      throw new FeeBalanceDueError(feeBalanceDuePayerMessage({ canChooseAnotherCoin }));
+    }
+    throw err;
+  }
 }
 
 /**
@@ -1723,21 +1745,25 @@ export async function lockOpenInvoiceAmount(
     await getPlatformChainConfig(network);
 
   // A payment link opened before the fee balance reached its limit must not
-  // keep taking payments on a paused rail.
+  // keep taking payments on a paused rail. The payer entering the amount is
+  // told what to do, never the store's balance or limit.
   const owner = await queryOne<{ user_id: string }>(
     "SELECT user_id FROM merchants WHERE id = $1",
     [invoice.merchant_id]
   );
+  const payerCanChooseCoin = isCustomerRailInvoice(invoice);
   if (owner && invoice.kind !== "fee_settlement") {
-    await assertFeeBalanceAllowsRail({
-      userId: owner.user_id,
-      network,
-      family: getChainFamily(network),
-      resolvedMode: invoice.settlement_mode,
-      platformFeePercent: runtime.effectiveFeePercent,
-      merchantWallet: invoice.merchant_wallet,
-      treasuryWallet,
-    });
+    await checkFeeBalanceForPayer(payerCanChooseCoin, () =>
+      assertFeeBalanceAllowsRail({
+        userId: owner.user_id,
+        network,
+        family: getChainFamily(network),
+        resolvedMode: invoice.settlement_mode,
+        platformFeePercent: runtime.effectiveFeePercent,
+        merchantWallet: invoice.merchant_wallet,
+        treasuryWallet,
+      })
+    );
   }
 
   // The payer of an open-amount link enters dollars; for EURC that is turned
@@ -1777,15 +1803,17 @@ export async function lockOpenInvoiceAmount(
         invoiceId: invoice.id,
       });
       if (owner && invoiceKind !== "fee_settlement") {
-        await assertFeeBalanceAllowsPricedRail({
-          userId: owner.user_id,
-          network,
-          railMode: invoice.settlement_mode,
-          locked,
-          runtime,
-          merchantWallet: invoice.merchant_wallet,
-          treasuryWallet,
-        });
+        await checkFeeBalanceForPayer(payerCanChooseCoin, () =>
+          assertFeeBalanceAllowsPricedRail({
+            userId: owner.user_id,
+            network,
+            railMode: invoice.settlement_mode,
+            locked,
+            runtime,
+            merchantWallet: invoice.merchant_wallet,
+            treasuryWallet,
+          })
+        );
       }
       return locked;
     },
@@ -2105,7 +2133,8 @@ async function offeredRailsForStore(params: {
     rails = inLimits;
   }
 
-  // The fee-balance limit pauses the rails that cannot take the fee on-chain.
+  // The fee-balance limit (the account's own, or the platform-wide one) pauses
+  // the rails that cannot take the fee on-chain.
   const balance = await getFeeBalanceForUser(merchant.user_id);
   if (balance.blocked) {
     const kept: OfferedRail[] = [];
@@ -2152,6 +2181,7 @@ async function offeredRailsForStore(params: {
           feeBalanceDueMessage({
             network: (gated ?? rails[0]).network,
             balanceUsd: balance.balanceUsd,
+            limitUsd: balance.limitUsd,
           })
         ),
       };
@@ -2442,15 +2472,19 @@ export async function lockInvoiceRail(
     throw new Error("Merchant store not found.");
   }
 
-  const rail = await resolveRailSettlement({
-    merchant,
-    networkKey,
-    currency,
-    netConfig,
-    assetConfig,
-    runtime,
-    isFeeSettlement: false,
-  });
+  // The fee-balance limit is checked here and again once the amount is priced;
+  // the payer is told to choose another coin, never the store's balance or limit.
+  const rail = await checkFeeBalanceForPayer(true, () =>
+    resolveRailSettlement({
+      merchant,
+      networkKey,
+      currency,
+      netConfig,
+      assetConfig,
+      runtime,
+      isFeeSettlement: false,
+    })
+  );
 
   const isOpenAmount = Number(invoice.allow_open_amount) === 1;
   let baseAmount = Number(invoice.base_amount);
@@ -2503,15 +2537,17 @@ export async function lockInvoiceRail(
         excludeUnits,
         invoiceId: invoice.id,
       });
-      await assertFeeBalanceAllowsPricedRail({
-        userId: merchant.user_id,
-        network: networkKey,
-        railMode: rail.resolvedMode,
-        locked,
-        runtime,
-        merchantWallet: rail.merchantWallet,
-        treasuryWallet: rail.platformTreasury,
-      });
+      await checkFeeBalanceForPayer(true, () =>
+        assertFeeBalanceAllowsPricedRail({
+          userId: merchant.user_id,
+          network: networkKey,
+          railMode: rail.resolvedMode,
+          locked,
+          runtime,
+          merchantWallet: rail.merchantWallet,
+          treasuryWallet: rail.platformTreasury,
+        })
+      );
       return locked;
     },
     async (locked) => {

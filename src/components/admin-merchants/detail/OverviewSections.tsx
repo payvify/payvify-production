@@ -5,6 +5,7 @@ import {
   formatPercent,
   formatUsd,
   formatUtc,
+  isFeeLimitKnown,
   networkLabel,
   type MerchantDetail,
 } from "@/lib/admin-merchant-detail";
@@ -14,6 +15,9 @@ import { EmptyState, Kpi, SectionCard, SectionError, TableFrame } from "../ui";
 export function OverviewSection({ detail }: { detail: MerchantDetail }) {
   const k = detail.kpis;
   const failed = detail.sectionErrors.includes("overview");
+  // Without the account's own limit, whether the balance reached it is not known either.
+  const limitKnown = isFeeLimitKnown(detail);
+  const atLimit = limitKnown && k.feeBalanceAtLimit;
   return (
     <SectionCard
       id="section-overview"
@@ -63,11 +67,13 @@ export function OverviewSection({ detail }: { detail: MerchantDetail }) {
         <Kpi
           label="Fee balance now"
           value={formatUsd(k.feeBalanceUsd)}
-          tone={k.feeBalanceAtLimit ? "bad" : k.feeBalanceUsd > 0 ? "warn" : "default"}
+          tone={atLimit ? "bad" : k.feeBalanceUsd > 0 ? "warn" : "default"}
           hint={
-            k.feeBalanceAtLimit
-              ? `At the ${formatUsd(k.feeLimitUsd)} limit: direct rails are paused`
-              : `Limit ${formatUsd(k.feeLimitUsd)}; paid so far ${formatUsd(k.feePaymentsUsd)}`
+            !limitKnown
+              ? `Limit not known (this account's own limit could not be read); paid so far ${formatUsd(k.feePaymentsUsd)}`
+              : atLimit
+                ? `At its ${formatUsd(k.feeLimitUsd)} limit (${k.feeLimitSource === "custom" ? "custom" : "platform default"}): direct rails are paused`
+                : `Limit ${formatUsd(k.feeLimitUsd)} (${k.feeLimitSource === "custom" ? "custom for this account" : "platform default"}); paid so far ${formatUsd(k.feePaymentsUsd)}`
           }
         />
         <Kpi label="Unique payer wallets" value={k.uniquePayers.toLocaleString("en-US")} hint="On paid invoices" />

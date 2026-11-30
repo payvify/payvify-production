@@ -25,6 +25,7 @@ import { WhiteLabelCard } from "./WhiteLabelCard";
 import { StoreSwitcher } from "./dashboard/overview/StoreSwitcher";
 import type { WhiteLabelStatus } from "@/lib/whitelabel";
 import type { PaymentMethod } from "@/lib/payment-methods";
+import type { FeeBalanceLimit } from "@/lib/fee-ledger";
 
 type SafeStore = Omit<
   MerchantRow,
@@ -56,6 +57,11 @@ interface MerchantDashboardProps {
   invoices: InvoiceRow[];
   /** What customers of the selected store can pay with right now. */
   paymentMethods: PaymentMethod[] | null;
+  /**
+   * The account's fee-balance limit and whether Payvify set it for this
+   * account (getFeeBalanceForUser); the platform default when left out.
+   */
+  feeBalanceLimit?: FeeBalanceLimit;
   /** White-label settings and progress of the selected store. */
   whiteLabel?: WhiteLabelStatus | null;
   whitelabelSurchargeBps?: number;
@@ -83,6 +89,7 @@ export function MerchantDashboardClient({
   selectedStoreId,
   invoices,
   paymentMethods,
+  feeBalanceLimit,
   whiteLabel,
   whitelabelSurchargeBps = 50,
   earnings,
@@ -342,7 +349,11 @@ export function MerchantDashboardClient({
           className={`space-y-6 transition-opacity ${storePending ? "opacity-60" : ""}`}
         >
           {paymentMethods && (
-            <PaymentMethodsPanel methods={paymentMethods} storeName={selectedStore.name} />
+            <PaymentMethodsPanel
+              methods={paymentMethods}
+              storeName={selectedStore.name}
+              feeBalanceLimit={feeBalanceLimit}
+            />
           )}
 
           {whiteLabel && (

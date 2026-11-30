@@ -29,6 +29,11 @@ import {
   RAIL_LIMITS_SETTING_KEY,
   type RailLimit,
 } from "./rail-controls";
+import {
+  FEE_BALANCE_LIMIT_SETTING_KEY,
+  FEE_BALANCE_LIMIT_USD,
+  clampFeeBalanceLimit,
+} from "./fee-ledger";
 
 export { SEED_PLACEHOLDER_EVM_TREASURY };
 
@@ -150,6 +155,14 @@ export interface ResolvedRuntimeConfig {
   baseFeeBps: number;
   effectiveFeePercent: number;
   promoZeroFee: boolean;
+  /**
+   * The fee-balance limit of every account without its own, in USD: the
+   * system setting fee_balance_limit_usd, or FEE_BALANCE_LIMIT_USD (5) when
+   * it is unset or not a number; kept within FEE_BALANCE_LIMIT_MIN_USD and
+   * FEE_BALANCE_LIMIT_MAX_USD. An account's own limit
+   * (users.fee_balance_limit_usd) overrides it: see getFeeBalanceLimitForUser.
+   */
+  feeBalanceLimitUsd: number;
   invoiceExpiryMinutes: number;
   minInvoiceUsd: number;
   maxInvoiceUsd: number;
@@ -578,6 +591,8 @@ export function buildResolvedConfig(
     baseFeeBps: Math.round(rawFeeBps),
     effectiveFeePercent,
     promoZeroFee,
+    feeBalanceLimitUsd:
+      clampFeeBalanceLimit(sysMap[FEE_BALANCE_LIMIT_SETTING_KEY]) ?? FEE_BALANCE_LIMIT_USD,
     invoiceExpiryMinutes,
     minInvoiceUsd,
     maxInvoiceUsd,

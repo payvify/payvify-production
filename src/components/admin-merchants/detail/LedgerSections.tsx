@@ -6,12 +6,14 @@ import {
   INVOICE_STATUS_FILTERS,
   formatUsd,
   formatUtc,
+  isFeeLimitKnown,
   networkLabel,
   shortenMiddle,
   type MerchantDetail,
 } from "@/lib/admin-merchant-detail";
 import { ALL_SUPPORTED_NETWORKS } from "@/lib/chain-constants";
 import { FeeAdjustForm } from "../FeeAdjustForm";
+import { FeeLimitForm } from "../FeeLimitForm";
 import { EmptyState, ExternalA, Kpi, Pill, SectionCard, SectionError, TableFrame } from "../ui";
 import { invoiceStatusTone } from "../labels";
 
@@ -196,11 +198,19 @@ export function InvoicesSection({ detail }: { detail: MerchantDetail }) {
   );
 }
 
-/** Every fee ledger entry with the balance after it, and the adjust form. */
+/** "Limit $25.00 (custom)" or "Limit $5.00 (platform default)". */
+export function feeLimitHint(k: Pick<MerchantDetail["kpis"], "feeLimitUsd" | "feeLimitSource">): string {
+  return `Limit ${formatUsd(k.feeLimitUsd)} (${k.feeLimitSource === "custom" ? "custom" : "platform default"})`;
+}
+
+/** Every fee ledger entry with the balance after it, the account's limit and the adjust form. */
 export function FeeLedgerSection({ detail }: { detail: MerchantDetail }) {
   const k = detail.kpis;
   const { entries, totalEntries } = detail.feeLedger;
   const storeNames = new Map(detail.stores.map((s) => [s.id, s.name]));
+  // The account's own limit could not be read: the platform default is not shown as its limit.
+  const limitUnknown = !isFeeLimitKnown(detail);
+  const atLimit = !limitUnknown && k.feeBalanceAtLimit;
 
   return (
     <SectionCard
@@ -211,12 +221,19 @@ export function FeeLedgerSection({ detail }: { detail: MerchantDetail }) {
       description="Fees that could not be taken on-chain (Bitcoin, Litecoin, Dogecoin, TRON, native coins and direct EVM transfers), white-label surcharges, payments of the balance and manual adjustments. Positive rows are owed, negative rows are paid or credited."
     >
       {detail.sectionErrors.includes("fee-ledger") ? <SectionError what="The fee ledger" /> : null}
+      {limitUnknown ? <SectionError what="This account's own fee balance limit" /> : null}
       <dl className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         <Kpi
           label="Balance now"
           value={formatUsd(k.feeBalanceUsd)}
-          tone={k.feeBalanceAtLimit ? "bad" : k.feeBalanceUsd > 0 ? "warn" : "default"}
-          hint={k.feeBalanceAtLimit ? "At the limit: direct rails paused" : `Limit ${formatUsd(k.feeLimitUsd)}`}
+          tone={atLimit ? "bad" : k.feeBalanceUsd > 0 ? "warn" : "default"}
+          hint={
+            limitUnknown
+              ? "Limit not known"
+              : atLimit
+                ? `At the ${formatUsd(k.feeLimitUsd)} limit: direct rails paused`
+                : feeLimitHint(k)
+          }
         />
         <Kpi label="Accrued" value={formatUsd(k.feeAccrualsUsd)} />
         <Kpi label="Surcharges" value={formatUsd(k.whiteLabelSurchargesUsd)} />
@@ -230,11 +247,23 @@ export function FeeLedgerSection({ detail }: { detail: MerchantDetail }) {
         </p>
       ) : null}
 
+      {/* Hidden while the account's limit cannot be read: the form would show the wrong starting point. */}
+      {limitUnknown ? null : (
+        <FeeLimitForm
+          userId={detail.account.id}
+          username={detail.account.username}
+          balanceUsd={k.feeBalanceUsd}
+          limitUsd={k.feeLimitUsd}
+          source={k.feeLimitSource}
+          defaultLimitUsd={k.feeLimitDefaultUsd}
+        />
+      )}
+
       <FeeAdjustForm
         userId={detail.account.id}
         username={detail.account.username}
         balanceUsd={k.feeBalanceUsd}
-        limitUsd={k.feeLimitUsd}
+        limitUsd={limitUnknown ? null : k.feeLimitUsd}
       />
 
       {entries.length === 0 ? (

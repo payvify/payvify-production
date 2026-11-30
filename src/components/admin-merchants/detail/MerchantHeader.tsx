@@ -2,7 +2,9 @@ import React from "react";
 import Link from "next/link";
 import { ArrowLeft, Download, ExternalLink } from "lucide-react";
 import {
+  formatUsd,
   formatUtc,
+  isFeeLimitKnown,
   shortenMiddle,
   type MerchantDetail,
 } from "@/lib/admin-merchant-detail";
@@ -16,6 +18,7 @@ export function MerchantHeader({ detail, isSelf }: { detail: MerchantDetail; isS
   const a = detail.account;
   const isSuperAdmin = a.role === "super_admin";
   const whiteLabelStores = detail.stores.filter((s) => s.whiteLabel?.enabled).length;
+  const feeLimitKnown = isFeeLimitKnown(detail);
   const endpoint = { kind: "merchant" as const, userId: a.id };
   const banBlocked = isSelf ? "You cannot ban your own account." : isSuperAdmin ? "Super admins cannot be banned." : "";
   const resetBlocked = isSelf
@@ -45,7 +48,11 @@ export function MerchantHeader({ detail, isSelf }: { detail: MerchantDetail; isS
             <Pill tone={a.status === "active" ? "good" : "bad"}>{a.status === "active" ? "Active" : "Banned"}</Pill>
             <Pill tone={a.isVerified ? "good" : "muted"}>{a.isVerified ? "Verified" : "Not verified"}</Pill>
             <Pill tone={a.twoFaEnabled ? "good" : "warn"}>{a.twoFaEnabled ? "2FA on" : "2FA off"}</Pill>
-            {detail.kpis.feeBalanceAtLimit ? <Pill tone="bad">Fee balance at the limit</Pill> : null}
+            {!feeLimitKnown ? <Pill tone="warn">Fee limit not known</Pill> : null}
+            {feeLimitKnown && detail.kpis.feeBalanceAtLimit ? <Pill tone="bad">Fee balance at the limit</Pill> : null}
+            {feeLimitKnown && detail.kpis.feeLimitSource === "custom" ? (
+              <Pill tone="info">Custom fee limit {formatUsd(detail.kpis.feeLimitUsd)}</Pill>
+            ) : null}
             {whiteLabelStores > 0 ? <Pill tone="info">White-label</Pill> : null}
             {isSelf ? <Pill tone="info">Your account</Pill> : null}
           </div>

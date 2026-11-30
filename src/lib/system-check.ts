@@ -74,7 +74,8 @@ import {
   SOLANA_GAS_NORMAL_MIN_SOL,
   classifySolanaGasLamports,
 } from "./deployer-gas";
-import { FEE_BALANCE_LIMIT_USD } from "./fee-ledger";
+import { FEE_BALANCE_LIMIT_SETTING_KEY, FEE_BALANCE_LIMIT_USD } from "./fee-ledger";
+import { FEE_BALANCES_SQL, effectiveFeeLimitSql, feeLimitSettingIsUnusable } from "./admin-merchant-detail";
 import {
   WEBHOOK_EVENT_SQL_PATTERN,
   WEBHOOK_MAX_ATTEMPTS,
@@ -248,6 +249,7 @@ export const LOCAL_SCHEMA_MARKER_KEYS: readonly string[] = [
   "schema_whitelabel_media_tour_v1",
   "schema_page_views_v1",
   "schema_round3_v1",
+  "schema_fee_limit_override_v1",
 ];
 
 /** The other keys the bootstrap fast path waits for (db.ts runBootstrap). */
@@ -2074,20 +2076,88 @@ export function evaluatePaidInvoices(p: { paid: number; usd: number }): CheckOut
   };
 }
 
-export function evaluateFeeBalances(p: { atLimit: number; owing: number; outstandingUsd: number }): CheckOutcome {
-  const limit = formatUsd(FEE_BALANCE_LIMIT_USD);
+/**
+ * Accounts whose fee balance reached their own limit: the platform default
+ * (`defaultLimitUsd`), or the limit set on the account's merchant profile.
+ */
+export function evaluateFeeBalances(p: {
+  atLimit: number;
+  owing: number;
+  outstandingUsd: number;
+  /** The platform default limit; $5 when not given. */
+  defaultLimitUsd?: number;
+  /** Accounts with a limit of their own. */
+  customLimits?: number;
+}): CheckOutcome {
+  const defaultLimit = formatUsd(
+    typeof p.defaultLimitUsd === "number" && Number.isFinite(p.defaultLimitUsd) ? p.defaultLimitUsd : FEE_BALANCE_LIMIT_USD
+  );
+  const custom = Math.max(0, Number(p.customLimits) || 0);
+  const limits =
+    custom > 0
+      ? `The limit is ${defaultLimit} by default; ${plural(custom, "account has", "accounts have")} a limit of ${custom === 1 ? "its" : "their"} own.`
+      : `The limit is ${defaultLimit} for every account.`;
   const owing =
     p.owing > 0
       ? `${plural(p.owing, "account owes", "accounts owe")} ${formatUsd(p.outstandingUsd)} in total.`
       : "No account owes a fee.";
   if (p.atLimit > 0) {
+    const one = p.atLimit === 1;
     return {
       status: "warn",
-      detail: `${plural(p.atLimit, "account owes", "accounts owe")} ${limit} or more, so their Bitcoin, Litecoin, Dogecoin, TRON, native-coin and direct-transfer payments are paused until they pay. ${owing}`,
-      fix: "See Fees not taken on-chain on the Wallets & Contracts tab.",
+      detail: `${plural(p.atLimit, "account has", "accounts have")} reached ${one ? "its" : "their"} fee balance limit, so ${
+        one ? "its" : "their"
+      } Bitcoin, Litecoin, Dogecoin, TRON, native-coin and direct-transfer payments are paused until ${
+        one ? "it pays" : "they pay"
+      }. ${owing} ${limits}`,
+      fix: "See Fees not taken on-chain on the Wallets & Contracts tab. An account's own limit is set on its merchant profile.",
     };
   }
-  return { status: "ok", detail: `No account owes ${limit} or more. ${owing}` };
+  return { status: "ok", detail: `No account has reached its fee balance limit. ${owing} ${limits}` };
+}
+
+/**
+ * The platform default fee balance limit as saved (system_settings
+ * fee_balance_limit_usd, "" when never set) against the one the runtime uses,
+ * and the accounts with a limit of their own. A saved value the runtime
+ * cannot use is flagged: the default then applies without anyone noticing.
+ */
+export function evaluateFeeBalanceLimitSetting(p: {
+  saved: string;
+  effectiveUsd: number;
+  custom: { count: number; lowestUsd: number | null; highestUsd: number | null };
+}): CheckOutcome {
+  const saved = String(p.saved ?? "").trim();
+  const effective = formatUsd(p.effectiveUsd);
+  const count = Math.max(0, Number(p.custom.count) || 0);
+  let customText = " No account has a limit of its own.";
+  if (count > 0) {
+    const { lowestUsd, highestUsd } = p.custom;
+    const range =
+      lowestUsd === null || highestUsd === null
+        ? ""
+        : lowestUsd === highestUsd
+          ? ` (${formatUsd(lowestUsd)})`
+          : ` (from ${formatUsd(lowestUsd)} to ${formatUsd(highestUsd)})`;
+    customText = ` ${plural(count, "account has", "accounts have")} a limit of ${count === 1 ? "its" : "their"} own${range}, set on the merchant profile.`;
+  }
+  // The same rule as the Kill-Switches & Fees form, which then saves the field even unchanged.
+  if (feeLimitSettingIsUnusable(saved, p.effectiveUsd)) {
+    return {
+      status: "warn",
+      detail: `The saved platform default "${saved.slice(0, 20)}" is not a limit from $1 to $100,000 in dollars and cents, so ${effective} applies.${customText}`,
+      fix: "Enter the limit you want in Kill-Switches & Fees and save it; that replaces the saved value.",
+    };
+  }
+  const source = saved ? "set in Kill-Switches & Fees" : "the built-in default";
+  const publicNote =
+    p.effectiveUsd !== FEE_BALANCE_LIMIT_USD
+      ? ` The public pages, docs and guides describe the ${formatUsd(FEE_BALANCE_LIMIT_USD)} default.`
+      : "";
+  return {
+    status: "info",
+    detail: `Platform default ${effective} (${source}): rails whose fee goes on the balance pause for an account when it owes this much.${customText}${publicNote}`,
+  };
 }
 
 export function evaluateFeePaymentOptions(
@@ -2096,7 +2166,7 @@ export function evaluateFeePaymentOptions(
   if (options.length === 0) {
     return {
       status: "fail",
-      detail: `A merchant who reaches the ${formatUsd(FEE_BALANCE_LIMIT_USD)} limit cannot pay the fee balance: no enabled network has a valid fee wallet with an enabled stablecoin.`,
+      detail: "A merchant who reaches their fee balance limit cannot pay the balance: no enabled network has a valid fee wallet with an enabled stablecoin.",
       fix: "Set a fee wallet on Base, Polygon, Arbitrum, BNB Chain, Solana or TRON in Wallets & Contracts, and keep its USDC or USDT on.",
     };
   }
@@ -3539,27 +3609,30 @@ function invoiceTasks(): SystemCheckTask[] {
   ];
 }
 
-function feeTasks(): SystemCheckTask[] {
+function feeTasks(ctx: SystemCheckContext): SystemCheckTask[] {
   return [
     {
       id: "fees.at_limit",
       category: "fees",
-      label: `Accounts at the ${formatUsd(FEE_BALANCE_LIMIT_USD)} limit`,
+      label: "Accounts at their fee balance limit",
       timeoutMs: 6_000,
       run: async () => {
+        // Read before the query: readOnly calls must never nest.
+        const defaultLimitUsd = (await ctx.snapshot()).runtime.feeBalanceLimitUsd;
         const row = await readOnly(
           async (q) =>
             (
-              await q<{ at_limit: number; owing: number; outstanding: string }>(
-                // Rounded to the cent before comparing, as fee-ledger.ts describeFeeBalance does.
-                `WITH balances AS (
-                   SELECT user_id, ROUND(SUM(amount_usd), 2) AS balance FROM fee_ledger GROUP BY user_id
-                 )
-                 SELECT COUNT(*) FILTER (WHERE balance >= $1)::int AS at_limit,
-                        COUNT(*) FILTER (WHERE balance > 0)::int AS owing,
-                        COALESCE(SUM(balance) FILTER (WHERE balance > 0), 0)::text AS outstanding
-                 FROM balances`,
-                [FEE_BALANCE_LIMIT_USD]
+              await q<{ at_limit: number; owing: number; outstanding: string; custom_limits: number }>(
+                // Rounded to the cent before comparing, as fee-ledger.ts describeFeeBalance does,
+                // and against each account's own limit when it has one.
+                `WITH balances AS (${FEE_BALANCES_SQL})
+                 SELECT COUNT(*) FILTER (WHERE b.balance >= ${effectiveFeeLimitSql("u", "$1")})::int AS at_limit,
+                        COUNT(*) FILTER (WHERE b.balance > 0)::int AS owing,
+                        COALESCE(SUM(b.balance) FILTER (WHERE b.balance > 0), 0)::text AS outstanding,
+                        (SELECT COUNT(*) FROM users WHERE fee_balance_limit_usd IS NOT NULL)::int AS custom_limits
+                 FROM balances b
+                 LEFT JOIN users u ON u.id = b.user_id`,
+                [defaultLimitUsd]
               )
             )[0],
           5_000
@@ -3568,6 +3641,36 @@ function feeTasks(): SystemCheckTask[] {
           atLimit: Number(row?.at_limit ?? 0),
           owing: Number(row?.owing ?? 0),
           outstandingUsd: Number(row?.outstanding ?? 0),
+          defaultLimitUsd,
+          customLimits: Number(row?.custom_limits ?? 0),
+        });
+      },
+    },
+    {
+      id: "fees.limit_setting",
+      category: "fees",
+      label: "Fee balance limit",
+      timeoutMs: 5_000,
+      run: async () => {
+        const { runtime, settings } = await ctx.snapshot();
+        const row = await readOnly(
+          async (q) =>
+            (
+              await q<{ n: number; lowest: string | null; highest: string | null }>(
+                `SELECT COUNT(*)::int AS n,
+                        MIN(fee_balance_limit_usd)::text AS lowest,
+                        MAX(fee_balance_limit_usd)::text AS highest
+                 FROM users WHERE fee_balance_limit_usd IS NOT NULL`
+              )
+            )[0],
+          4_000
+        );
+        const amount = (value: string | null | undefined) =>
+          value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
+        return evaluateFeeBalanceLimitSetting({
+          saved: settings[FEE_BALANCE_LIMIT_SETTING_KEY] ?? "",
+          effectiveUsd: runtime.feeBalanceLimitUsd,
+          custom: { count: Number(row?.n ?? 0), lowestUsd: amount(row?.lowest), highestUsd: amount(row?.highest) },
         });
       },
     },
@@ -3850,7 +3953,7 @@ export function buildSystemCheckTasks(ctx: SystemCheckContext): SystemCheckTask[
     ...jobTasks(ctx),
     ...webhookTasks(),
     ...invoiceTasks(),
-    ...feeTasks(),
+    ...feeTasks(ctx),
     ...notificationTasks(ctx),
     ...securityTasks(ctx),
     ...contentTasks(),

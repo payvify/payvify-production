@@ -3,7 +3,6 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { ChevronLeft, ChevronRight, Search, Users } from "lucide-react";
 import { getUnlockedSuperAdmin } from "@/lib/admin-guard";
-import { FEE_BALANCE_LIMIT_USD } from "@/lib/fee-ledger";
 import {
   directoryHref,
   formatUsd,
@@ -24,6 +23,11 @@ export const metadata: Metadata = {
 };
 
 const SELECT_CLASS = "w-full px-3 py-2 rounded-lg bg-carbon-950 border border-slate-800 text-xs text-white";
+
+/** "$5" for whole dollars, "$12.50" otherwise. */
+function limitText(value: number): string {
+  return Number.isInteger(value) ? formatUsd(value, 0) : formatUsd(value);
+}
 
 export default async function MerchantDirectoryPage({
   searchParams,
@@ -48,7 +52,6 @@ export default async function MerchantDirectoryPage({
   const firstRow = data && data.total > 0 ? (query.page - 1) * data.pageSize + 1 : 0;
   const lastRow = data ? Math.min(data.total, (query.page - 1) * data.pageSize + data.rows.length) : 0;
   const filtered = isDirectoryFiltered(query);
-  const feeLimit = formatUsd(FEE_BALANCE_LIMIT_USD, 0);
 
   return (
     <div className="space-y-6 min-w-0">
@@ -79,10 +82,14 @@ export default async function MerchantDirectoryPage({
           <Kpi label="Stores" value={data.kpis.stores.toLocaleString("en-US")} />
           <Kpi label="Settled volume" value={formatUsd(data.kpis.volumeUsd)} hint="Paid customer invoices, test network excluded" />
           <Kpi
-            label={`At the ${feeLimit} fee limit`}
+            label="At their fee limit"
             value={data.kpis.atFeeLimit.toLocaleString("en-US")}
             tone={data.kpis.atFeeLimit > 0 ? "warn" : "default"}
-            hint="Direct rails paused until paid"
+            hint={`Direct rails paused until paid. Default ${limitText(data.defaultFeeLimitUsd)}${
+              data.kpis.customFeeLimits > 0
+                ? `; ${data.kpis.customFeeLimits.toLocaleString("en-US")} with a custom limit`
+                : ""
+            }`}
           />
         </dl>
       ) : null}
@@ -160,7 +167,8 @@ export default async function MerchantDirectoryPage({
             <select id="dir-fee" name="fee" defaultValue={query.fee} className={SELECT_CLASS}>
               <option value="">Any</option>
               <option value="owing">Owes a balance</option>
-              <option value="at_limit">At the {feeLimit} limit</option>
+              <option value="at_limit">At their limit</option>
+              <option value="custom_limit">Has a custom limit</option>
             </select>
           </div>
           <div className="space-y-1">
@@ -239,7 +247,6 @@ export default async function MerchantDirectoryPage({
               <tbody>
                 {data.rows.map((m) => {
                   const balance = Math.max(0, Math.round(m.fee_balance_usd * 100) / 100);
-                  const atLimit = balance >= FEE_BALANCE_LIMIT_USD;
                   return (
                     <tr key={m.id}>
                       <th scope="row" className="min-w-[10rem]">
@@ -280,7 +287,10 @@ export default async function MerchantDirectoryPage({
                         {m.paid_count.toLocaleString("en-US")}
                       </td>
                       <td data-label="Fee balance" className="tabular-metric whitespace-nowrap">
-                        {atLimit ? <Pill tone="bad">{formatUsd(balance)} at limit</Pill> : formatUsd(balance)}
+                        {m.fee_at_limit ? <Pill tone="bad">{formatUsd(balance)} at limit</Pill> : formatUsd(balance)}
+                        {m.fee_limit_source === "custom" ? (
+                          <span className="block text-[10px] text-sky-300">Custom limit {formatUsd(m.fee_limit_usd)}</span>
+                        ) : null}
                       </td>
                       <td data-label="Last sign-in" className="font-mono whitespace-nowrap">
                         {m.last_login_at ? formatUtc(m.last_login_at) : <span className="text-slate-500">Never</span>}
