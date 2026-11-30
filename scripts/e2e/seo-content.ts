@@ -47,9 +47,17 @@ async function main() {
     const { BYLINE_REPLACEMENTS } = await import("../../src/lib/content-bylines");
 
     console.log("stored search titles and descriptions");
-    const expected = CONTENT_SEO_METADATA_CHANGES.reduce((n, c) => n + (c.title ? 1 : 0) + (c.description ? 1 : 0), 0);
+    // Once deployed, production already holds the new text: then nothing is left to change.
+    let expected = 0;
+    for (const c of CONTENT_SEO_METADATA_CHANGES) {
+      for (const [column, edit] of [["meta_title", c.title], ["meta_description", c.description]] as const) {
+        if (!edit) continue;
+        const hit = await client.query(`SELECT 1 FROM ${c.table} WHERE slug = $1 AND ${column} = $2`, [c.slug, edit.from]);
+        expected += hit.rowCount ?? 0;
+      }
+    }
     const first = await db.applyContentSeoMetadata();
-    check(first.ok && first.changed === expected, `every listed change applies once (${first.changed} of ${expected})`);
+    check(first.ok && first.changed === expected, `every change still pending applies once (${first.changed} of ${expected})`);
     const lengths = await client.query(
       `SELECT MAX(length(meta_title))::int AS t, MAX(length(meta_description))::int AS d FROM
          (SELECT meta_title, meta_description FROM guides UNION ALL SELECT meta_title, meta_description FROM blog_posts) x`
@@ -59,7 +67,7 @@ async function main() {
     const backups = await client.query(
       "SELECT COUNT(*)::int AS n FROM content_corrections_backup WHERE column_name IN ('meta_title', 'meta_description')"
     );
-    check(backups.rows[0].n >= expected, "the original of every changed column is kept in the backup table");
+    check(backups.rows[0].n >= expected && (expected > 0 || backups.rows[0].n > 0), "the original of every changed column is kept in the backup table");
     const again = await db.applyContentSeoMetadata();
     check(again.ok && again.changed === 0, "running it again changes nothing");
     const sample = CONTENT_SEO_METADATA_CHANGES.find((c) => c.title)!;
@@ -85,7 +93,13 @@ async function main() {
       );
     const peopleBefore = await countPeople();
     const bylines = await db.applyContentBylines();
-    check(bylines.ok && bylines.changed > 0, `bylines updated (${bylines.changed} values; ${peopleBefore} rows named a person)`);
+    const bylinesDone = Number((await client.query("SELECT COUNT(*)::int AS n FROM system_settings WHERE key = 'content_bylines_v1'")).rows[0].n) > 0;
+    check(
+      bylines.ok && (bylinesDone ? bylines.changed === 0 : bylines.changed > 0),
+      bylinesDone
+        ? "bylines were already applied in production; the step leaves them alone"
+        : `bylines updated (${bylines.changed} values; ${peopleBefore} rows named a person)`
+    );
     check((await countPeople()) === 0, "no article or guide is signed by a seeded person any more");
     const roles = await client.query(
       `SELECT COUNT(*)::int AS n FROM (SELECT author_role, reviewer_role FROM guides UNION ALL SELECT author_role, reviewer_role FROM blog_posts) x

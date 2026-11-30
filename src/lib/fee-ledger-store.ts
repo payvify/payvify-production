@@ -60,7 +60,7 @@ export async function listFeeLedgerForUser(
 export async function assertFeeBalanceAllowsRail(params: {
   userId: string;
   network: string;
-  family: "evm" | "solana" | "bitcoin";
+  family: "evm" | "solana" | "bitcoin" | "tron";
   resolvedMode: "router_split" | "direct_p2p";
   platformFeePercent: number;
   merchantWallet: string;

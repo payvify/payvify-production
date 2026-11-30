@@ -57,6 +57,11 @@ export function invalidateRpcPoolCache(chainKey?: NetworkKey): void {
   }
 }
 
+/** Chains reached through a REST API (paths appended to the URL), not JSON-RPC. */
+function isRestApiChain(chainKey: NetworkKey): boolean {
+  return chainKey === "bitcoin" || chainKey === "litecoin" || chainKey === "dogecoin" || chainKey === "tron";
+}
+
 const ENV_RPC_KEYS: Record<NetworkKey, string[]> = {
   base: ["BASE_RPC_URL", "RPC_BASE_MAINNET"],
   polygon: ["POLYGON_RPC_URL", "RPC_POLYGON_MAINNET"],
@@ -64,6 +69,9 @@ const ENV_RPC_KEYS: Record<NetworkKey, string[]> = {
   bsc: ["BSC_RPC_URL", "RPC_BSC_MAINNET"],
   solana: ["SOLANA_RPC_URL", "RPC_SOLANA_MAINNET"],
   bitcoin: ["BITCOIN_API_URL", "ESPLORA_API_URL"],
+  litecoin: ["LITECOIN_API_URL"],
+  dogecoin: ["DOGECOIN_API_URL"],
+  tron: ["TRON_API_URL"],
   base_sepolia: ["BASE_SEPOLIA_RPC_URL", "RPC_BASE_SEPOLIA"],
 };
 
@@ -86,6 +94,12 @@ const PUBLIC_FALLBACK_URLS: Record<NetworkKey, string[]> = {
     "https://solana-rpc.publicnode.com",
   ],
   bitcoin: ["https://mempool.space/api", "https://blockstream.info/api"],
+  // Free public APIs, no key needed (tested 2026-11-29): Litecoin Space runs
+  // the same Esplora API as mempool.space; dogechain.com allows 120 requests
+  // a minute; PublicNode serves TRON's wallet and walletsolidity APIs.
+  litecoin: ["https://litecoinspace.org/api"],
+  dogecoin: ["https://dogechain.com/api/v3"],
+  tron: ["https://tron-rpc.publicnode.com", "https://api.trongrid.io"],
   base_sepolia: [
     "https://sepolia.base.org",
     "https://base-sepolia-rpc.publicnode.com",
@@ -223,7 +237,7 @@ export async function loadCandidatesForChain(
     }
     if (!decryptedUrl.startsWith("http")) continue;
     const cleanDecrypted =
-      chainKey === "bitcoin" ? decryptedUrl.replace(/\/$/, "") : decryptedUrl;
+      isRestApiChain(chainKey) ? decryptedUrl.replace(/\/$/, "") : decryptedUrl;
 
     if (seenUrls.has(cleanDecrypted.toLowerCase())) {
       const existingIdx = activeHealthyOrHalfOpen.findIndex(
@@ -270,7 +284,7 @@ export async function loadCandidatesForChain(
       fallbacks.push({
         id: null,
         label: `Env Fallback (${envKey})`,
-        url: chainKey === "bitcoin" ? val.replace(/\/$/, "") : val,
+        url: isRestApiChain(chainKey) ? val.replace(/\/$/, "") : val,
         priority: 900,
         failureCount: 0,
         inCooldown: false,
@@ -280,7 +294,7 @@ export async function loadCandidatesForChain(
 
   for (const pubUrl of PUBLIC_FALLBACK_URLS[chainKey] || []) {
     const cleanPub =
-      chainKey === "bitcoin" ? pubUrl.replace(/\/$/, "") : pubUrl;
+      isRestApiChain(chainKey) ? pubUrl.replace(/\/$/, "") : pubUrl;
     if (!seenUrls.has(cleanPub.toLowerCase())) {
       seenUrls.add(cleanPub.toLowerCase());
       fallbacks.push({
@@ -703,7 +717,7 @@ export async function testAllRpcEndpoints(chainFilter?: NetworkKey) {
 
 export interface PublicNetworkHealthSummary {
   chain_key: NetworkKey;
-  family: "evm" | "solana" | "bitcoin";
+  family: "evm" | "solana" | "bitcoin" | "tron";
   name: string;
   chain_id: number;
   chain_label: string;

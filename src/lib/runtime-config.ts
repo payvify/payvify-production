@@ -341,8 +341,17 @@ function buildResolvedConfig(
     "bsc",
     "solana",
     "bitcoin",
+    "litecoin",
+    "dogecoin",
+    "tron",
     "base_sepolia",
   ];
+  // Networks added after the saved list of enabled networks was written are
+  // on until the admin turns them off (which writes chain_enabled_<key>).
+  const ADDED_LATER = new Set<NetworkKey>(["litecoin", "dogecoin", "tron"]);
+  for (const chain of ADDED_LATER) {
+    if (sysMap[`chain_enabled_${chain}`] === undefined) jsonEnabledSet.add(chain);
+  }
 
   const chainEnabled = {} as Record<NetworkKey, boolean>;
   const enabledChainKeys: NetworkKey[] = [];
@@ -419,6 +428,15 @@ function buildResolvedConfig(
     bitcoin: Math.round(
       clampNumber(sysMap.confirmations_bitcoin, btcConfFallback, 1, 12)
     ),
+    litecoin: Math.round(
+      clampNumber(sysMap.confirmations_litecoin, ALL_SUPPORTED_NETWORKS.litecoin.confirmationsRequired, 1, 24)
+    ),
+    dogecoin: Math.round(
+      clampNumber(sysMap.confirmations_dogecoin, ALL_SUPPORTED_NETWORKS.dogecoin.confirmationsRequired, 1, 60)
+    ),
+    // TRON payments count once their block is solidified (final), about a
+    // minute after inclusion; there is no further depth to wait for.
+    tron: 1,
     base_sepolia: Math.round(
       clampNumber(sysMap.confirmations_base_sepolia, 1, 1, 12)
     ),

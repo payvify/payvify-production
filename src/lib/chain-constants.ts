@@ -15,6 +15,10 @@ import {
   isValidSolanaSignature,
   isValidBitcoinTxid,
   normalizeAddressForAml,
+  isValidLitecoinAddress,
+  isValidDogecoinAddress,
+  isValidTronAddress,
+  normalizeTronTxid,
 } from "./address-validation";
 
 export {
@@ -23,6 +27,10 @@ export {
   isValidSolanaSignature,
   isValidBitcoinTxid,
   normalizeAddressForAml,
+  isValidLitecoinAddress,
+  isValidDogecoinAddress,
+  isValidTronAddress,
+  normalizeTronTxid,
 };
 
 export type EvmNetworkKey =
@@ -32,9 +40,21 @@ export type EvmNetworkKey =
   | "bsc"
   | "base_sepolia";
 
-export type NetworkKey = EvmNetworkKey | "solana" | "bitcoin";
+/** The UTXO chains: Bitcoin, Litecoin and Dogecoin (family "bitcoin"). */
+export type UtxoNetworkKey = "bitcoin" | "litecoin" | "dogecoin";
 
-export type ChainFamily = "evm" | "solana" | "bitcoin";
+export type NetworkKey = EvmNetworkKey | "solana" | UtxoNetworkKey | "tron";
+
+/**
+ * How a network is verified. "bitcoin" covers every UTXO chain (Bitcoin,
+ * Litecoin, Dogecoin): payments are outputs to an address, found through an
+ * Esplora-style API. "tron" is TRON: TRC-20 USDT and native TRX.
+ */
+export type ChainFamily = "evm" | "solana" | "bitcoin" | "tron";
+
+export function isUtxoNetwork(network: string | null | undefined): network is UtxoNetworkKey {
+  return network === "bitcoin" || network === "litecoin" || network === "dogecoin";
+}
 
 export type StablecoinSymbol = "USDC" | "USDT";
 export type SupportedCurrency =
@@ -45,13 +65,16 @@ export type SupportedCurrency =
   | "BTC"
   | "ETH"
   | "POL"
-  | "BNB";
+  | "BNB"
+  | "LTC"
+  | "DOGE"
+  | "TRX";
 
 /**
  * Coins whose invoice amount comes from a live market price, as opposed to
  * the stablecoins, which are worth one dollar or one euro.
  */
-export const PRICE_QUOTED_CURRENCIES = ["SOL", "BTC", "ETH", "POL", "BNB"] as const;
+export const PRICE_QUOTED_CURRENCIES = ["SOL", "BTC", "ETH", "POL", "BNB", "LTC", "DOGE", "TRX"] as const;
 export type PriceQuotedCurrency = (typeof PRICE_QUOTED_CURRENCIES)[number];
 
 export function isPriceQuotedCurrency(currency: unknown): currency is PriceQuotedCurrency {
@@ -100,6 +123,25 @@ export function getStablecoinPeg(currency: string): "USD" | "EUR" | null {
 export const SOLANA_NATIVE_MINT = "native_sol";
 export const BITCOIN_NATIVE_ASSET = "native_btc";
 export const BITCOIN_DUST_LIMIT_SATS = 546n;
+export const LITECOIN_NATIVE_ASSET = "native_ltc";
+export const DOGECOIN_NATIVE_ASSET = "native_doge";
+export const TRON_NATIVE_ASSET = "native_trx";
+/** Tether USD on TRON (TRC-20), the contract Tether publishes; 6 decimals. */
+export const TRON_USDT_CONTRACT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+
+/** The asset marker of a UTXO chain's native coin. */
+export function utxoNativeAsset(network: UtxoNetworkKey): string {
+  if (network === "litecoin") return LITECOIN_NATIVE_ASSET;
+  if (network === "dogecoin") return DOGECOIN_NATIVE_ASSET;
+  return BITCOIN_NATIVE_ASSET;
+}
+
+/** Validates a payout address for one UTXO chain (checksums included). */
+export function isValidUtxoAddress(network: UtxoNetworkKey, addr: string): boolean {
+  if (network === "litecoin") return isValidLitecoinAddress(addr);
+  if (network === "dogecoin") return isValidDogecoinAddress(addr);
+  return isValidBitcoinAddress(addr);
+}
 
 export const SEED_PLACEHOLDER_EVM_TREASURY =
   "0x71C7656EC7ab88b098defB751B7401B5f6d8976F";
@@ -535,6 +577,94 @@ export const ALL_SUPPORTED_NETWORKS: Record<NetworkKey, UnifiedNetworkConfig> = 
       },
     },
   },
+  litecoin: {
+    key: "litecoin",
+    family: "bitcoin",
+    name: "Litecoin Mainnet",
+    shortName: "Litecoin",
+    chainId: 2,
+    chainIdHex: "litecoin-mainnet",
+    chainLabel: "UTXO Mainnet",
+    isTestnet: false,
+    nativeSymbol: "LTC",
+    rpcUrl: process.env.LITECOIN_API_URL || "https://litecoinspace.org/api",
+    explorerUrl: "https://litecoinspace.org",
+    avgBlockTimeSec: 150,
+    avgFinalityLabel: "~5 min (2 blocks)",
+    avgGasUsd: "~$0.01",
+    confirmationsRequired: 2,
+    supportedCurrencies: ["LTC"],
+    assets: {
+      LTC: {
+        symbol: "LTC",
+        name: "Litecoin Native (UTXO)",
+        address: LITECOIN_NATIVE_ASSET,
+        decimals: 8,
+        isStablecoin: false,
+      },
+    },
+  },
+  dogecoin: {
+    key: "dogecoin",
+    family: "bitcoin",
+    name: "Dogecoin Mainnet",
+    shortName: "Dogecoin",
+    chainId: 3,
+    chainIdHex: "dogecoin-mainnet",
+    chainLabel: "UTXO Mainnet",
+    isTestnet: false,
+    nativeSymbol: "DOGE",
+    rpcUrl: process.env.DOGECOIN_API_URL || "https://dogechain.com/api/v3",
+    explorerUrl: "https://dogechain.com",
+    avgBlockTimeSec: 60,
+    avgFinalityLabel: "~6 min (6 blocks)",
+    avgGasUsd: "~$0.01",
+    confirmationsRequired: 6,
+    supportedCurrencies: ["DOGE"],
+    assets: {
+      DOGE: {
+        symbol: "DOGE",
+        name: "Dogecoin Native (UTXO)",
+        address: DOGECOIN_NATIVE_ASSET,
+        decimals: 8,
+        isStablecoin: false,
+      },
+    },
+  },
+  tron: {
+    key: "tron",
+    family: "tron",
+    name: "TRON Mainnet",
+    shortName: "TRON",
+    chainId: 728126428,
+    chainIdHex: "0x2b6653dc",
+    chainLabel: "TRC-20",
+    isTestnet: false,
+    nativeSymbol: "TRX",
+    rpcUrl: process.env.TRON_API_URL || "https://tron-rpc.publicnode.com",
+    explorerUrl: "https://tronscan.org",
+    avgBlockTimeSec: 3,
+    avgFinalityLabel: "~1 min (solidified)",
+    avgGasUsd: "~$1 (energy)",
+    confirmationsRequired: 1,
+    supportedCurrencies: ["USDT", "TRX"],
+    assets: {
+      USDT: {
+        symbol: "USDT",
+        name: "Tether USD (TRC-20)",
+        address: TRON_USDT_CONTRACT,
+        decimals: 6,
+        isStablecoin: true,
+      },
+      TRX: {
+        symbol: "TRX",
+        name: "TRON Native",
+        address: TRON_NATIVE_ASSET,
+        decimals: 6,
+        isStablecoin: false,
+      },
+    },
+  },
   base_sepolia: {
     ...SUPPORTED_EVM_NETWORKS.base_sepolia,
     chainLabel: "Chain ID 84532",
@@ -597,7 +727,8 @@ export function isEvmNetwork(network: string): network is EvmNetworkKey {
 
 export function getChainFamily(network: NetworkKey): ChainFamily {
   if (network === "solana") return "solana";
-  if (network === "bitcoin") return "bitcoin";
+  if (isUtxoNetwork(network)) return "bitcoin";
+  if (network === "tron") return "tron";
   return "evm";
 }
 
@@ -730,6 +861,8 @@ export const ERC20_ABI = [
 export function getExplorerTxUrl(network: NetworkKey, txHash: string): string {
   const net = ALL_SUPPORTED_NETWORKS[network];
   if (!net) return `https://basescan.org/tx/${txHash}`;
+  if (network === "tron") return `${net.explorerUrl}/#/transaction/${txHash}`;
+  if (network === "dogecoin") return `${net.explorerUrl}/tx/${txHash}`;
   return `${net.explorerUrl}/tx/${txHash}`;
 }
 
@@ -742,5 +875,6 @@ export function getExplorerAddressUrl(
   if (network === "solana") {
     return `${net.explorerUrl}/account/${address}`;
   }
+  if (network === "tron") return `${net.explorerUrl}/#/address/${address}`;
   return `${net.explorerUrl}/address/${address}`;
 }

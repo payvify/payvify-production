@@ -135,6 +135,9 @@ export interface MerchantRow {
   wallet_base_sepolia: string;
   solana_payout_address: string;
   bitcoin_payout_address: string;
+  litecoin_payout_address?: string;
+  dogecoin_payout_address?: string;
+  tron_payout_address?: string;
   created_at: string;
   updated_at: string;
 }
@@ -154,7 +157,7 @@ export interface InvoiceRow {
    * pay an invoice created without them (`customer_rail = 1`). Every process
    * that looks for payments works on a network, so it never sees such a row.
    */
-  currency: "USDC" | "USDT" | "EURC" | "SOL" | "BTC" | "ETH" | "POL" | "BNB" | null;
+  currency: "USDC" | "USDT" | "EURC" | "SOL" | "BTC" | "ETH" | "POL" | "BNB" | "LTC" | "DOGE" | "TRX" | null;
   network:
     | "base"
     | "polygon"
@@ -163,8 +166,11 @@ export interface InvoiceRow {
     | "base_sepolia"
     | "solana"
     | "bitcoin"
+    | "litecoin"
+    | "dogecoin"
+    | "tron"
     | null;
-  payment_family?: "evm" | "solana" | "bitcoin";
+  payment_family?: "evm" | "solana" | "bitcoin" | "tron";
   token_address: string;
   token_decimals: number;
   settlement_mode: "router_split" | "direct_p2p";
@@ -342,7 +348,10 @@ export interface RpcEndpointRow {
     | "bsc"
     | "base_sepolia"
     | "solana"
-    | "bitcoin";
+    | "bitcoin"
+    | "litecoin"
+    | "dogecoin"
+    | "tron";
   label: string;
   encrypted_url: string;
   priority: number;
@@ -676,6 +685,9 @@ const POSTGRES_SCHEMA_DDL = `
     wallet_base_sepolia TEXT NOT NULL,
     solana_payout_address TEXT NOT NULL DEFAULT '',
     bitcoin_payout_address TEXT NOT NULL DEFAULT '',
+    litecoin_payout_address TEXT NOT NULL DEFAULT '',
+    dogecoin_payout_address TEXT NOT NULL DEFAULT '',
+    tron_payout_address TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
@@ -1162,6 +1174,12 @@ const UNIVERSAL_CHECKOUT_DDL = `
   ALTER TABLE invoices ADD COLUMN IF NOT EXISTS requested_amount DOUBLE PRECISION;
 `;
 
+const ALT_CHAIN_PAYOUTS_DDL = `
+  ALTER TABLE merchants ADD COLUMN IF NOT EXISTS litecoin_payout_address TEXT NOT NULL DEFAULT '';
+  ALTER TABLE merchants ADD COLUMN IF NOT EXISTS dogecoin_payout_address TEXT NOT NULL DEFAULT '';
+  ALTER TABLE merchants ADD COLUMN IF NOT EXISTS tron_payout_address TEXT NOT NULL DEFAULT '';
+`;
+
 const MARKED_SCHEMA_MIGRATIONS: ReadonlyArray<{ key: string; sql: string }> = [
   { key: "schema_paid_tx_unique_v1", sql: PAID_TX_UNIQUE_INDEX_DDL },
   {
@@ -1175,6 +1193,9 @@ const MARKED_SCHEMA_MIGRATIONS: ReadonlyArray<{ key: string; sql: string }> = [
     key: "schema_affiliate_payout_tx_unique_v1",
     sql: "CREATE UNIQUE INDEX IF NOT EXISTS idx_affiliate_payouts_chain_tx ON affiliate_payouts (payout_chain, lower(tx_hash))",
   },
+  // Payout addresses for Litecoin, Dogecoin and TRON. A constant default makes
+  // each ADD COLUMN a catalog change: no table rewrite.
+  { key: "schema_alt_chain_payouts_v1", sql: ALT_CHAIN_PAYOUTS_DDL },
 ];
 
 async function applyMarkedSchemaMigrations(): Promise<void> {
@@ -1609,6 +1630,9 @@ const ALL_CHAIN_KEYS = [
   "bsc",
   "solana",
   "bitcoin",
+  "litecoin",
+  "dogecoin",
+  "tron",
   "base_sepolia",
 ] as const;
 
@@ -1628,6 +1652,11 @@ export async function getEnabledChainKeysFromSettings(): Promise<string[]> {
     list = [...ALL_CHAIN_KEYS];
   }
 
+  // Networks added after the saved list was written are on until turned off
+  // (the same rule as runtime-config.ts).
+  for (const added of ["litecoin", "dogecoin", "tron"]) {
+    if (!list.includes(added) && map[`chain_enabled_${added}`] === undefined) list.push(added);
+  }
   return list.filter((chainKey) => {
     const explicitToggle = map[`chain_enabled_${chainKey}`];
     if (explicitToggle === "false") return false;

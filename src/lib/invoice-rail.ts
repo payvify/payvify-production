@@ -25,9 +25,12 @@ export const CUSTOMER_RAIL_NETWORKS: readonly NetworkKey[] = [
   "bsc",
   "solana",
   "bitcoin",
+  "litecoin",
+  "dogecoin",
+  "tron",
 ];
 
-const CURRENCIES: readonly SupportedCurrency[] = ["USDC", "USDT", "EURC", "SOL", "BTC", "ETH", "POL", "BNB"];
+const CURRENCIES: readonly SupportedCurrency[] = ["USDC", "USDT", "EURC", "SOL", "BTC", "ETH", "POL", "BNB", "LTC", "DOGE", "TRX"];
 
 export type LockedInvoiceRow = InvoiceRow & {
   network: NetworkKey;
@@ -76,6 +79,9 @@ export function candidateRails(filters: {
 /** How a wallet or an exchange names the asset on its network. */
 export function tokenStandardFor(network: string, currency: string): string {
   if (network === "bitcoin") return "Native BTC";
+  if (network === "litecoin") return "Native LTC";
+  if (network === "dogecoin") return "Native DOGE";
+  if (network === "tron") return currency === "TRX" ? "Native TRX" : "TRC-20";
   if (currency === "ETH" || currency === "POL" || currency === "BNB") return `Native ${currency}`;
   if (network === "solana") return currency === "SOL" ? "Native SOL" : "SPL token";
   if (network === "bsc") return "BEP-20";

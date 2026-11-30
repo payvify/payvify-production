@@ -22,6 +22,9 @@ const ALL_CHAINS = [
   "bsc",
   "solana",
   "bitcoin",
+  "litecoin",
+  "dogecoin",
+  "tron",
   "base_sepolia",
 ] as const;
 
@@ -38,6 +41,9 @@ const SystemSettingsPatchSchema = z.object({
   chain_enabled_bsc: z.boolean().optional(),
   chain_enabled_solana: z.boolean().optional(),
   chain_enabled_bitcoin: z.boolean().optional(),
+  chain_enabled_litecoin: z.boolean().optional(),
+  chain_enabled_dogecoin: z.boolean().optional(),
+  chain_enabled_tron: z.boolean().optional(),
   chain_enabled_base_sepolia: z.boolean().optional(),
   // Accepted only so the attempt can be refused with an explanation (see PATCH).
   platform_fee_bps: z.unknown().optional(),

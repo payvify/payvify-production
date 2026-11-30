@@ -22,6 +22,18 @@ const ADDRESS_LABEL: Record<PaymentMethod["address_kind"], string> = {
   evm: "an EVM (0x...) payout address",
   solana: "a Solana payout address",
   bitcoin: "a Bitcoin payout address",
+  litecoin: "a Litecoin payout address",
+  dogecoin: "a Dogecoin payout address",
+  tron: "a TRON (T...) payout address",
+};
+
+const KIND_NAME: Record<PaymentMethod["address_kind"], string> = {
+  evm: "EVM",
+  solana: "Solana",
+  bitcoin: "Bitcoin",
+  litecoin: "Litecoin",
+  dogecoin: "Dogecoin",
+  tron: "TRON",
 };
 
 export function PaymentMethodsPanel({
@@ -93,7 +105,7 @@ export function PaymentMethodsPanel({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-xs font-semibold text-amber-100"
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                Add {kind === "evm" ? "EVM" : kind === "solana" ? "Solana" : "Bitcoin"} address
+                Add {KIND_NAME[kind]} address
               </button>
             ))}
           </div>

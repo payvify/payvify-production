@@ -115,6 +115,8 @@ const UpdateSettingsSchema = z.object({
   confirmations_bsc: z.number().int().min(1).max(64).optional(),
   confirmations_solana: z.number().int().min(1).max(32).optional(),
   confirmations_bitcoin: z.number().int().min(1).max(12).optional(),
+  confirmations_litecoin: z.number().int().min(1).max(24).optional(),
+  confirmations_dogecoin: z.number().int().min(1).max(60).optional(),
   confirmations_base_sepolia: z.number().int().min(1).max(12).optional(),
   treasury_base: z
     .string()
@@ -390,6 +392,8 @@ export async function PUT(request: Request) {
     "confirmations_solana",
     "confirmations_base_sepolia",
     "confirmations_bitcoin",
+    "confirmations_litecoin",
+    "confirmations_dogecoin",
   ] as const;
   const confirmationsChanged =
     confirmationKeys.some(
@@ -531,6 +535,8 @@ export async function PUT(request: Request) {
     "confirmations_bsc",
     "confirmations_solana",
     "confirmations_base_sepolia",
+    "confirmations_litecoin",
+    "confirmations_dogecoin",
   ] as const;
 
   for (const pk of numericPolicyKeys) {

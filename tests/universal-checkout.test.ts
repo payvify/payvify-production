@@ -33,9 +33,19 @@ const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u;
 
 test("every mainnet pair, in display order, and never a testnet", () => {
   const all = candidateRails({});
-  assert.equal(all.length, 18, "stablecoins, EURC, SOL, BTC and the native ETH, POL and BNB");
+  assert.equal(all.length, 22, "stablecoins, EURC, SOL, BTC, LTC, DOGE, TRON USDT and TRX, and the native ETH, POL and BNB");
   assert.deepEqual(all[0], { network: "base", currency: "USDC" });
-  assert.deepEqual(all[all.length - 1], { network: "bitcoin", currency: "BTC" });
+  assert.deepEqual(all[all.length - 1], { network: "tron", currency: "TRX" });
+  assert.deepEqual(
+    all.filter((r) => ["bitcoin", "litecoin", "dogecoin", "tron"].includes(r.network)),
+    [
+      { network: "bitcoin", currency: "BTC" },
+      { network: "litecoin", currency: "LTC" },
+      { network: "dogecoin", currency: "DOGE" },
+      { network: "tron", currency: "USDT" },
+      { network: "tron", currency: "TRX" },
+    ]
+  );
   assert.equal(all.some((r) => r.network === "base_sepolia"), false);
 });
 
@@ -44,6 +54,13 @@ test("the merchant's limits narrow the offer", () => {
     candidateRails({ currency: "USDC" }).map((r) => r.network),
     ["base", "polygon", "arbitrum", "bsc", "solana"]
   );
+  assert.deepEqual(
+    candidateRails({ currency: "USDT" }).map((r) => r.network),
+    ["base", "polygon", "arbitrum", "bsc", "solana", "tron"]
+  );
+  assert.equal(tokenStandardFor("tron", "USDT"), "TRC-20");
+  assert.equal(tokenStandardFor("tron", "TRX"), "Native TRX");
+  assert.equal(tokenStandardFor("litecoin", "LTC"), "Native LTC");
   assert.deepEqual(candidateRails({ currency: "EURC" }).map((r) => r.network), ["base", "solana"]);
   assert.deepEqual(candidateRails({ network: "solana" }).map((r) => r.currency), ["USDC", "USDT", "EURC", "SOL"]);
   assert.deepEqual(candidateRails({ currency: "ETH" }).map((r) => r.network), ["base", "arbitrum"]);
@@ -75,7 +92,9 @@ test("network and currency are optional in the API; a wrong pair is still refuse
   assert.equal(CreateInvoiceSchema.safeParse({ ...base, network: "solana" }).success, true, "network only");
   assert.equal(CreateInvoiceSchema.safeParse({ ...base, network: "base", currency: "USDC" }).success, true);
   assert.equal(CreateInvoiceSchema.safeParse({ ...base, network: "base", currency: "SOL" }).success, false);
-  assert.equal(CreateInvoiceSchema.safeParse({ ...base, network: "tron" }).success, false);
+  assert.equal(CreateInvoiceSchema.safeParse({ ...base, network: "tron", currency: "USDT" }).success, true);
+  assert.equal(CreateInvoiceSchema.safeParse({ ...base, network: "tron", currency: "USDC" }).success, false, "no USDC on TRON");
+  assert.equal(CreateInvoiceSchema.safeParse({ ...base, network: "monero" }).success, false);
 });
 
 test("no payment is looked for before the customer chooses", () => {

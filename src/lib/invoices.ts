@@ -24,6 +24,8 @@ import {
   invoiceIdToBytes32,
   isEvmNetwork,
   isValidBitcoinAddress,
+  isValidUtxoAddress,
+  isValidTronAddress,
   isValidEvmAddress,
   isValidSolanaAddress,
   normalizeAddress,
@@ -98,7 +100,7 @@ export const BaseCreateInvoiceSchema = z.object({
    * With `network`, fixes how the invoice is paid. Leave either out and the
    * customer chooses at checkout, within what is given.
    */
-  currency: z.enum(["USDC", "USDT", "EURC", "SOL", "BTC", "ETH", "POL", "BNB"]).optional(),
+  currency: z.enum(["USDC", "USDT", "EURC", "SOL", "BTC", "ETH", "POL", "BNB", "LTC", "DOGE", "TRX"]).optional(),
   /**
    * The currency `amount` is expressed in. USD unless stated. With EUR and
    * EURC the payer sends exactly that many euros; in every other combination the
@@ -114,6 +116,9 @@ export const BaseCreateInvoiceSchema = z.object({
       "base_sepolia",
       "solana",
       "bitcoin",
+      "litecoin",
+      "dogecoin",
+      "tron",
     ])
     .optional(),
   order_id: z.string().min(1).max(128),
@@ -173,6 +178,12 @@ function getMerchantWalletForNetwork(
       return merchant.solana_payout_address || "";
     case "bitcoin":
       return merchant.bitcoin_payout_address || "";
+    case "litecoin":
+      return merchant.litecoin_payout_address || "";
+    case "dogecoin":
+      return merchant.dogecoin_payout_address || "";
+    case "tron":
+      return merchant.tron_payout_address || "";
   }
 }
 
@@ -206,6 +217,12 @@ export async function getPlatformChainConfig(network: NetworkKey) {
       treasuryWallet: isValidBitcoinAddress(btcTreasury) ? btcTreasury : "",
       routerAddress: "",
     };
+  }
+
+  // Paid straight to the merchant with no on-chain split: the fee goes on
+  // the merchant's fee balance (fee-ledger.ts).
+  if (network === "litecoin" || network === "dogecoin" || network === "tron") {
+    return { feePercent, treasuryWallet: "", routerAddress: "" };
   }
 
   const evmKey = network as EvmNetworkKey;
@@ -481,7 +498,7 @@ export function resolveInvoiceAmounts(params: {
 }
 
 interface RailSettlement {
-  family: "evm" | "solana" | "bitcoin";
+  family: "evm" | "solana" | "bitcoin" | "tron";
   merchantWallet: string;
   feePercent: number;
   resolvedMode: "router_split" | "direct_p2p";
@@ -545,6 +562,18 @@ async function resolveRailSettlement(params: {
     if (!isValidBitcoinAddress(merchantWalletRaw)) {
       throw new Error(
         "Merchant store does not have a valid Bitcoin Payout Address (bc1q / bc1p / 1 / 3) configured yet. Add your Bitcoin address in Store Settings."
+      );
+    }
+  } else if (networkKey === "litecoin" || networkKey === "dogecoin") {
+    if (!isValidUtxoAddress(networkKey, merchantWalletRaw)) {
+      throw new Error(
+        `Merchant store does not have a valid ${netConfig.shortName} payout address configured yet. Add it in Store Settings.`
+      );
+    }
+  } else if (networkKey === "tron") {
+    if (!isValidTronAddress(merchantWalletRaw)) {
+      throw new Error(
+        "Merchant store does not have a valid TRON payout address (T...) configured yet. Add it in Store Settings."
       );
     }
   } else {
@@ -1131,8 +1160,10 @@ export async function serializeInvoicePublic(
     runtime.confirmationsRequired[invoice.network] ??
     netConfig.confirmationsRequired;
 
+  // The split-output fee mode is a Bitcoin setting; Litecoin and Dogecoin always
+  // pay the merchant directly.
   const btcFeeMode =
-    family === "bitcoin" ? btcFeeModeSetting : undefined;
+    invoice.network === "bitcoin" ? btcFeeModeSetting : undefined;
 
   const tokenDecimals = Number(invoice.token_decimals);
 
@@ -1209,6 +1240,8 @@ function isValidPayoutAddressForNetwork(address: string, network: NetworkKey): b
   const clean = (address || "").trim();
   if (network === "solana") return isValidSolanaAddress(clean);
   if (network === "bitcoin") return isValidBitcoinAddress(clean);
+  if (network === "litecoin" || network === "dogecoin") return isValidUtxoAddress(network, clean);
+  if (network === "tron") return isValidTronAddress(clean);
   return isValidEvmAddress(clean);
 }
 

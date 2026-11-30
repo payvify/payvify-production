@@ -83,6 +83,9 @@ const MARKETS: Record<
   ETH: { coinbase: "ETH", kraken: "ETHUSD", coingecko: "ethereum", binance: "ETHUSDT" },
   POL: { coinbase: "POL", kraken: "POLUSD", coingecko: "polygon-ecosystem-token", binance: "POLUSDT" },
   BNB: { coinbase: "BNB", kraken: "BNBUSD", coingecko: "binancecoin", binance: "BNBUSDT" },
+  LTC: { coinbase: "LTC", kraken: "LTCUSD", coingecko: "litecoin", binance: "LTCUSDT" },
+  DOGE: { coinbase: "DOGE", kraken: "XDGUSD", coingecko: "dogecoin", binance: "DOGEUSDT" },
+  TRX: { coinbase: "TRX", kraken: "TRXUSD", coingecko: "tron", binance: "TRXUSDT" },
 };
 
 /**
@@ -100,6 +103,11 @@ const UNITS: Record<
   ETH: { decimals: 18, quoteDecimals: 8, minUnits: 10n ** 10n },
   POL: { decimals: 18, quoteDecimals: 8, minUnits: 10n ** 10n },
   BNB: { decimals: 18, quoteDecimals: 8, minUnits: 10n ** 10n },
+  // LTC and DOGE keep all 8 decimals (litoshi, koinu); TRX all 6 (sun). The
+  // minimums are well above each chain's dust limit.
+  LTC: { decimals: 8, quoteDecimals: 8, minUnits: 10_000n },
+  DOGE: { decimals: 8, quoteDecimals: 8, minUnits: 100_000_000n },
+  TRX: { decimals: 6, quoteDecimals: 6, minUnits: 1_000_000n },
 };
 
 async function fetchPositiveNumber(

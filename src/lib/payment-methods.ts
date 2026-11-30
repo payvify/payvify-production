@@ -3,6 +3,9 @@ import {
   ALL_SUPPORTED_NETWORKS,
   isNativeEvmAsset,
   isValidBitcoinAddress,
+  isValidLitecoinAddress,
+  isValidDogecoinAddress,
+  isValidTronAddress,
   isValidEvmAddress,
   isValidSolanaAddress,
   normalizeAddressForAml,
@@ -40,7 +43,7 @@ export interface PaymentMethod {
   status: PaymentMethodStatus;
   fee: PaymentMethodFee;
   /** The kind of payout address this network pays to. */
-  address_kind: "evm" | "solana" | "bitcoin";
+  address_kind: "evm" | "solana" | "bitcoin" | "litecoin" | "dogecoin" | "tron";
 }
 
 type PaymentStore = Pick<
@@ -51,6 +54,9 @@ type PaymentStore = Pick<
   | "wallet_bsc"
   | "solana_payout_address"
   | "bitcoin_payout_address"
+  | "litecoin_payout_address"
+  | "dogecoin_payout_address"
+  | "tron_payout_address"
   | "default_settlement_mode"
   | "allow_direct_settlement"
 >;
@@ -69,6 +75,12 @@ function payoutAddress(store: PaymentStore, network: NetworkKey): string {
       return store.solana_payout_address || "";
     case "bitcoin":
       return store.bitcoin_payout_address || "";
+    case "litecoin":
+      return store.litecoin_payout_address || "";
+    case "dogecoin":
+      return store.dogecoin_payout_address || "";
+    case "tron":
+      return store.tron_payout_address || "";
     default:
       return "";
   }
@@ -78,6 +90,9 @@ function hasValidAddress(address: string, kind: PaymentMethod["address_kind"]): 
   const clean = address.trim();
   if (kind === "solana") return isValidSolanaAddress(clean);
   if (kind === "bitcoin") return isValidBitcoinAddress(clean);
+  if (kind === "litecoin") return isValidLitecoinAddress(clean);
+  if (kind === "dogecoin") return isValidDogecoinAddress(clean);
+  if (kind === "tron") return isValidTronAddress(clean);
   return isValidEvmAddress(clean);
 }
 
@@ -110,6 +125,12 @@ async function feeFor(params: {
       : "fee_balance";
   }
 
+  // Litecoin, Dogecoin and TRON pay the merchant directly: the fee is always
+  // recorded on the fee balance.
+  if (network === "litecoin" || network === "dogecoin" || network === "tron") {
+    return "fee_balance";
+  }
+
   const evm = network as EvmNetworkKey;
   const treasury = runtime.treasuries[evm];
   if (isConfiguredNonPlaceholderEvmTreasury(treasury) && treasury.toLowerCase() === address.trim().toLowerCase()) {
@@ -136,7 +157,13 @@ export async function describeStorePaymentMethods(store: PaymentStore): Promise<
   for (const network of CUSTOMER_RAIL_NETWORKS) {
     const net = ALL_SUPPORTED_NETWORKS[network];
     const kind: PaymentMethod["address_kind"] =
-      network === "solana" ? "solana" : network === "bitcoin" ? "bitcoin" : "evm";
+      network === "solana" ||
+      network === "bitcoin" ||
+      network === "litecoin" ||
+      network === "dogecoin" ||
+      network === "tron"
+        ? network
+        : "evm";
     const address = payoutAddress(store, network);
     const status: PaymentMethodStatus = !runtime.chainEnabled[network]
       ? "paused"

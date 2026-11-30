@@ -32,7 +32,8 @@ export const maxDuration = 60;
 
 function isWellFormedTxIdForNetwork(network: string, txId: string): boolean {
   if (network === "solana") return isValidSolanaSignature(txId);
-  if (network === "bitcoin") return isValidBitcoinTxid(txId);
+  if (network === "bitcoin" || network === "litecoin" || network === "dogecoin") return isValidBitcoinTxid(txId);
+  if (network === "tron") return /^(0x)?[0-9a-fA-F]{64}$/.test(txId);
   return /^0x[0-9a-fA-F]{64}$/.test(txId);
 }
 

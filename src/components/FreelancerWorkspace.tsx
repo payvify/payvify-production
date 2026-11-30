@@ -43,6 +43,9 @@ import {
   ALL_SUPPORTED_NETWORKS,
   getExplorerTxUrl,
   isValidBitcoinAddress,
+  isValidLitecoinAddress,
+  isValidDogecoinAddress,
+  isValidTronAddress,
   isValidSolanaAddress,
   type NetworkKey,
   type SupportedCurrency,
@@ -129,6 +132,15 @@ export function FreelancerWorkspace({
   );
   const [bitcoinWalletInput, setBitcoinWalletInput] = useState<string>(
     primaryStore?.bitcoin_payout_address || ""
+  );
+  const [litecoinWalletInput, setLitecoinWalletInput] = useState<string>(
+    primaryStore?.litecoin_payout_address || ""
+  );
+  const [dogecoinWalletInput, setDogecoinWalletInput] = useState<string>(
+    primaryStore?.dogecoin_payout_address || ""
+  );
+  const [tronWalletInput, setTronWalletInput] = useState<string>(
+    primaryStore?.tron_payout_address || ""
   );
   const [walletOtp, setWalletOtp] = useState<string>("");
   const [savingWallet, setSavingWallet] = useState(false);
@@ -313,6 +325,9 @@ export function FreelancerWorkspace({
           wallet_base_sepolia: followBase(primaryStore.wallet_base_sepolia),
           solana_payout_address: solanaWalletInput,
           bitcoin_payout_address: bitcoinWalletInput,
+          litecoin_payout_address: litecoinWalletInput,
+          dogecoin_payout_address: dogecoinWalletInput,
+          tron_payout_address: tronWalletInput,
           wallet_lock_otp: walletOtp || undefined,
         }),
       });
@@ -500,6 +515,66 @@ export function FreelancerWorkspace({
                   </p>
                 )}
             </div>
+            <div>
+              <label htmlFor="payout-litecoin" className="block text-[11px] text-slate-400 mb-1">
+                Litecoin Wallet (ltc1 / L / M — Optional)
+              </label>
+              <input
+                id="payout-litecoin"
+                type="text"
+                spellCheck={false}
+                value={litecoinWalletInput}
+                onChange={(e) => setLitecoinWalletInput(e.target.value)}
+                placeholder="ltc1q... or L..."
+                className="w-full px-3.5 py-2.5 rounded-xl bg-carbon-950 border border-slate-800 text-xs font-mono text-white"
+              />
+              {litecoinWalletInput.trim() &&
+                !isValidLitecoinAddress(litecoinWalletInput) && (
+                  <p className="text-[11px] text-rose-400 mt-1">
+                    Enter a valid Litecoin address (the checksum did not match).
+                  </p>
+                )}
+            </div>
+            <div>
+              <label htmlFor="payout-dogecoin" className="block text-[11px] text-slate-400 mb-1">
+                Dogecoin Wallet (D / A / 9 — Optional)
+              </label>
+              <input
+                id="payout-dogecoin"
+                type="text"
+                spellCheck={false}
+                value={dogecoinWalletInput}
+                onChange={(e) => setDogecoinWalletInput(e.target.value)}
+                placeholder="D..."
+                className="w-full px-3.5 py-2.5 rounded-xl bg-carbon-950 border border-slate-800 text-xs font-mono text-white"
+              />
+              {dogecoinWalletInput.trim() &&
+                !isValidDogecoinAddress(dogecoinWalletInput) && (
+                  <p className="text-[11px] text-rose-400 mt-1">
+                    Enter a valid Dogecoin address (the checksum did not match).
+                  </p>
+                )}
+            </div>
+            <div>
+              <label htmlFor="payout-tron" className="block text-[11px] text-slate-400 mb-1">
+                TRON Wallet for USDT TRC-20 and TRX (T... — Optional)
+              </label>
+              <input
+                id="payout-tron"
+                type="text"
+                spellCheck={false}
+                value={tronWalletInput}
+                onChange={(e) => setTronWalletInput(e.target.value)}
+                placeholder="T..."
+                className="w-full px-3.5 py-2.5 rounded-xl bg-carbon-950 border border-slate-800 text-xs font-mono text-white"
+              />
+              {tronWalletInput.trim() &&
+                !isValidTronAddress(tronWalletInput) && (
+                  <p className="text-[11px] text-rose-400 mt-1">
+                    Enter a valid TRON address (T..., 34 characters).
+                  </p>
+                )}
+            </div>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-3">
             {(user.two_fa_enabled || user.role === "super_admin") && (
@@ -684,6 +759,9 @@ export function FreelancerWorkspace({
                   <option value="bitcoin">
                     Bitcoin Mainnet (Direct UTXO BTC — Zero Custody)
                   </option>
+                  <option value="tron">TRON (USDT TRC-20 or TRX)</option>
+                  <option value="litecoin">Litecoin Mainnet (LTC, ~2.5 min blocks)</option>
+                  <option value="dogecoin">Dogecoin Mainnet (DOGE, ~1 min blocks)</option>
                   <option value="polygon">Polygon Mainnet (~$0.008 gas, 2s)</option>
                   <option value="arbitrum">Arbitrum One (~$0.01 gas, 1s)</option>
                   <option value="bsc">BNB Smart Chain / BSC</option>
@@ -703,6 +781,23 @@ export function FreelancerWorkspace({
                         className="underline font-semibold text-emerald-400"
                       >
                         Configure Solana Wallet
+                      </button>
+                    </p>
+                  )}
+                {(network === "litecoin" || network === "dogecoin" || network === "tron") &&
+                  !(network === "litecoin"
+                    ? primaryStore?.litecoin_payout_address
+                    : network === "dogecoin"
+                      ? primaryStore?.dogecoin_payout_address
+                      : primaryStore?.tron_payout_address)?.trim() && (
+                    <p className="text-xs text-amber-300 mt-1.5">
+                      Add your {ALL_SUPPORTED_NETWORKS[network].shortName} payout address first:{" "}
+                      <button
+                        type="button"
+                        onClick={() => setShowWalletEditor(true)}
+                        className="underline font-semibold text-emerald-400"
+                      >
+                        Configure {ALL_SUPPORTED_NETWORKS[network].shortName} Wallet
                       </button>
                     </p>
                   )}

@@ -60,7 +60,7 @@ export interface CheckoutInvoiceData {
   fee_amount_units?: string;
   merchant_pay_amount?: string;
   fee_pay_amount?: string;
-  currency: "USDC" | "USDT" | "EURC" | "SOL" | "BTC" | "ETH" | "POL" | "BNB";
+  currency: "USDC" | "USDT" | "EURC" | "SOL" | "BTC" | "ETH" | "POL" | "BNB" | "LTC" | "DOGE" | "TRX";
   network:
     | "base"
     | "polygon"
@@ -68,8 +68,11 @@ export interface CheckoutInvoiceData {
     | "bsc"
     | "base_sepolia"
     | "solana"
-    | "bitcoin";
-  payment_family?: "evm" | "solana" | "bitcoin";
+    | "bitcoin"
+    | "litecoin"
+    | "dogecoin"
+    | "tron";
+  payment_family?: "evm" | "solana" | "bitcoin" | "tron";
   network_name: string;
   chain_id: number;
   chain_id_hex: string;
@@ -155,16 +158,24 @@ export function CheckoutClient({
 }: CheckoutClientProps) {
   const [invoice, setInvoice] = useState<CheckoutInvoiceData>(initialInvoice);
   const isSolana = invoice.network === "solana";
-  const isBitcoin = invoice.network === "bitcoin";
+  // Bitcoin, Litecoin and Dogecoin (UTXO) and TRON are paid by sending to the
+  // merchant's address from any wallet or exchange: there is no browser-wallet
+  // step, and the payment is found by its exact amount or by the transaction
+  // id the customer pastes.
+  const isUtxo = invoice.network === "bitcoin" || invoice.network === "litecoin" || invoice.network === "dogecoin";
+  const isTron = invoice.network === "tron";
+  const isDirectAddress = isUtxo || isTron;
+  const coinName = invoice.network_name.replace(/ Mainnet$/, "");
+  const txIdLabel = isTron ? "transaction ID" : "TXID";
   const isEvmRouterInvoice =
     !isSolana &&
-    !isBitcoin &&
+    !isDirectAddress &&
     invoice.settlement_mode === "router_split" &&
     Boolean(invoice.router_address);
   // ETH, POL or BNB: paid straight to the merchant and matched by its hash.
   const isNativeEvmCoin = isNativeEvmAsset(invoice.token_address);
   const [activeTab, setActiveTab] = useState<"wallet" | "qr">(
-    initialInvoice.network === "bitcoin"
+    ["bitcoin", "litecoin", "dogecoin", "tron"].includes(String(initialInvoice.network))
       ? "qr"
       : initialInvoice.network === "solana" ||
           initialInvoice.settlement_mode === "router_split" ||
@@ -222,8 +233,14 @@ export function CheckoutClient({
       paymentUri = solHasFeeSplit
         ? `solana:${window.location.origin}/api/solana-pay/${invoice.invoice_id}`
         : `solana:${invoice.merchant_wallet}?${params.toString()}`;
-    } else if (invoice.network === "bitcoin") {
-      paymentUri = `bitcoin:${invoice.merchant_wallet}?amount=${invoice.pay_amount}&label=${encodeURIComponent(invoice.merchant_name)}`;
+    } else if (invoice.network === "bitcoin" || invoice.network === "litecoin" || invoice.network === "dogecoin") {
+      // BIP-21 and the same scheme for Litecoin and Dogecoin (litecoin:, dogecoin:),
+      // which their wallets read with the amount in whole coins.
+      paymentUri = `${invoice.network}:${invoice.merchant_wallet}?amount=${invoice.pay_amount}&label=${encodeURIComponent(invoice.merchant_name)}`;
+    } else if (invoice.network === "tron") {
+      // TRON has no payment URI standard: the QR carries the address, and the
+      // amount and network are shown beside it.
+      paymentUri = invoice.merchant_wallet;
     } else if (isEvmRouterInvoice) {
       // A router invoice settles through approve + processPayment. A QR cannot
       // express that, and a plain token transfer to the router contract would be
@@ -307,7 +324,8 @@ export function CheckoutClient({
     ) {
       return;
     }
-    const intervalMs = invoice.network === "bitcoin" ? 6000 : 3500;
+    // The UTXO and TRON APIs are free public services: they are asked less often.
+    const intervalMs = ["bitcoin", "litecoin", "dogecoin", "tron"].includes(String(invoice.network)) ? 6000 : 3500;
     const interval = setInterval(pollInvoice, intervalMs);
     return () => clearInterval(interval);
   }, [invoice.allow_open_amount, invoice.status, invoice.network, pollInvoice]);
@@ -901,12 +919,12 @@ export function CheckoutClient({
   const secs = String(remainingSeconds % 60).padStart(2, "0");
 
   const btcSatoshisLabel =
-    isBitcoin && invoice.pay_amount_units && invoice.pay_amount_units !== "0"
+    invoice.network === "bitcoin" && invoice.pay_amount_units && invoice.pay_amount_units !== "0"
       ? `${Number(invoice.pay_amount_units).toLocaleString("en-US")} sats`
       : null;
 
   const showBtcMultiOutputBreakdown =
-    isBitcoin &&
+    invoice.network === "bitcoin" &&
     invoice.btc_fee_mode === "atomic_multi_output" &&
     Boolean(invoice.treasury_wallet) &&
     BigInt(invoice.fee_amount_units || "0") >= BITCOIN_DUST_LIMIT_SATS;
@@ -948,7 +966,7 @@ export function CheckoutClient({
           {invoice.status === "confirming" && (
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono tabular-metric font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              {isBitcoin && invoice.confirmations === 0
+              {isDirectAddress && invoice.confirmations === 0
                 ? `In Mempool (0/${invoice.confirmations_required})`
                 : `${dict.checkout.confirmingOnChain} (${invoice.confirmations}/${invoice.confirmations_required})`}
             </span>
@@ -1163,11 +1181,13 @@ export function CheckoutClient({
                 </div>
                 <div className="text-[11px] font-mono tabular-metric text-slate-400">
                   Mode:{" "}
-                  {isBitcoin
-                    ? invoice.btc_fee_mode === "atomic_multi_output" &&
-                      invoice.treasury_wallet
-                      ? "UTXO Atomic Multi-Output"
-                      : "Direct UTXO Settlement"
+                  {isDirectAddress
+                    ? isTron
+                      ? "Direct TRON Transfer"
+                      : invoice.btc_fee_mode === "atomic_multi_output" &&
+                          invoice.treasury_wallet
+                        ? "UTXO Atomic Multi-Output"
+                        : "Direct UTXO Settlement"
                     : isSolana
                       ? invoice.treasury_wallet
                         ? `Solana Atomic Split (${invoice.fee_percent}%)`
@@ -1228,8 +1248,8 @@ export function CheckoutClient({
                     <Loader2 className="w-5 h-5 text-sky-400 animate-spin shrink-0" />
                     <div>
                       <h3 className="text-sm font-bold text-white">
-                        {isBitcoin && invoice.confirmations === 0
-                          ? `Detected in Bitcoin Mempool — Waiting for ${invoice.confirmations_required} Block Confirmation`
+                        {isDirectAddress && invoice.confirmations === 0
+                          ? `Detected in the ${coinName} mempool — waiting for ${invoice.confirmations_required} block confirmation${invoice.confirmations_required === 1 ? "" : "s"}`
                           : `Verifying Block Confirmations on ${invoice.network_name}`}
                       </h3>
                       <p className="text-xs text-slate-300">
@@ -1277,7 +1297,7 @@ export function CheckoutClient({
                     className="block text-xs font-semibold text-slate-200"
                   >
                     Already paid this invoice? Paste your transaction{" "}
-                    {isSolana ? "signature" : isBitcoin ? "TXID" : "hash"} and
+                    {isSolana ? "signature" : isDirectAddress ? txIdLabel : "hash"} and
                     we will check it on-chain.
                   </label>
                   <div className="flex flex-col sm:flex-row gap-2">
@@ -1287,8 +1307,8 @@ export function CheckoutClient({
                       value={manualTxInput}
                       onChange={(e) => setManualTxInput(e.target.value)}
                       placeholder={
-                        isBitcoin
-                          ? "64-character Bitcoin TXID"
+                        isDirectAddress
+                          ? `64-character ${coinName} ${txIdLabel}`
                           : isSolana
                             ? "Base58 Solana transaction signature"
                             : "0x... transaction hash"
@@ -1340,7 +1360,7 @@ export function CheckoutClient({
                   </div>
                 )}
 
-                {!isBitcoin && (
+                {!isDirectAddress && (
                   <div
                     role="tablist"
                     aria-label="Payment Method"
@@ -1383,7 +1403,7 @@ export function CheckoutClient({
                   </div>
                 )}
 
-                {!isBitcoin && activeTab === "wallet" ? (
+                {!isDirectAddress && activeTab === "wallet" ? (
                   <div className="space-y-4 p-5 rounded-xl bg-carbon-950 border border-slate-800">
                     <div className="space-y-2 text-xs text-slate-300">
                       <div className="flex justify-between py-1.5 border-b border-slate-800/70">
@@ -1469,8 +1489,10 @@ export function CheckoutClient({
                           <img
                             src={qrDataUrl}
                             alt={
-                              isBitcoin
-                                ? "Bitcoin BIP-21 Payment QR Code"
+                              isDirectAddress
+                                ? isTron
+                                  ? "QR code with the TRON payout address"
+                                  : `${coinName} payment QR code`
                                 : isSolana
                                   ? "Solana Pay QR Code"
                                   : isEvmRouterInvoice
@@ -1609,8 +1631,8 @@ export function CheckoutClient({
                         value={manualTxInput}
                         onChange={(e) => setManualTxInput(e.target.value)}
                         placeholder={
-                          isBitcoin
-                            ? "Already broadcasted? Paste 64-char Bitcoin TXID for instant mempool check"
+                          isDirectAddress
+                            ? `Already sent? Paste the 64-character ${coinName} ${txIdLabel} to check it now`
                             : isSolana
                               ? "Already sent? Paste Base58 Solana transaction signature"
                               : isNativeEvmCoin
@@ -1624,8 +1646,8 @@ export function CheckoutClient({
                         type="submit"
                         className="px-4 py-2 rounded-lg bg-carbon-800 hover:bg-carbon-700 border border-slate-700 text-xs font-semibold text-white whitespace-nowrap"
                       >
-                        {isBitcoin
-                          ? "Verify TXID"
+                        {isDirectAddress
+                          ? (isTron ? "Verify Transaction" : "Verify TXID")
                           : isSolana
                             ? "Verify Signature"
                             : "Verify TxHash"}

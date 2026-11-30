@@ -23,8 +23,11 @@ import {
 } from "@/lib/security";
 import {
   isValidBitcoinAddress,
+  isValidDogecoinAddress,
   isValidEvmAddress,
+  isValidLitecoinAddress,
   isValidSolanaAddress,
+  isValidTronAddress,
   normalizeAddress,
 } from "@/lib/chains";
 import { checkAddressAmlRisk } from "@/lib/aml-screening";
@@ -48,6 +51,27 @@ const optionalBitcoinSchema = z
     (v) => !v || !v.trim() || isValidBitcoinAddress(v.trim()),
     "Invalid Bitcoin Mainnet address (expected bc1q..., bc1p..., 1..., or 3...)."
   );
+
+/** An optional payout address that must pass its chain's checksum when given. */
+function optionalAddressSchema(valid: (a: string) => boolean, message: string) {
+  return z
+    .string()
+    .optional()
+    .or(z.literal(""))
+    .refine((v) => !v || !v.trim() || valid(v.trim()), message);
+}
+const optionalLitecoinSchema = optionalAddressSchema(
+  isValidLitecoinAddress,
+  "Invalid Litecoin address (expected ltc1..., L... or M...; a typo fails the checksum)."
+);
+const optionalDogecoinSchema = optionalAddressSchema(
+  isValidDogecoinAddress,
+  "Invalid Dogecoin address (expected D..., A... or 9...; a typo fails the checksum)."
+);
+const optionalTronSchema = optionalAddressSchema(
+  isValidTronAddress,
+  "Invalid TRON address (expected T... with 34 characters; a typo fails the checksum)."
+);
 
 const CreateStoreSchema = z.object({
   name: z.string().min(2).max(80),
@@ -209,6 +233,9 @@ const UpdateStoreSchema = z.object({
   wallet_base_sepolia: z.string().refine((a) => isValidEvmAddress(a.trim())),
   solana_payout_address: optionalSolanaSchema,
   bitcoin_payout_address: optionalBitcoinSchema,
+  litecoin_payout_address: optionalLitecoinSchema,
+  dogecoin_payout_address: optionalDogecoinSchema,
+  tron_payout_address: optionalTronSchema,
   wallet_lock_otp: z.string().optional(),
 });
 
@@ -229,7 +256,7 @@ export async function PATCH(request: Request) {
   if (!parsed.success) {
     const firstIssue =
       Object.values(parsed.error.flatten().fieldErrors).flat()[0] ||
-      "Validation failed. Verify your EVM (0x...), Solana (Base58), and Bitcoin payout addresses.";
+      "Validation failed. Check your payout addresses (EVM 0x..., Solana, Bitcoin, Litecoin, Dogecoin, TRON).";
     return NextResponse.json({ error: firstIssue }, { status: 400 });
   }
 
@@ -250,6 +277,12 @@ export async function PATCH(request: Request) {
     parsed.data.bitcoin_payout_address !== undefined
       ? parsed.data.bitcoin_payout_address.trim()
       : store.bitcoin_payout_address || "";
+  // Left out of the request: the stored address stays as it is.
+  const keepOrSet = (given: string | undefined, stored: string | undefined) =>
+    given !== undefined ? given.trim() : stored || "";
+  const nextLitecoin = keepOrSet(parsed.data.litecoin_payout_address, store.litecoin_payout_address);
+  const nextDogecoin = keepOrSet(parsed.data.dogecoin_payout_address, store.dogecoin_payout_address);
+  const nextTron = keepOrSet(parsed.data.tron_payout_address, store.tron_payout_address);
 
   const nextWallets = {
     wallet_base: normalizeAddress(parsed.data.wallet_base.trim()),
@@ -261,6 +294,9 @@ export async function PATCH(request: Request) {
     ),
     solana_payout_address: nextSolana,
     bitcoin_payout_address: nextBitcoin,
+    litecoin_payout_address: nextLitecoin,
+    dogecoin_payout_address: nextDogecoin,
+    tron_payout_address: nextTron,
   };
 
   const walletsChanged =
@@ -275,7 +311,10 @@ export async function PATCH(request: Request) {
     nextWallets.solana_payout_address !==
       (store.solana_payout_address || "") ||
     nextWallets.bitcoin_payout_address !==
-      (store.bitcoin_payout_address || "");
+      (store.bitcoin_payout_address || "") ||
+    nextWallets.litecoin_payout_address !== (store.litecoin_payout_address || "") ||
+    nextWallets.dogecoin_payout_address !== (store.dogecoin_payout_address || "") ||
+    nextWallets.tron_payout_address !== (store.tron_payout_address || "");
 
   if (walletsChanged) {
     const candidateScopes: Array<{ addr: string; chain: string }> = [
@@ -296,6 +335,13 @@ export async function PATCH(request: Request) {
         addr: nextWallets.bitcoin_payout_address,
         chain: "bitcoin",
       });
+    }
+    for (const [addr, chain] of [
+      [nextWallets.litecoin_payout_address, "litecoin"],
+      [nextWallets.dogecoin_payout_address, "dogecoin"],
+      [nextWallets.tron_payout_address, "tron"],
+    ] as const) {
+      if (addr) candidateScopes.push({ addr, chain });
     }
 
     const checkedPairs = new Set<string>();
@@ -379,7 +425,10 @@ export async function PATCH(request: Request) {
          wallet_base_sepolia = $8,
          solana_payout_address = $9,
          bitcoin_payout_address = $10,
-         updated_at = $11
+         updated_at = $11,
+         litecoin_payout_address = $14,
+         dogecoin_payout_address = $15,
+         tron_payout_address = $16
      WHERE id = $12 AND user_id = $13`,
     [
       sanitizePlainText(parsed.data.name, 80),
@@ -400,6 +449,9 @@ export async function PATCH(request: Request) {
       new Date().toISOString(),
       store.id,
       auth.user.id,
+      nextWallets.litecoin_payout_address,
+      nextWallets.dogecoin_payout_address,
+      nextWallets.tron_payout_address,
     ]
   );
 

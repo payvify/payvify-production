@@ -27,6 +27,9 @@ const NATIVE_GAS: Record<string, string> = {
   bsc: "BNB",
   solana: "SOL",
   bitcoin: "BTC",
+  litecoin: "LTC",
+  dogecoin: "DOGE",
+  tron: "TRX",
 };
 
 /** How the asset is identified on its network, as wallets and exchanges label it. */
@@ -218,7 +221,9 @@ export function NetworkSafetyWarning({
 }) {
   const standard = tokenStandardFor(network, currency);
   const gas = NATIVE_GAS[network] || "";
-  const isBitcoin = network === "bitcoin";
+  const isUtxo = network === "bitcoin" || network === "litecoin" || network === "dogecoin";
+  const isTron = network === "tron";
+  const coinName = networkName.replace(/ Mainnet$/, "");
   const isSolana = network === "solana";
 
   return (
@@ -239,7 +244,7 @@ export function NetworkSafetyWarning({
         <strong className="text-white">
           {networkName} ({standard})
         </strong>
-        . A payment sent on another network (for example Ethereum, Tron or Optimism), or in another token, cannot be
+        . A payment sent on another network (for example {isTron ? "Ethereum or BNB Chain" : "Ethereum, Tron or Optimism"}), or in another token, cannot be
         credited to this invoice and may be lost.
       </p>
       {routerOnly ? (
@@ -250,18 +255,22 @@ export function NetworkSafetyWarning({
       ) : (
         <p className="text-xs text-amber-100/90 leading-relaxed">
           Send exactly <strong className="text-white">{payAmount} {currency}</strong>.{" "}
-          {isBitcoin
-            ? "Your wallet adds the Bitcoin network fee on top; the amount that arrives must still be exactly this."
+          {isUtxo
+            ? `Your wallet adds the ${coinName} network fee on top; the amount that arrives must still be exactly this.`
             : "If you pay from an exchange (Binance, Kraken, Coinbase), add the exchange's withdrawal fee so the amount that arrives is exactly this."}
+          {isTron &&
+            " Exchanges label this network TRC20 or TRON. The payment is confirmed about a minute after it is sent; from an exchange, paste the transaction ID in the field below if it is not found by itself."}
           {isSolana &&
             " After paying from an exchange, paste the transaction signature in the field below so the payment can be matched."}
           {matchByHashOnly &&
             " Paying from a browser wallet with the button below is matched automatically. After paying by QR code or from an exchange, paste the transaction hash in the field below: without it the payment cannot be matched to this invoice."}
         </p>
       )}
-      {gas && !isBitcoin && (
+      {gas && !isUtxo && (
         <p className="text-[11px] text-amber-100/80">
-          Keep a little {gas} in the sending wallet: it pays the {networkName} network fee.
+          {isTron
+            ? `Keep some TRX (or energy) in the sending wallet: a USDT transfer on TRON costs network resources, paid in TRX.`
+            : `Keep a little ${gas} in the sending wallet: it pays the ${networkName} network fee.`}
         </p>
       )}
       {routerOnly && routerAddress && (

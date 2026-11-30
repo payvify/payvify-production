@@ -3,7 +3,9 @@ import {
   computeAtomicSplitUnits,
   isValidBitcoinAddress,
   isValidBitcoinTxid,
+  isValidUtxoAddress,
   normalizeAddressForAml,
+  type UtxoNetworkKey,
 } from "./chain-constants";
 import { checkAddressAmlRisk, type AmlRiskCategory } from "./aml-screening";
 import { withEndpointUrlFailover } from "./rpc-manager";
@@ -62,11 +64,15 @@ export interface BitcoinVerificationOutcome {
   } | null;
 }
 
-function createLiveEsploraAdapter(): EsploraProviderAdapter {
+/**
+ * Esplora API (mempool.space and Blockstream for Bitcoin; Litecoin Space,
+ * which runs the same software, for Litecoin).
+ */
+function createLiveEsploraAdapter(chain: "bitcoin" | "litecoin" = "bitcoin"): EsploraProviderAdapter {
   return {
     async getTx(txid: string): Promise<EsploraTx | null> {
       return await withEndpointUrlFailover(
-        "bitcoin",
+        chain,
         async (baseApi, signal) => {
           const res = await fetch(`${baseApi}/tx/${txid}`, {
             headers: { Accept: "application/json" },
@@ -84,7 +90,7 @@ function createLiveEsploraAdapter(): EsploraProviderAdapter {
     },
     async getTipHeight(): Promise<number> {
       return await withEndpointUrlFailover(
-        "bitcoin",
+        chain,
         async (baseApi, signal) => {
           const res = await fetch(`${baseApi}/blocks/tip/height`, {
             headers: { Accept: "text/plain, application/json" },
@@ -103,7 +109,7 @@ function createLiveEsploraAdapter(): EsploraProviderAdapter {
     },
     async getAddressTxs(address: string): Promise<EsploraTx[]> {
       return await withEndpointUrlFailover(
-        "bitcoin",
+        chain,
         async (baseApi, signal) => {
           const res = await fetch(
             `${baseApi}/address/${encodeURIComponent(address)}/txs`,
@@ -119,6 +125,100 @@ function createLiveEsploraAdapter(): EsploraProviderAdapter {
           return Array.isArray(arr) ? (arr as EsploraTx[]) : [];
         }
       );
+    },
+  };
+}
+
+/** Converts a decimal coin amount ("12.34567891") into base units without floating point. */
+export function decimalCoinToUnits(value: unknown, decimals = 8): bigint {
+  const text = String(value ?? "").trim();
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(text);
+  if (!m) return 0n;
+  const fraction = (m[2] || "").slice(0, decimals).padEnd(decimals, "0");
+  return BigInt(m[1]) * 10n ** BigInt(decimals) + BigInt(fraction || "0");
+}
+
+interface DogechainTx {
+  hash?: string;
+  block_height?: number | null;
+  time?: number | null;
+  inputs?: Array<{ address?: string; value?: string }>;
+  outputs?: Array<{ address?: string; value?: string }>;
+}
+
+function dogechainToEsplora(tx: DogechainTx): EsploraTx {
+  const confirmed = typeof tx.block_height === "number" && tx.block_height > 0;
+  return {
+    txid: String(tx.hash || "").toLowerCase(),
+    status: {
+      confirmed,
+      block_height: confirmed ? (tx.block_height as number) : undefined,
+      // For a mined transaction dogechain.com reports the block's time.
+      block_time: confirmed && tx.time ? Number(tx.time) : undefined,
+    },
+    vin: (tx.inputs || []).map((i) => ({
+      prevout: { scriptpubkey_address: i.address, value: Number(decimalCoinToUnits(i.value)) },
+    })),
+    vout: (tx.outputs || []).map((o) => ({
+      scriptpubkey_address: o.address,
+      value: decimalCoinToUnits(o.value).toString(),
+    })),
+  };
+}
+
+/** Recent address listings, kept briefly: dogechain.com allows 120 requests a minute. */
+const DOGE_ADDRESS_CACHE = new Map<string, { at: number; txs: EsploraTx[] }>();
+const DOGE_ADDRESS_CACHE_MS = 20_000;
+
+/**
+ * Dogecoin through dogechain.com's free v3 API (no key; 120 requests a
+ * minute). Its answers are converted to the Esplora shape the verifier reads,
+ * with amounts converted from decimal DOGE strings to koinu exactly.
+ */
+function createDogechainAdapter(): EsploraProviderAdapter {
+  const get = async <T,>(path: string): Promise<T> =>
+    await withEndpointUrlFailover("dogecoin", async (baseApi, signal) => {
+      const res = await fetch(`${baseApi}${path}`, { headers: { Accept: "application/json" }, signal });
+      if (res.status === 404) throw Object.assign(new Error("not found"), { notFound: true });
+      if (!res.ok) throw new Error(`dogechain ${path} HTTP ${res.status}`);
+      return (await res.json()) as T;
+    });
+  const getTx = async (txid: string): Promise<EsploraTx | null> => {
+    try {
+      const body = await get<{ data?: { transaction?: DogechainTx } }>(`/tx/${txid}`);
+      const tx = body?.data?.transaction;
+      return tx?.hash ? dogechainToEsplora(tx) : null;
+    } catch (err) {
+      if ((err as { notFound?: boolean }).notFound) return null;
+      throw err;
+    }
+  };
+  return {
+    getTx,
+    async getTipHeight() {
+      const body = await get<{ data?: { info?: { block_count?: number } } }>("/network");
+      const height = Number(body?.data?.info?.block_count);
+      if (!Number.isFinite(height) || height <= 0) throw new Error("Invalid Dogecoin block height");
+      return height;
+    },
+    async getAddressTxs(address: string) {
+      const cached = DOGE_ADDRESS_CACHE.get(address);
+      if (cached && Date.now() - cached.at < DOGE_ADDRESS_CACHE_MS) return cached.txs;
+      const body = await get<{ data?: { transactions?: Array<{ hash?: string; value_received?: string; time?: number }> } }>(
+        `/address/${encodeURIComponent(address)}?page=1`
+      );
+      // Only incoming transfers from the last six hours are fetched in full.
+      const since = Math.floor(Date.now() / 1000) - 6 * 3600;
+      const wanted = (body?.data?.transactions || [])
+        .filter((t) => t.hash && decimalCoinToUnits(t.value_received) > 0n && (!t.time || t.time >= since))
+        .slice(0, 8);
+      const txs: EsploraTx[] = [];
+      for (const t of wanted) {
+        const full = await getTx(String(t.hash));
+        if (full) txs.push(full);
+      }
+      DOGE_ADDRESS_CACHE.set(address, { at: Date.now(), txs });
+      return txs;
     },
   };
 }
@@ -219,6 +319,8 @@ export function doesUtxoMatchExpectedOutputs(params: {
  * and pure `BigInt` satoshi arithmetic (`1 BTC = 100,000,000 sats`, `546 sats` dust guard).
  */
 export async function verifyBitcoinPayment(params: {
+  /** The UTXO chain; Bitcoin when omitted. */
+  chain?: UtxoNetworkKey;
   txid?: string | null;
   expectedTotalSats: string | bigint;
   feePercent: number;
@@ -232,8 +334,9 @@ export async function verifyBitcoinPayment(params: {
   isTxAvailable?: (txid: string) => Promise<boolean>;
   esploraAdapter?: EsploraProviderAdapter;
 }): Promise<BitcoinVerificationOutcome> {
+  const chain: UtxoNetworkKey = params.chain ?? "bitcoin";
   const merchantAddr = (params.merchantBitcoinAddress || "").trim();
-  if (!isValidBitcoinAddress(merchantAddr)) {
+  if (!isValidUtxoAddress(chain, merchantAddr)) {
     return {
       matched: false,
       status: "pending",
@@ -258,12 +361,15 @@ export async function verifyBitcoinPayment(params: {
     params.btcFeeMode === "atomic_multi_output"
       ? "atomic_multi_output"
       : "direct_merchant_verified";
+  const maxConfirmations = chain === "dogecoin" ? 60 : chain === "litecoin" ? 24 : 12;
   const minConfirmations = Math.max(
     1,
-    Math.min(12, Number(params.btcMinConfirmations) || 1)
+    Math.min(maxConfirmations, Number(params.btcMinConfirmations) || 1)
   );
   const treasuryClean = (params.treasuryBitcoinAddress || "").trim() || null;
-  const adapter = params.esploraAdapter ?? createLiveEsploraAdapter();
+  const adapter =
+    params.esploraAdapter ??
+    (chain === "dogecoin" ? createDogechainAdapter() : createLiveEsploraAdapter(chain));
 
   let candidateTx: EsploraTx | null = null;
 
@@ -397,7 +503,7 @@ export async function verifyBitcoinPayment(params: {
 
   for (const inAddr of inputAddresses) {
     const aml = await checkAddressAmlRisk(inAddr, {
-      chainScope: "bitcoin",
+      chainScope: chain,
       logContext: "invoice_verify_payer",
       invoiceId: params.invoiceId ?? null,
     });

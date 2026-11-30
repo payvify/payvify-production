@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { LockedInvoiceRow } from "./invoice-rail";
 import { execute, queryOne, type InvoiceRow } from "./db";
 import { getRuntimeConfig } from "./runtime-config";
+import { isUtxoNetwork } from "./chain-constants";
 import { deferTask } from "./defer";
 import { notifyPaymentConfirmed, notifyPaymentDetected } from "./telegram-notify";
 import { isSameWallet, owedFeePercentIfUncollected } from "./fee-ledger";
@@ -333,7 +334,7 @@ export async function markInvoiceConfirming(params: {
 
   // The first time this payment is seen (the stored timestamp is the one just
   // written), the merchant hears about it once; later polls only add confirmations.
-  if (invoice.network === "bitcoin" && updated?.tx_verified_at === verifiedAt) {
+  if (isUtxoNetwork(invoice.network) && updated?.tx_verified_at === verifiedAt) {
     deferTask("notify-payment-detected", () => notifyPaymentDetected(invoice.id));
   }
 

@@ -32,6 +32,9 @@ const CHAIN_TOGGLE_ITEMS: Array<{ key: NetworkKey; label: string }> = [
   { key: "bsc", label: "BNB Smart Chain (USDT / USDC)" },
   { key: "solana", label: "Solana Mainnet (USDC / USDT / SOL)" },
   { key: "bitcoin", label: "Bitcoin Mainnet (Native BTC)" },
+  { key: "litecoin", label: "Litecoin Mainnet (Native LTC)" },
+  { key: "dogecoin", label: "Dogecoin Mainnet (Native DOGE)" },
+  { key: "tron", label: "TRON (USDT TRC-20 / TRX)" },
   { key: "base_sepolia", label: "Base Sepolia (Testnet)" },
 ];
 
@@ -100,6 +103,9 @@ export function AdminSettingsClient({
           chain_enabled_bsc: chainEnabled.bsc,
           chain_enabled_solana: chainEnabled.solana,
           chain_enabled_bitcoin: chainEnabled.bitcoin,
+          chain_enabled_litecoin: chainEnabled.litecoin,
+          chain_enabled_dogecoin: chainEnabled.dogecoin,
+          chain_enabled_tron: chainEnabled.tron,
           chain_enabled_base_sepolia: chainEnabled.base_sepolia,
         }),
       });
@@ -151,6 +157,8 @@ export function AdminSettingsClient({
           confirmations_bsc: confirmations.bsc,
           confirmations_solana: confirmations.solana,
           confirmations_bitcoin: confirmations.bitcoin,
+          confirmations_litecoin: confirmations.litecoin,
+          confirmations_dogecoin: confirmations.dogecoin,
           confirmations_base_sepolia: confirmations.base_sepolia,
           master_pin: stepUpPin || undefined,
           two_fa_code: stepUpCode || undefined,
@@ -442,6 +450,8 @@ export function AdminSettingsClient({
                 ["bsc", "BSC"],
                 ["solana", "Solana"],
                 ["bitcoin", "Bitcoin"],
+                ["litecoin", "Litecoin"],
+                ["dogecoin", "Dogecoin"],
                 ["base_sepolia", "Sepolia"],
               ] as Array<[NetworkKey, string]>
             ).map(([k, label]) => (
@@ -455,7 +465,7 @@ export function AdminSettingsClient({
                 <input
                   type="number"
                   min={1}
-                  max={k === "polygon" ? 128 : k === "bitcoin" ? 12 : 64}
+                  max={k === "polygon" ? 128 : k === "bitcoin" ? 12 : k === "litecoin" ? 24 : k === "dogecoin" ? 60 : 64}
                   value={confirmations[k]}
                   onChange={(e) =>
                     setConfirmations((prev) => ({

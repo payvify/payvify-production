@@ -17,6 +17,7 @@ import {
 } from "@/lib/chains";
 import { isValidAddressForScope } from "@/lib/address-validation";
 import { verifySolanaPayment } from "@/lib/solana-verifier";
+import { verifyTronPayment } from "@/lib/tron-verifier";
 import {
   verifyBitcoinPayment,
   type BitcoinFeeMode,
@@ -50,10 +51,13 @@ const VerifyPaymentSchema = z
         "base_sepolia",
         "solana",
         "bitcoin",
+        "litecoin",
+        "dogecoin",
+        "tron",
       ],
       {
         error:
-          "Unsupported network. Expected one of: base, polygon, arbitrum, bsc, solana, bitcoin, base_sepolia.",
+          "Unsupported network. Expected one of: base, polygon, arbitrum, bsc, solana, bitcoin, litecoin, dogecoin, tron, base_sepolia.",
       }
     ),
     payer_wallet: z.string().optional(),
@@ -69,7 +73,15 @@ const VerifyPaymentSchema = z
             "Malformed Solana signature: expected a valid Base58 64-byte transaction signature.",
         });
       }
-    } else if (val.network === "bitcoin") {
+    } else if (val.network === "tron") {
+      if (!/^(0x)?[0-9a-fA-F]{64}$/.test(tx)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["tx_hash"],
+          message: "Malformed TRON transaction ID: expected 64 hexadecimal characters.",
+        });
+      }
+    } else if (val.network === "bitcoin" || val.network === "litecoin" || val.network === "dogecoin") {
       if (!isValidBitcoinTxid(tx)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -337,12 +349,68 @@ export async function POST(request: Request) {
         solRes.amlFlagged.address
       );
     }
-  } else if (invoice.network === "bitcoin") {
+  } else if (invoice.network === "tron") {
+    const tronRes = await verifyTronPayment({
+      currency: invoice.currency === "TRX" ? "TRX" : "USDT",
+      txid: cleanTxHash,
+      expectedUnits: invoice.pay_amount_units,
+      merchantAddress: invoice.merchant_wallet,
+      createdAtIso: invoice.created_at,
+      invoiceId: invoice.id,
+      isTxAvailable,
+    });
+    if (tronRes.amlBlocked) {
+      await logSecurityEvent({
+        eventType: "VERIFY_PAYMENT_AML_PAYER_BLOCKED",
+        ipAddress: ip,
+        userAgent: request.headers.get("user-agent"),
+        severity: "critical",
+        details: `Blocked TRON invoice ${invoice.id} settlement from screened sender ${tronRes.payerWallet} (${tronRes.amlRiskCategory}).`,
+      });
+      return NextResponse.json(
+        {
+          verified: false,
+          status: invoice.status,
+          error: "Settlement verification rejected: sender wallet matched automated AML/sanctions screening.",
+          code: "AML_ADDRESS_BLOCKED",
+          risk_category: tronRes.amlRiskCategory,
+        },
+        { status: 403 }
+      );
+    }
+    if (!tronRes.matched) {
+      return NextResponse.json(
+        {
+          verified: false,
+          status: invoice.status,
+          error:
+            tronRes.reason === "TX_NOT_FINAL"
+              ? "The TRON transaction is not final yet (about a minute after it is sent). Try again shortly."
+              : "The TRON transaction could not be verified, or it does not pay this invoice's amount to the merchant address.",
+          code: tronRes.reason || "ONCHAIN_VERIFICATION_FAILED",
+        },
+        { status: 422 }
+      );
+    }
+    resolvedTxHash = tronRes.txHash || cleanTxHash;
+    resolvedPayerWallet = tronRes.payerWallet ?? resolvedPayerWallet;
+    resolvedConfirmations = 1;
+    finalStatus = "paid";
+    if (tronRes.amlFlagged) {
+      updatedMetadataJson = appendAmlFlagToInvoiceMetadata(
+        invoice.metadata_json,
+        tronRes.amlFlagged.riskCategory,
+        tronRes.amlFlagged.address
+      );
+    }
+  } else if (invoice.network === "bitcoin" || invoice.network === "litecoin" || invoice.network === "dogecoin") {
     const runtime = await getRuntimeConfig();
-    const btcFeeMode: BitcoinFeeMode = runtime.btcFeeMode;
-    const btcMinConf = runtime.confirmationsRequired.bitcoin;
+    // The split-output mode is Bitcoin's; Litecoin and Dogecoin pay directly.
+    const btcFeeMode: BitcoinFeeMode = invoice.network === "bitcoin" ? runtime.btcFeeMode : "direct_merchant_verified";
+    const btcMinConf = runtime.confirmationsRequired[invoice.network];
 
     const btcRes = await verifyBitcoinPayment({
+      chain: invoice.network,
       txid: cleanTxHash,
       expectedTotalSats: invoice.pay_amount_units,
       feePercent: Number(invoice.fee_percent),

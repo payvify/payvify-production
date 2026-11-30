@@ -1,7 +1,8 @@
 import { query, type InvoiceRow } from "./db";
 import { isRailLocked, type LockedInvoiceRow } from "./invoice-rail";
 import { getRuntimeConfig } from "./runtime-config";
-import { isEvmNetwork, isNativeEvmAsset, verifyInvoiceOnChain } from "./chains";
+import { isEvmNetwork, isNativeEvmAsset, isUtxoNetwork, verifyInvoiceOnChain } from "./chains";
+import { verifyTronPayment } from "./tron-verifier";
 import {
   findSolanaSignaturesForInvoice,
   verifySolanaPayment,
@@ -19,6 +20,21 @@ import {
   releaseRejectedTxHint,
   settleInvoiceAsPaid,
 } from "./invoice-settlement";
+
+const SEARCH_INTERVAL_MS = 15_000;
+const lastSearchAt = new Map<string, number>();
+
+/** True when this invoice's address search may run now (and records it). */
+function claimSearchSlot(invoiceId: string): boolean {
+  const now = Date.now();
+  const last = lastSearchAt.get(invoiceId) ?? 0;
+  if (now - last < SEARCH_INTERVAL_MS) return false;
+  lastSearchAt.set(invoiceId, now);
+  if (lastSearchAt.size > 5000) {
+    for (const [id, at] of lastSearchAt) if (now - at > SEARCH_INTERVAL_MS) lastSearchAt.delete(id);
+  }
+  return true;
+}
 
 /**
  * Looks for this invoice's payment on-chain and, when found, records it.
@@ -45,6 +61,17 @@ export async function verifyAndSettleInvoice(
     return invoice;
   }
   const late = window === "late";
+
+  // The free Dogecoin and TRON APIs allow about one request a second: their
+  // address searches run at most every 15 seconds per invoice (a submitted
+  // transaction id is still checked on every poll).
+  if (
+    (invoice.network === "dogecoin" || invoice.network === "tron") &&
+    !invoice.tx_hash &&
+    !claimSearchSlot(invoice.id)
+  ) {
+    return invoice;
+  }
 
   const invoiceId = invoice.id;
   const invoiceNetwork = invoice.network;
@@ -134,7 +161,53 @@ export async function verifyAndSettleInvoice(
     return invoice;
   }
 
-  if (invoice.network === "bitcoin") {
+  if (invoice.network === "tron") {
+    // Past the window the amount search is off, as on the other chains.
+    if (late && !invoice.tx_hash) {
+      return invoice;
+    }
+    const tronRes = await verifyTronPayment({
+      currency: invoice.currency === "TRX" ? "TRX" : "USDT",
+      txid: invoice.tx_hash,
+      expectedUnits: invoice.pay_amount_units,
+      merchantAddress: invoice.merchant_wallet,
+      createdAtIso: invoice.created_at,
+      invoiceId: invoice.id,
+      isTxAvailable,
+    });
+    if (!tronRes.matched || tronRes.amlBlocked || !tronRes.txHash) {
+      // A submitted id that is final but does not pay this invoice is released.
+      if (
+        invoice.tx_hash &&
+        (tronRes.reason === "TX_ALREADY_USED" ||
+          tronRes.reason === "NOT_A_PAYMENT_TO_MERCHANT" ||
+          tronRes.reason === "TX_PREDATES_INVOICE" ||
+          tronRes.reason === "MALFORMED_TXID")
+      ) {
+        const released = await releaseRejectedTxHint(invoice);
+        if (!isRailLocked(released)) return released;
+        invoice = released;
+      }
+      return invoice;
+    }
+    const metaJson = tronRes.amlFlagged
+      ? appendAmlFlagToInvoiceMetadata(
+          invoice.metadata_json,
+          tronRes.amlFlagged.riskCategory,
+          tronRes.amlFlagged.address
+        )
+      : invoice.metadata_json;
+    const settlement = await settleInvoiceAsPaid({
+      invoice,
+      txHash: tronRes.txHash,
+      payerWallet: tronRes.payerWallet ?? null,
+      confirmations: 1,
+      metadataJson: metaJson,
+    });
+    return settlement.invoice;
+  }
+
+  if (isUtxoNetwork(invoice.network)) {
     // Past the window there is no address scan: every invoice of a store pays
     // the same address, so only an explicitly submitted txid is considered.
     if (late && !invoice.tx_hash) {
@@ -143,13 +216,15 @@ export async function verifyAndSettleInvoice(
 
     const runtime = await getRuntimeConfig();
     const btcRes = await verifyBitcoinPayment({
+      chain: invoice.network,
       txid: invoice.tx_hash,
       expectedTotalSats: invoice.pay_amount_units,
       feePercent: Number(invoice.fee_percent),
       merchantBitcoinAddress: invoice.merchant_wallet,
       treasuryBitcoinAddress: invoice.treasury_wallet,
-      btcFeeMode: runtime.btcFeeMode,
-      btcMinConfirmations: runtime.confirmationsRequired.bitcoin,
+      // The split-output mode is Bitcoin's; the other chains pay directly.
+      btcFeeMode: invoice.network === "bitcoin" ? runtime.btcFeeMode : "direct_merchant_verified",
+      btcMinConfirmations: runtime.confirmationsRequired[invoice.network],
       createdAtIso: invoice.created_at,
       invoiceId: invoice.id,
       isTxAvailable,

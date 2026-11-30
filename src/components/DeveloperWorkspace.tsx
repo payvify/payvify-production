@@ -30,6 +30,9 @@ import {
   ALL_SUPPORTED_NETWORKS,
   getExplorerTxUrl,
   isValidBitcoinAddress,
+  isValidLitecoinAddress,
+  isValidDogecoinAddress,
+  isValidTronAddress,
   isValidSolanaAddress,
   type NetworkKey,
   type SupportedCurrency,
@@ -130,6 +133,9 @@ export function DeveloperWorkspace({
   const [editBitcoinAddress, setEditBitcoinAddress] = useState<string>(
     selectedStore?.bitcoin_payout_address || ""
   );
+  const [editLitecoinAddress, setEditLitecoinAddress] = useState<string>(selectedStore?.litecoin_payout_address || "");
+  const [editDogecoinAddress, setEditDogecoinAddress] = useState<string>(selectedStore?.dogecoin_payout_address || "");
+  const [editTronAddress, setEditTronAddress] = useState<string>(selectedStore?.tron_payout_address || "");
   const [solTouched, setSolTouched] = useState(false);
   const [btcTouched, setBtcTouched] = useState(false);
   const [walletLockOtp, setWalletLockOtp] = useState<string>("");
@@ -184,6 +190,9 @@ export function DeveloperWorkspace({
       setEditWalletSepolia(st.wallet_base_sepolia);
       setEditSolanaAddress(st.solana_payout_address || "");
       setEditBitcoinAddress(st.bitcoin_payout_address || "");
+      setEditLitecoinAddress(st.litecoin_payout_address || "");
+      setEditDogecoinAddress(st.dogecoin_payout_address || "");
+      setEditTronAddress(st.tron_payout_address || "");
       setSolTouched(false);
       setBtcTouched(false);
     }
@@ -302,6 +311,9 @@ export function DeveloperWorkspace({
           wallet_base_sepolia: editWalletSepolia,
           solana_payout_address: editSolanaAddress,
           bitcoin_payout_address: editBitcoinAddress,
+          litecoin_payout_address: editLitecoinAddress,
+          dogecoin_payout_address: editDogecoinAddress,
+          tron_payout_address: editTronAddress,
           wallet_lock_otp: walletLockOtp || undefined,
         }),
       });
@@ -980,6 +992,81 @@ export function DeveloperWorkspace({
                       className="w-full px-3 py-2 rounded-xl bg-carbon-950 border border-slate-800 text-xs font-mono text-white"
                     />
                   </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label htmlFor="dev-ltc-payout" className="text-xs text-slate-300 font-semibold">
+                        Litecoin Payout Address (Optional — Enables LTC)
+                      </label>
+                      {editLitecoinAddress.trim() && (
+                        <span
+                          className={`text-[11px] font-mono ${isValidLitecoinAddress(editLitecoinAddress) ? "text-emerald-400" : "text-rose-400"}`}
+                        >
+                          {isValidLitecoinAddress(editLitecoinAddress) ? "Valid Litecoin address" : "Invalid Litecoin address"}
+                        </span>
+                      )}
+                    </div>
+                    <input
+                      id="dev-ltc-payout"
+                      type="text"
+                      spellCheck={false}
+                      aria-invalid={editLitecoinAddress.trim() && !isValidLitecoinAddress(editLitecoinAddress) ? "true" : "false"}
+                      value={editLitecoinAddress}
+                      onChange={(e) => setEditLitecoinAddress(e.target.value)}
+                      placeholder="ltc1q... or L... or M..."
+                      className="w-full px-3 py-2 rounded-xl bg-carbon-950 border border-slate-800 text-xs font-mono text-white"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label htmlFor="dev-doge-payout" className="text-xs text-slate-300 font-semibold">
+                        Dogecoin Payout Address (Optional — Enables DOGE)
+                      </label>
+                      {editDogecoinAddress.trim() && (
+                        <span
+                          className={`text-[11px] font-mono ${isValidDogecoinAddress(editDogecoinAddress) ? "text-emerald-400" : "text-rose-400"}`}
+                        >
+                          {isValidDogecoinAddress(editDogecoinAddress) ? "Valid Dogecoin address" : "Invalid Dogecoin address"}
+                        </span>
+                      )}
+                    </div>
+                    <input
+                      id="dev-doge-payout"
+                      type="text"
+                      spellCheck={false}
+                      aria-invalid={editDogecoinAddress.trim() && !isValidDogecoinAddress(editDogecoinAddress) ? "true" : "false"}
+                      value={editDogecoinAddress}
+                      onChange={(e) => setEditDogecoinAddress(e.target.value)}
+                      placeholder="D..."
+                      className="w-full px-3 py-2 rounded-xl bg-carbon-950 border border-slate-800 text-xs font-mono text-white"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label htmlFor="dev-tron-payout" className="text-xs text-slate-300 font-semibold">
+                        TRON Payout Address (Optional — Enables USDT TRC-20 and TRX)
+                      </label>
+                      {editTronAddress.trim() && (
+                        <span
+                          className={`text-[11px] font-mono ${isValidTronAddress(editTronAddress) ? "text-emerald-400" : "text-rose-400"}`}
+                        >
+                          {isValidTronAddress(editTronAddress) ? "Valid TRON address" : "Invalid TRON address"}
+                        </span>
+                      )}
+                    </div>
+                    <input
+                      id="dev-tron-payout"
+                      type="text"
+                      spellCheck={false}
+                      aria-invalid={editTronAddress.trim() && !isValidTronAddress(editTronAddress) ? "true" : "false"}
+                      value={editTronAddress}
+                      onChange={(e) => setEditTronAddress(e.target.value)}
+                      placeholder="T..."
+                      className="w-full px-3 py-2 rounded-xl bg-carbon-950 border border-slate-800 text-xs font-mono text-white"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -1252,6 +1339,9 @@ export function DeveloperWorkspace({
                   <option value="bsc">bsc</option>
                   <option value="solana">solana</option>
                   <option value="bitcoin">bitcoin</option>
+                  <option value="litecoin">litecoin</option>
+                  <option value="dogecoin">dogecoin</option>
+                  <option value="tron">tron</option>
                 </select>
               </div>
             </div>

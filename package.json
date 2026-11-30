@@ -26,6 +26,7 @@
     "e2e:native": "tsx scripts/e2e/native.ts",
     "e2e:guards": "tsx scripts/e2e/admin-guards.ts",
     "e2e:seo": "tsx scripts/e2e/seo-content.ts",
+    "e2e:alt": "tsx scripts/e2e/alt-chains.ts",
     "deploy:base-sepolia": "hardhat run scripts/deploy-router.ts --network base_sepolia",
     "deploy:base": "hardhat run scripts/deploy-router.ts --network base",
     "deploy:polygon": "hardhat run scripts/deploy-router.ts --network polygon",

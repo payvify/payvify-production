@@ -76,9 +76,9 @@ export function isSameWallet(
   const right = (b || "").trim();
   if (!left || !right) return false;
   if (network === "solana") return left === right;
-  if (network === "bitcoin") {
-    // bech32 is case-insensitive; legacy base58 addresses are not.
-    const isBech32 = (v: string) => /^bc1/i.test(v);
+  if (network === "bitcoin" || network === "litecoin" || network === "dogecoin" || network === "tron") {
+    // bech32 is case-insensitive; base58 addresses (legacy, Dogecoin, TRON) are not.
+    const isBech32 = (v: string) => /^(bc1|ltc1)/i.test(v);
     return isBech32(left) && isBech32(right)
       ? left.toLowerCase() === right.toLowerCase()
       : left === right;
@@ -93,10 +93,12 @@ export function isSameWallet(
  */
 export function isFeeUncollectableRail(params: {
   network: string;
-  family: "evm" | "solana" | "bitcoin";
+  family: "evm" | "solana" | "bitcoin" | "tron";
   resolvedMode: "router_split" | "direct_p2p";
 }): boolean {
-  if (params.family === "bitcoin") return true;
+  // No ordinary wallet splits a UTXO payment or a TRON transfer between two
+  // recipients: the fee always goes on the balance.
+  if (params.family === "bitcoin" || params.family === "tron") return true;
   if (params.family === "evm") return params.resolvedMode === "direct_p2p";
   return false;
 }
@@ -106,7 +108,13 @@ export function feeBalanceDueMessage(params: {
   network: string;
   balanceUsd: number;
 }): string {
-  const rail = params.network === "bitcoin" ? "Bitcoin payments" : "Direct transfers";
+  const RAIL_NAMES: Record<string, string> = {
+    bitcoin: "Bitcoin payments",
+    litecoin: "Litecoin payments",
+    dogecoin: "Dogecoin payments",
+    tron: "TRON payments",
+  };
+  const rail = RAIL_NAMES[params.network] ?? "Direct transfers";
   return `${rail} are paused for this store: its Payvify fee balance has reached $${params.balanceUsd.toFixed(
     2
   )} (limit $${FEE_BALANCE_LIMIT_USD.toFixed(

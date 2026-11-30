@@ -37,6 +37,9 @@ const AddAmlAddressesSchema = z.object({
       "bsc",
       "solana",
       "bitcoin",
+      "litecoin",
+      "dogecoin",
+      "tron",
       "base_sepolia",
     ])
     .default("all"),
