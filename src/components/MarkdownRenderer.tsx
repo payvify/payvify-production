@@ -137,7 +137,7 @@ export function MarkdownRenderer({ content }: { content: string }) {
             </div>
           )}
           <pre className="p-4 overflow-x-auto text-xs sm:text-sm font-mono text-slate-200 leading-relaxed">
-            <code>{codeLines.join("\n")}</code>
+            <code>{withProtectedEmails(codeLines.join("\n"), undefined, false)}</code>
           </pre>
         </div>
       );

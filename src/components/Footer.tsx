@@ -66,9 +66,9 @@ export function Footer({ dict }: FooterProps) {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10">
           {/* Column 1: Solutions */}
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200 mb-4">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-200 mb-4">
               {footerExtra.solutionsHeading || "Solutions"}
-            </h3>
+            </h2>
             <ul className="space-y-2.5 text-sm text-slate-400">
               <li>
                 <Link
@@ -131,9 +131,9 @@ export function Footer({ dict }: FooterProps) {
 
           {/* Column 2: Networks & Assets */}
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200 mb-4">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-200 mb-4">
               {footerExtra.networksAssetsHeading || "Networks & Assets"}
-            </h3>
+            </h2>
             <ul className="space-y-2.5 text-sm text-slate-400">
               <li>
                 <Link
@@ -228,9 +228,9 @@ export function Footer({ dict }: FooterProps) {
 
           {/* Column 3: Resources & Comparisons */}
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200 mb-4">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-200 mb-4">
               {dict.footer.developersHeading}
-            </h3>
+            </h2>
             <ul className="space-y-2.5 text-sm text-slate-400">
               <li>
                 <Link
@@ -313,9 +313,9 @@ export function Footer({ dict }: FooterProps) {
 
           {/* Column 4: Trust & Legal */}
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200 mb-4">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-200 mb-4">
               {dict.footer.trustHeading}
-            </h3>
+            </h2>
             <ul className="space-y-2.5 text-sm text-slate-400">
               <li>
                 <Link

@@ -302,7 +302,7 @@ export default function ApiDocsPage() {
           </div>
 
           <div className="p-4 rounded-xl bg-carbon-900 border border-slate-800 space-y-2 text-sm text-slate-300 leading-relaxed">
-            <h3 className="text-base font-bold text-white">Universal checkout</h3>
+            <h2 className="text-base font-bold text-white">Universal checkout</h2>
             <p>
               Leave out <code className="font-mono text-emerald-300">network</code>,
               <code className="font-mono text-emerald-300"> currency</code>, or both, and the customer

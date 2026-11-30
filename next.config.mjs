@@ -53,6 +53,10 @@ const securityHeaders = [
 const nextConfig = {
   distDir: isDev ? ".next-dev" : ".next",
   poweredByHeader: false,
+  // Metadata is always in <head>. Streamed metadata lands at the end of the
+  // body for clients Next does not list as bots, and SEO auditors and AI
+  // crawlers that read raw HTML then report the title and description missing.
+  htmlLimitedBots: /.*/,
   reactStrictMode: true,
   async redirects() {
     // ETH is not accepted and its page was removed; old links land on the
