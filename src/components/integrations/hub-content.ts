@@ -183,7 +183,7 @@ export const HUB_DECISIONS: readonly HubDecision[] = [
       { label: "Laravel", href: "/integrations/laravel" },
       { label: "Python", href: "/integrations/python" },
       { label: "Ruby on Rails", href: "/integrations/ruby-on-rails" },
-      { label: "Go", href: "/integrations/go" },
+      { label: "Go (Golang)", href: "/integrations/go" },
       { label: "API reference", href: "/docs" },
     ],
   },

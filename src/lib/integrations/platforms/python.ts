@@ -361,7 +361,7 @@ const entry: IntegrationPageEntry = {
   related: [
     { label: "API reference", href: "/docs" },
     { label: "All integrations", href: "/integrations" },
-    { label: "Go", href: "/integrations/go" },
+    { label: "Go (Golang)", href: "/integrations/go" },
     { label: "HMAC-SHA256 webhook verification guide", href: "/guides/hmac-sha256-webhook-verification-security-guide" },
     { label: "Invoice lifecycle and idempotent checkout", href: "/guides/rest-api-invoice-lifecycle-idempotent-checkout" },
     { label: "Solutions for SaaS", href: "/solutions/saas" },

@@ -781,7 +781,7 @@ export default function ApiDocsPage() {
                       {e.status}
                     </th>
                     <td className="font-mono text-xs text-emerald-300 align-top whitespace-nowrap">
-                      {e.code || <span className="text-slate-500">none</span>}
+                      {e.code || <span className="text-slate-400">none</span>}
                     </td>
                     <td className="text-xs leading-relaxed min-w-[16rem]">
                       <Rich text={e.when} />

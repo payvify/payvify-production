@@ -288,7 +288,7 @@ func main() {
 
 const entry: IntegrationPageEntry = {
   slug: "go",
-  name: "Go",
+  name: "Go (Golang)",
   category: "developer",
   method: "api",
   metaTitle: "Accept Crypto Payments in Go",
