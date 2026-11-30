@@ -177,6 +177,30 @@ export function Footer({ dict }: FooterProps) {
               </li>
               <li>
                 <Link
+                  href="/accept/trx"
+                  className="hover:text-emerald-400 transition-colors"
+                >
+                  Accept TRX (TRON)
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/accept/ltc"
+                  className="hover:text-emerald-400 transition-colors"
+                >
+                  Accept Litecoin (LTC)
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/accept/doge"
+                  className="hover:text-emerald-400 transition-colors"
+                >
+                  Accept Dogecoin (DOGE)
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/networks/solana"
                   className="hover:text-emerald-400 transition-colors"
                 >
@@ -221,6 +245,30 @@ export function Footer({ dict }: FooterProps) {
                   className="hover:text-emerald-400 transition-colors"
                 >
                   BNB Smart Chain (BEP-20)
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/networks/tron"
+                  className="hover:text-emerald-400 transition-colors"
+                >
+                  TRON (TRC-20 USDT)
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/networks/litecoin"
+                  className="hover:text-emerald-400 transition-colors"
+                >
+                  Litecoin Gateway
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/networks/dogecoin"
+                  className="hover:text-emerald-400 transition-colors"
+                >
+                  Dogecoin Gateway
                 </Link>
               </li>
             </ul>

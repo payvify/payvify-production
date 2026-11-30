@@ -142,14 +142,14 @@ export async function GET() {
 
 > Non-custodial multi-chain stablecoin payment gateway and atomic smart contract router engineered for sovereign, No-KYC / No-KYB internet commerce.
 
-Payvify (${SITE_BASE_URL}) routes ERC-20 USDC and USDT payments through immutable \`PayvifyRouter.sol\` smart contracts on Base, Polygon, Arbitrum One, and BNB Smart Chain, alongside native SPL/SOL atomic settlement on Solana and direct BIP-21 UTXO settlement on Bitcoin. Merchants receive ${netMerchantPct}% directly into their own self-custodied wallets while ${activeFee.toFixed(2)}% (${feeBps} bps, capped permanently at 500 bps in Solidity) routes atomically in the same transaction, with zero custody of merchant funds, zero rolling reserves, zero chargebacks, real-time OFAC/AML address screening, and constant-time HMAC-SHA256 signed webhooks. For the complete technical specification, verified contract registry, and full guide/article corpus, read [Complete LLM Knowledge Base (llms-full.txt)](${SITE_BASE_URL}/llms-full.txt).
+Payvify (${SITE_BASE_URL}) routes ERC-20 USDC and USDT payments through immutable \`PayvifyRouter.sol\` smart contracts on Base, Polygon, Arbitrum One, and BNB Smart Chain, alongside native SPL/SOL atomic settlement on Solana, direct BIP-21 UTXO settlement on Bitcoin, Litecoin and Dogecoin, and USDT (TRC-20) and TRX on TRON. On the direct rails (Bitcoin, Litecoin, Dogecoin and TRON) the whole payment goes to the merchant and the fee is added to the merchant's fee balance, which pauses those rails at $5 until it is paid in USDC or USDT. Merchants receive ${netMerchantPct}% directly into their own self-custodied wallets while ${activeFee.toFixed(2)}% (${feeBps} bps, capped permanently at 500 bps in Solidity) routes atomically in the same transaction, with zero custody of merchant funds, zero rolling reserves, zero chargebacks, real-time OFAC/AML address screening, and constant-time HMAC-SHA256 signed webhooks. For the complete technical specification, verified contract registry, and full guide/article corpus, read [Complete LLM Knowledge Base (llms-full.txt)](${SITE_BASE_URL}/llms-full.txt).
 
 ## Core Platform & Documentation
 
 - [Payvify Homepage](${SITE_BASE_URL}/): Overview of non-custodial multi-chain crypto checkout, live ${activeFee.toFixed(2)}% fee calculator, and settlement architecture.
 - [Complete AI & RAG Knowledge Corpus](${SITE_BASE_URL}/llms-full.txt): Self-contained technical specification covering smart contract addresses, REST API v1, webhook verification, and all published guides and research articles.
 - [REST API v1 & Webhook Documentation](${SITE_BASE_URL}/docs): Integration reference for \`POST /api/v1/invoices\`, \`GET /api/v1/invoices/[invoice_id]\`, \`POST /api/verify-payment\`, and HMAC-SHA256 webhook verification.
-- [WooCommerce Crypto Gateway Plugin](${SITE_BASE_URL}/docs/woocommerce): Single-file WordPress WooCommerce gateway (\`payvify-woocommerce.php\`) supporting EVM, Solana, and Bitcoin checkout.
+- [WooCommerce Crypto Gateway Plugin](${SITE_BASE_URL}/docs/woocommerce): Single-file WordPress WooCommerce gateway (\`payvify-woocommerce.php\`) supporting EVM, Solana, Bitcoin, Litecoin, Dogecoin and TRON checkout.
 - [No-KYC / No-KYB & Automated AML Architecture](${SITE_BASE_URL}/no-kyc-compliance): Architectural explanation of non-custodial smart contract routing paired with real-time OFAC and exploit address screening.
 - [Cryptographic & Smart Contract Security](${SITE_BASE_URL}/security): Threat model, \`PayvifyRouter.sol\` invariants, AES-256-GCM vault encryption, replay protection, and Safe Harbor disclosure policy.
 - [Affiliate & Partner Revenue-Share Program](${SITE_BASE_URL}/affiliates): Non-custodial partner program paying a 20% recurring share of settled protocol fees in USDC or USDT.
@@ -171,11 +171,17 @@ Payvify (${SITE_BASE_URL}) routes ERC-20 USDC and USDT payments through immutabl
 - [BNB Smart Chain Payment Gateway (Chain ID 56)](${SITE_BASE_URL}/networks/bnb-chain): \`PayvifyRouter\` at ${routerText("bsc")} settling 18-decimal Binance-Peg USDC and USDT.
 - [Solana Mainnet Payment Gateway](${SITE_BASE_URL}/networks/solana): Sub-second atomic SPL USDC, SPL USDT, and native SOL settlement confirmed in about a second.
 - [Bitcoin Mainnet Payment Gateway](${SITE_BASE_URL}/networks/bitcoin): Direct BIP-21 SegWit (\`bc1q\`) and Taproot (\`bc1p\`) BTC UTXO settlement verified via redundant Esplora indexers.
+- [TRON Payment Gateway (USDT TRC-20 and TRX)](${SITE_BASE_URL}/networks/tron): USDT TRC-20 verified from the Transfer event in the transaction receipt and TRX transfers, counted once the block is solidified (about a minute).
+- [Litecoin Payment Gateway](${SITE_BASE_URL}/networks/litecoin): Native LTC to ltc1, L or M addresses, matched by exact amount and counted after two blocks (about five minutes).
+- [Dogecoin Payment Gateway](${SITE_BASE_URL}/networks/dogecoin): Native DOGE to the merchant's own address, counted after six one-minute blocks.
 - [Accept USDC Payments](${SITE_BASE_URL}/accept/usdc): Multi-chain Circle USDC acceptance across Base, Solana, Polygon, Arbitrum One, and BNB Smart Chain.
 - [Accept USDT Payments](${SITE_BASE_URL}/accept/usdt): Multi-chain Tether USDT acceptance with atomic non-custodial settlement.
 - [Accept EURC Payments](${SITE_BASE_URL}/accept/eurc): Circle's euro stablecoin on Base and Solana; an invoice stated in euros is paid in exactly that many EURC.
 - [Accept Solana (SOL) Payments](${SITE_BASE_URL}/accept/sol): Native SOL checkout with real-time USD conversion and instant wallet settlement.
 - [Accept Bitcoin (BTC) Payments](${SITE_BASE_URL}/accept/btc): Sovereign L1 Bitcoin checkout with zero intermediary custody.
+- [Accept TRX Payments](${SITE_BASE_URL}/accept/trx): Native TRON coin priced at the live rate and credited once the block is final.
+- [Accept Litecoin (LTC) Payments](${SITE_BASE_URL}/accept/ltc): Low-fee UTXO payments straight to the merchant's wallet.
+- [Accept Dogecoin (DOGE) Payments](${SITE_BASE_URL}/accept/doge): Dogecoin priced at the live rate and paid straight to the merchant's wallet.
 
 ## Guides & Technical Resources
 

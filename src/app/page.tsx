@@ -6,14 +6,8 @@ import {
   ArrowRight,
   ArrowUpRight,
   Cpu,
-  QrCode,
-  Webhook,
-  Lock,
-  Layers,
   CheckCircle2,
-  BookOpen,
   Code2,
-  ExternalLink,
   Activity,
   UserCheck,
   Ban,
@@ -30,12 +24,17 @@ import {
   filterLiveBlogPosts,
 } from "@/lib/content-visibility";
 import type { Metadata } from "next";
-import { SUPPORTED_NETWORKS } from "@/lib/chains";
 import { buildPageMetadata } from "@/lib/schema";
 import { FeeCalculator } from "@/components/FeeCalculator";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { JsonLd } from "@/components/JsonLd";
-import { AtomicSplitDiagram } from "@/components/AtomicSplitDiagram";
+import { SettlementReceipt } from "@/components/home/SettlementReceipt";
+import { PaymentJourney } from "@/components/home/PaymentJourney";
+import { MoneyFlowSchematic } from "@/components/home/MoneyFlowSchematic";
+import { CoverageMatrix } from "@/components/home/CoverageMatrix";
+import { DeveloperShowcase } from "@/components/home/DeveloperShowcase";
+import { SecurityControls } from "@/components/home/SecurityControls";
+import { ClosingCta } from "@/components/home/ClosingCta";
 import { ProcessorComparisonMatrix } from "@/components/ProcessorComparisonMatrix";
 import { RevealOnScroll } from "@/components/RevealOnScroll";
 
@@ -45,7 +44,7 @@ export function generateMetadata(): Metadata {
   return buildPageMetadata({
     title: "Payvify: Non-Custodial Crypto Payment Gateway for Merchants",
     description:
-      "Accept USDC, USDT, EURC, SOL, BTC and ETH into your own wallet on Base, Solana, Bitcoin, Polygon, Arbitrum and BNB Chain. No custody, no chargebacks.",
+      "Accept USDC, USDT, BTC, SOL, ETH, TRX, LTC and DOGE straight into your own wallet on 9 networks, from Base and Solana to TRON. No custody, no chargebacks.",
     path: "/",
     keywords: [
       "non-custodial crypto payment gateway",
@@ -59,28 +58,57 @@ export function generateMetadata(): Metadata {
   });
 }
 
-const HOME_FAQS = [
-  {
-    question: "How does Payvify process payments without ever holding merchant funds?",
-    answer:
-      "Payvify routes payments directly from the buyer's wallet to your self-custodied payout addresses: (1) on EVM Layer-2s, PayvifyRouter.sol splits 99.5% to your 0x wallet and 0.5% to the protocol inside one atomic transaction; (2) on Solana, Phantom and Solflare sign a single atomic multi-instruction transfer (~0.4s finality); and (3) on Bitcoin, buyers pay native BTC directly to your SegWit (bc1q) or Taproot (bc1p) wallet via BIP-21 UTXO verification.",
-  },
-  {
-    question: "Can Payvify increase its platform fee above 5% in the future?",
-    answer:
-      "No. PayvifyRouter.sol enforces an immutable constant MAX_FEE_BPS = 500 (5.00% maximum cap) compiled directly into the EVM contract bytecode. Any transaction attempting to set a higher fee reverts unconditionally on-chain.",
-  },
-  {
-    question: "Which blockchains and digital assets are supported out of the box?",
-    answer:
-      "Payvify supports Base Mainnet, Solana Mainnet, Bitcoin Mainnet, Polygon Mainnet, Arbitrum One, and BNB Smart Chain (BSC) across canonical USDC, USDT, native SOL, and native BTC, plus EURC (Circle's euro stablecoin) on Base and Solana.",
-  },
-  {
-    question: "Do customers or merchants need to pass KYC or open custodial accounts?",
-    answer:
-      "Because Payvify is strictly non-custodial orchestration software that never takes possession of user funds, merchants register in under 60 seconds using their payout wallet and Personal Access Key while automated real-time AML screening checks EVM, Solana Base58, and Bitcoin addresses against public sanctions and exploit registries.",
-  },
+const HERO_NETWORKS = [
+  { label: "Base", href: "/networks/base" },
+  { label: "Polygon", href: "/networks/polygon" },
+  { label: "Arbitrum", href: "/networks/arbitrum" },
+  { label: "BNB Chain", href: "/networks/bnb-chain" },
+  { label: "Solana", href: "/networks/solana" },
+  { label: "Bitcoin", href: "/networks/bitcoin" },
+  { label: "Litecoin", href: "/networks/litecoin" },
+  { label: "Dogecoin", href: "/networks/dogecoin" },
+  { label: "TRON", href: "/networks/tron" },
 ];
+
+/** The homepage FAQs, with the fee as it is configured right now. */
+function buildHomeFaqs(feePercent: number) {
+  const fee = Number(feePercent.toFixed(2));
+  const net = Number((100 - feePercent).toFixed(2));
+  return [
+    {
+      question: "How does Payvify process payments without ever holding merchant funds?",
+      answer: `Customers pay from their own wallet straight to your payout address. On Base, Polygon, Arbitrum One and BNB Chain, USDC and USDT pass through PayvifyRouter, a contract that sends ${net}% to you and ${fee}% to Payvify in the same transaction. On Solana the checkout builds one transaction that carries both transfers. On Bitcoin, Litecoin, Dogecoin and TRON the whole payment goes to your address and the ${fee}% is added to your fee balance. At no point does a Payvify account hold your money.`,
+    },
+    {
+      question: "Which payment methods can my customers use?",
+      answer: "USDC, USDT, EURC, SOL, BTC, ETH, POL, BNB, LTC, DOGE and TRX, across Base, Polygon, Arbitrum One, BNB Smart Chain, Solana, Bitcoin, Litecoin, Dogecoin and TRON. You turn on the networks you want and add a payout address for each; your customer chooses from those on the payment page.",
+    },
+    {
+      question: "How does Payvify collect its fee on Bitcoin, Litecoin, Dogecoin and TRON?",
+      answer: `An ordinary wallet can't split one payment on these networks between two recipients, so the whole payment goes to you and the ${fee}% is added to your fee balance, which your dashboard shows at all times. When it reaches $5, payments on these networks, and ETH, POL and BNB sent as native coins, pause until you pay the balance in USDC or USDT. They turn back on as soon as that payment confirms.`,
+    },
+    {
+      question: "When does a payment count as paid?",
+      answer: "Only once it is final on its network: by default 2 or 3 blocks on the EVM networks, a confirmed transaction on Solana, 1 block on Bitcoin, 2 on Litecoin, 6 on Dogecoin and a solidified block on TRON. Payvify also checks the token contract, the exact amount and the receiving address, and refuses a transaction already used for another invoice. Only then does it send the invoice.paid webhook.",
+    },
+    {
+      question: "Can Payvify increase its platform fee above 5% in the future?",
+      answer: "Not on the router. PayvifyRouter.sol has a constant MAX_FEE_BPS = 500 (5.00%) compiled into its bytecode, and any attempt to set a higher fee reverts on-chain.",
+    },
+    {
+      question: "Do customers or merchants need to pass KYC or open custodial accounts?",
+      answer: "No. Payvify is non-custodial software that never takes possession of funds, so merchants sign up in about a minute with a payout wallet and a Personal Access Key, without uploading documents. Payout addresses and paying wallets on every supported network are screened automatically against public sanctions and exploit lists. Merchants remain responsible for the rules that apply to their own business.",
+    },
+    {
+      question: "Can I show my own brand on the payment page?",
+      answer: "Yes. White-label checkout shows your store name, logo and colour instead of Payvify's branding and removes Payvify's ads from the page. It adds 0.5% per payment on top of the standard fee until the store has settled $20,000, and is free from then on.",
+    },
+    {
+      question: "Can I test before taking real payments?",
+      answer: "Yes. Add a Base Sepolia address to your store and create test invoices paid with test tokens. The payment page, the on-chain checks and the webhooks work exactly as they do on mainnet.",
+    },
+  ];
+}
 
 export default async function HomePage() {
   const cookieStore = await cookies();
@@ -117,7 +145,7 @@ export default async function HomePage() {
    const latestPosts = allLivePosts.slice(0, 3);
    const liveArticleCount = allLivePosts.length;
 
-  const networks = Object.values(SUPPORTED_NETWORKS);
+  const homeFaqs = buildHomeFaqs(activeFee);
 
   return (
     <>
@@ -125,7 +153,7 @@ export default async function HomePage() {
         includeSoftwareApp
         feePercent={activeFee}
         breadcrumbs={[{ name: "Home", path: "/" }]}
-        faqs={HOME_FAQS}
+        faqs={homeFaqs}
         howTo={{
           name: "How to Accept Non-Custodial USDC & USDT Payments with Payvify",
           description:
@@ -146,13 +174,13 @@ export default async function HomePage() {
             },
             {
               name: "Receive Instant Direct Wallet Settlement",
-              text: "Funds arrive directly in your wallet within 1-3 seconds as Payvify verifies blocks and dispatches signed webhooks.",
+              text: "The payment goes straight to your wallet; Payvify confirms it on-chain and sends your server a signed invoice.paid webhook.",
             },
           ],
         }}
       />
 
-      <div className="relative overflow-hidden">
+      <div className="relative pv-clip-x">
         {/* Decorative Masked Precision Grid & Ambient Spotlight (strictly aria-hidden) */}
         <div
           aria-hidden="true"
@@ -164,126 +192,66 @@ export default async function HomePage() {
         />
 
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20 space-y-24">
-          {/* HERO SECTION */}
-          <section className="text-center max-w-4xl mx-auto space-y-8">
-            <div className="eyebrow-pill">
-              <ShieldCheck className="w-4 h-4 text-emerald-400" aria-hidden="true" />
-              <span>{dict.hero.badge}</span>
-            </div>
+          {/* HERO: what Payvify does, next to the receipt of a payment it never held */}
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
+            <div className="lg:col-span-7 space-y-7">
+              <p className="pv-kicker">
+                <span className="payvify-status-dot" aria-hidden="true" />
+                <span>{dict.hero.badge}</span>
+              </p>
 
-            <h1 className="text-4xl sm:text-5xl lg:text-[3.65rem] font-extrabold tracking-tight text-slate-50 leading-[1.08]">
-              {dict.hero.title}
-            </h1>
+              <h1 className="pv-display">{dict.hero.title}</h1>
 
-            <p className="text-base sm:text-lg text-slate-300 max-w-3xl mx-auto leading-relaxed">
-              {dict.hero.subtitle}
-            </p>
+              <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-[60ch]">
+                {dict.hero.subtitle}
+              </p>
 
-            <div className="flex flex-wrap items-center justify-center gap-3.5 pt-2">
-              <Link
-                href="/register"
-                className="btn-primary-fintech px-6 py-3.5 rounded-xl text-sm"
-              >
-                <span>{dict.hero.ctaPrimary}</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
-              </Link>
-              <Link
-                href="/docs"
-                className="btn-secondary-fintech px-6 py-3.5 rounded-xl text-sm"
-              >
-                <Code2 className="w-4 h-4 text-emerald-400" aria-hidden="true" />
-                <span>{dict.hero.ctaSecondary}</span>
-              </Link>
-              <Link
-                href="/no-kyc-compliance"
-                className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl text-sm font-semibold bg-carbon-900/80 text-emerald-300 border border-emerald-500/30 hover:border-emerald-400/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] transition-colors"
-              >
-                <ShieldCheck className="w-4 h-4 text-emerald-400" aria-hidden="true" />
-                <span>No-KYC &amp; AML Architecture</span>
-              </Link>
-            </div>
-
-            {/* Supported Chains & Assets Monochrome-to-Hover Strip */}
-            <div className="pt-2 flex flex-wrap items-center justify-center gap-2 text-xs">
-              {[
-                { label: "Base", href: "/networks/base" },
-                { label: "Solana", href: "/networks/solana" },
-                { label: "Bitcoin", href: "/networks/bitcoin" },
-                { label: "Polygon", href: "/networks/polygon" },
-                { label: "Arbitrum One", href: "/networks/arbitrum" },
-                { label: "BNB Chain", href: "/networks/bnb-chain" },
-              ].map((chain) => (
-                <Link
-                  key={chain.href}
-                  href={chain.href}
-                  className="px-3 py-1 rounded-full font-mono text-slate-400 bg-carbon-900/75 border border-white/[0.08] hover:text-emerald-300 hover:border-emerald-500/40 transition-colors"
-                >
-                  {chain.label}
+              <div className="flex flex-wrap items-center gap-3">
+                <Link href="/register" className="btn-primary-fintech px-6 py-3.5 rounded-xl text-sm">
+                  <span>{dict.hero.ctaPrimary}</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Link>
-              ))}
-              <span className="text-slate-600 px-1" aria-hidden="true">
-                /
-              </span>
-              {[
-                { label: "USDC", href: "/accept/usdc" },
-                { label: "USDT", href: "/accept/usdt" },
-                { label: "EURC", href: "/accept/eurc" },
-                { label: "SOL", href: "/accept/sol" },
-                { label: "BTC", href: "/accept/btc" },
-              ].map((asset) => (
-                <Link
-                  key={asset.href}
-                  href={asset.href}
-                  className="px-3 py-1 rounded-full font-mono font-semibold text-slate-300 bg-carbon-900/75 border border-white/[0.08] hover:text-cyan-300 hover:border-cyan-400/45 transition-colors"
-                >
-                  {asset.label}
+                <Link href="/docs" className="btn-secondary-fintech px-6 py-3.5 rounded-xl text-sm">
+                  <Code2 className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+                  <span>{dict.hero.ctaSecondary}</span>
                 </Link>
-              ))}
+              </div>
+
+              <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-300">
+                {[
+                  `${activeFee.toFixed(2)}% per payment, no monthly fee`,
+                  "Sign up without documents",
+                  "Paid straight to your wallet",
+                ].map((fact) => (
+                  <li key={fact} className="inline-flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                    <span>{fact}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <ul aria-label="Supported networks" className="flex flex-wrap gap-1.5 text-xs pt-1">
+                {HERO_NETWORKS.map((n) => (
+                  <li key={n.href}>
+                    <Link
+                      href={n.href}
+                      className="inline-block px-2.5 py-1 rounded-full text-slate-300 bg-carbon-900/75 border border-white/[0.08] hover:text-emerald-300 hover:border-emerald-500/40 transition-colors"
+                    >
+                      {n.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             </div>
 
-            {/* Animated Atomic Split Settlement Visualizer */}
-            <div className="max-w-5xl mx-auto">
-              <AtomicSplitDiagram
-                feePercent={activeFee}
-                labels={dict.heroDiagram}
-              />
-            </div>
-
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-4 text-left">
-              <div className="p-5 rounded-2xl surface-card">
-                <div className="text-2xl sm:text-3xl font-extrabold font-mono tabular-metric text-emerald-400">
-                  {activeFee.toFixed(2)}%
-                </div>
-                <div className="text-xs text-slate-400 mt-1">
-                  {dict.hero.statFeeLabel}
-                </div>
-              </div>
-              <div className="p-5 rounded-2xl surface-card">
-                <div className="text-2xl sm:text-3xl font-extrabold font-mono tabular-metric text-white">
-                  0.00%
-                </div>
-                <div className="text-xs text-slate-400 mt-1">
-                  {dict.hero.statCustodyLabel}
-                </div>
-              </div>
-              <div className="p-5 rounded-2xl surface-card">
-                <div className="text-2xl sm:text-3xl font-extrabold font-mono tabular-metric text-cyan-400">
-                  ~2 sec
-                </div>
-                <div className="text-xs text-slate-400 mt-1">
-                  {dict.hero.statFinalityLabel}
-                </div>
-              </div>
-              <div className="p-5 rounded-2xl surface-card">
-                <div className="text-2xl sm:text-3xl font-extrabold font-mono tabular-metric text-white">
-                  Zero
-                </div>
-                <div className="text-xs text-slate-400 mt-1">
-                  {dict.hero.statChargebackLabel}
-                </div>
-              </div>
+            <div className="lg:col-span-5">
+              <SettlementReceipt feePercent={activeFee} />
             </div>
           </section>
+
+          <PaymentJourney />
+
+          <MoneyFlowSchematic feePercent={activeFee} />
 
           {/* ASYMMETRIC 2026 NEO-FINTECH BENTO GRID */}
           <RevealOnScroll as="section" className="cv-auto space-y-8 scroll-mt-24">
@@ -523,290 +491,32 @@ export default async function HomePage() {
             </div>
           </RevealOnScroll>
 
-        {/* FIRST-PRINCIPLES MULTI-CHAIN SETTLEMENT ARCHITECTURE + PROCESSOR MATRIX */}
-        <RevealOnScroll as="section" className="cv-auto space-y-10 scroll-mt-24">
-          <div id="architecture" className="max-w-3xl scroll-mt-24">
-            <div className="text-xs font-mono uppercase tracking-widest text-emerald-400 mb-2">
-              {dict.processorMatrix.archEyebrow}
-            </div>
-            <h2 className="text-3xl font-bold tracking-tight text-white">
-              {dict.processorMatrix.archHeading}
-            </h2>
-            <p className="text-sm sm:text-base text-slate-400 mt-3 leading-relaxed">
-              {dict.processorMatrix.archSubheading}
-            </p>
-          </div>
+        {/* NETWORKS, COINS AND HOW EACH ONE SETTLES */}
+        <CoverageMatrix />
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-7 rounded-2xl bg-carbon-900 border border-emerald-500/35 space-y-5 payvify-spotlight-card">
-              <div className="flex items-center justify-between">
-                <div className="w-11 h-11 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
-                  <Cpu className="w-5 h-5 text-emerald-400" aria-hidden="true" />
-                </div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                  EVM Router + Solana Atomic
-                </span>
-              </div>
-              <h3 className="text-xl font-bold text-white">
-                1. Atomic Smart Contract &amp; Multi-Instruction Split
-              </h3>
-              <p className="text-sm text-slate-300 leading-relaxed">
-                On EVM Layer-2s (<code className="text-emerald-300 font-mono">PayvifyRouter.sol</code>) and Solana Mainnet (2-instruction Phantom/Solflare transactions),{" "}
-                <strong>{(100 - activeFee).toFixed(2)}%</strong> transfers straight to your self-custodied treasury and{" "}
-                <strong>{activeFee.toFixed(2)}%</strong> routes to the protocol inside a single atomic block or ~0.4s slot.
-              </p>
-              <ul className="space-y-2 text-xs text-slate-300 pt-2 border-t border-slate-800">
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                  <span>OpenZeppelin ReentrancyGuard + SafeERC20 &amp; canonical SPL mint verification</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                  <span>Immutable MAX_FEE_BPS = 500 (5.00% hardcoded Solidity ceiling)</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                  <span>Replay-protected per invoice digest &amp; Base58 signature</span>
-                </li>
-              </ul>
-            </div>
-
-            <div className="p-7 rounded-2xl bg-carbon-900 border border-slate-800 space-y-5 payvify-spotlight-card">
-              <div className="flex items-center justify-between">
-                <div className="w-11 h-11 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center">
-                  <QrCode className="w-5 h-5 text-sky-400" aria-hidden="true" />
-                </div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30">
-                  Bitcoin UTXO + Direct P2P QR
-                </span>
-              </div>
-              <h3 className="text-xl font-bold text-white">
-                2. Direct Bitcoin UTXO &amp; Universal P2P Settlement
-              </h3>
-              <p className="text-sm text-slate-300 leading-relaxed">
-                Accept native Layer-1 Bitcoin via BIP-21 QR codes straight to your SegWit (<code className="text-sky-300 font-mono">bc1q</code>) or Taproot (<code className="text-sky-300 font-mono">bc1p</code>) wallet with 546-satoshi dust protection, plus deterministic 4-decimal P2P QR transfers for mobile and exchange senders.
-              </p>
-              <ul className="space-y-2 text-xs text-slate-300 pt-2 border-t border-slate-800">
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
-                  <span>Redundant Esplora BTC verification (mempool.space + blockstream.info)</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
-                  <span>Instant mempool (0/1) detection &amp; live ERC-20 / SPL indexing</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
-                  <span>Zero smart contract deployment or full-node VPS required</span>
-                </li>
-              </ul>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-2">
-            <div className="p-5 rounded-xl bg-carbon-900/60 border border-slate-800/80">
-              <Webhook className="w-5 h-5 text-emerald-400 mb-3" aria-hidden="true" />
-              <h4 className="text-sm font-bold text-white mb-1">
-                HMAC-SHA256 Signed Webhooks
-              </h4>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                Every settled EVM, Solana, or Bitcoin invoice dispatches a signed JSON POST event (<code className="font-mono">X-Payvify-Signature</code>) with full HTTP status logging and one-click replay.
-              </p>
-            </div>
-            <div className="p-5 rounded-xl bg-carbon-900/60 border border-slate-800/80">
-              <Lock className="w-5 h-5 text-emerald-400 mb-3" aria-hidden="true" />
-              <h4 className="text-sm font-bold text-white mb-1">
-                AES-256-GCM &amp; 2FA Wallet Locks
-              </h4>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                API keys and webhook secrets are encrypted at rest via AES-256-GCM, and multi-chain payout wallet updates require fresh 6-digit OTP confirmation.
-              </p>
-            </div>
-            <div className="p-5 rounded-xl bg-carbon-900/60 border border-slate-800/80">
-              <Layers className="w-5 h-5 text-emerald-400 mb-3" aria-hidden="true" />
-              <h4 className="text-sm font-bold text-white mb-1">
-                Drop-In WooCommerce Plugin
-              </h4>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                Download our single-file <code className="font-mono">payvify-woocommerce.php</code> gateway at{" "}
-                 <Link href="/docs/woocommerce" className="text-emerald-400 underline">
-                   /docs/woocommerce
-                 </Link>{" "}
-                 and enable multi-chain crypto checkout on WordPress in minutes.
-               </p>
-             </div>
-           </div>
-
-          {/* Researched 2026 Multi-Processor Comparison Matrix */}
-          <ProcessorComparisonMatrix
-            dict={dict}
-            activeFeePercent={activeFee}
-          />
+        {/* PAYVIFY AGAINST OTHER WAYS TO GET PAID */}
+        <RevealOnScroll className="cv-auto scroll-mt-24">
+          <ProcessorComparisonMatrix dict={dict} activeFeePercent={activeFee} />
         </RevealOnScroll>
-
-        {/* SUPPORTED NETWORKS & STABLECOINS MATRIX */}
-        <section className="cv-auto space-y-6">
-          <div>
-            <div className="text-xs font-mono uppercase tracking-widest text-emerald-400 mb-2">
-              Canonical Multi-Chain Whitelist
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              Supported Networks &amp; Verified Asset Contracts
-            </h2>
-          </div>
-
-          <div
-            tabIndex={0}
-            role="region"
-            aria-label="Supported Networks and Verified Asset Contracts"
-            className="table-wrapper"
-          >
-            <table className="responsive-stack">
-              <thead>
-                <tr>
-                  <th>Network</th>
-                  <th>Chain / Network ID</th>
-                  <th>USDC / Primary Asset</th>
-                  <th>USDT / Secondary Asset</th>
-                  <th>Decimals</th>
-                  <th>Avg Gas / Fee</th>
-                </tr>
-              </thead>
-              <tbody>
-                {networks.map((net) => (
-                  <tr key={net.key}>
-                    <th scope="row">
-                      <div className="flex items-center gap-2">
-                        <span>{net.name}</span>
-                        {net.isTestnet && (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                            TESTNET
-                          </span>
-                        )}
-                      </div>
-                    </th>
-                    <td data-label="Chain ID" className="font-mono text-xs">
-                      {net.chainId}
-                    </td>
-                    <td data-label="USDC / Primary" className="font-mono text-xs">
-                      <a
-                        href={`${net.explorerUrl}/token/${net.tokens.USDC.address}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300"
-                      >
-                        {net.tokens.USDC.address.slice(0, 10)}...
-                        {net.tokens.USDC.address.slice(-6)}
-                        <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                      </a>
-                    </td>
-                    <td data-label="USDT / Secondary" className="font-mono text-xs">
-                      <a
-                        href={`${net.explorerUrl}/token/${net.tokens.USDT.address}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300"
-                      >
-                        {net.tokens.USDT.address.slice(0, 10)}...
-                        {net.tokens.USDT.address.slice(-6)}
-                        <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                      </a>
-                    </td>
-                    <td data-label="Decimals" className="font-mono text-xs">
-                      {net.tokens.USDC.decimals}
-                    </td>
-                    <td data-label="Avg Gas" className="font-mono text-xs text-emerald-300">
-                      {net.avgGasUsd}
-                    </td>
-                  </tr>
-                ))}
-                <tr>
-                  <th scope="row">
-                    <Link
-                      href="/networks/solana"
-                      className="text-emerald-400 hover:underline"
-                    >
-                      Solana Mainnet
-                    </Link>
-                  </th>
-                  <td data-label="Chain ID" className="font-mono text-xs">
-                    Mainnet-Beta
-                  </td>
-                  <td data-label="USDC / Primary" className="font-mono text-xs">
-                    <a
-                      href="https://solscan.io/token/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300"
-                    >
-                      EPjFWdd5...yTDt1v (SPL USDC)
-                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                    </a>
-                  </td>
-                  <td data-label="USDT / Secondary" className="font-mono text-xs">
-                    <a
-                      href="https://solscan.io/token/Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300"
-                    >
-                      Es9vMFrz...BenwNYB + SOL
-                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                    </a>
-                  </td>
-                  <td data-label="Decimals" className="font-mono text-xs">
-                    6 / 9
-                  </td>
-                  <td data-label="Avg Gas" className="font-mono text-xs text-emerald-300">
-                    ~$0.0005
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">
-                    <Link
-                      href="/networks/bitcoin"
-                      className="text-emerald-400 hover:underline"
-                    >
-                      Bitcoin Mainnet
-                    </Link>
-                  </th>
-                  <td data-label="Chain ID" className="font-mono text-xs">
-                    Bitcoin L1 (UTXO)
-                  </td>
-                  <td data-label="USDC / Primary" className="font-mono text-xs text-amber-300">
-                    Native BTC (BIP-21 URI)
-                  </td>
-                  <td data-label="USDT / Secondary" className="font-mono text-xs text-slate-300">
-                    SegWit bc1q · Taproot bc1p
-                  </td>
-                  <td data-label="Decimals" className="font-mono text-xs">
-                    8 (Sats)
-                  </td>
-                  <td data-label="Avg Gas" className="font-mono text-xs text-emerald-300">
-                    ~$0.80 - $2.50
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
 
         {/* INTERACTIVE 0.5% FEE & SAVINGS CALCULATOR */}
         <div id="calculator" className="scroll-mt-24">
           <FeeCalculator dict={dict} platformFeePercent={activeFee} />
         </div>
 
+        <DeveloperShowcase />
+
+        <SecurityControls />
+
         {/* RESEARCH & TECHNICAL BLOG PREVIEW */}
         <section className="cv-auto space-y-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-            <div>
-              <div className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-widest text-emerald-400 mb-2">
-                <BookOpen className="w-3.5 h-3.5" />
-                <span>Engineering & Cryptographic Research</span>
-              </div>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-                Deep-Dive Architecture & Integration Guides
-              </h2>
+            <div className="max-w-3xl">
+              <h2 className="pv-h2">Guides and research from the team</h2>
+              <p className="pv-lead">
+                How the router works, how to reconcile crypto revenue, how each network settles, and
+                what we learned building a gateway that never holds funds.
+              </p>
             </div>
             <Link
               href="/blog"
@@ -863,10 +573,12 @@ export default async function HomePage() {
         {/* HOMEPAGE FAQ ACCORDION */}
         <div className="max-w-4xl mx-auto">
           <FaqAccordion
-            title="Non-Custodial Gateway Architecture FAQs"
-            items={HOME_FAQS}
+            title="Questions merchants ask before switching"
+            items={homeFaqs}
           />
         </div>
+
+        <ClosingCta feePercent={activeFee} />
         </div>
       </div>
     </>

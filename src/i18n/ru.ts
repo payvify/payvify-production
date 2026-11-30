@@ -50,10 +50,10 @@ export const ru: TranslationDictionary = {
     networkGasLabel: "Газ сети",
   },
   hero: {
-    badge: "100% Некастодиальная Мультичейн Инфраструктура (EVM · Solana · Bitcoin)",
+    badge: "Некастодиальный криптоплатежный шлюз для мерчантов",
     title: "Принимайте USDC, USDT, SOL и BTC по всему миру без посредников под 0.5%",
     subtitle:
-      "Атомарная маршрутизация платежей напрямую с кошелька покупателя на ваш кошелек в сетях Base, Solana, Bitcoin, Polygon, Arbitrum и BNB Smart Chain. Без чарджбэков, заморозок и кастодиальных рисков.",
+      "Атомарная маршрутизация платежей напрямую с кошелька покупателя на ваш кошелек в сетях Base, Solana, Bitcoin, TRON, Polygon, Arbitrum, BNB Smart Chain, Litecoin и Dogecoin. Без чарджбэков, заморозок и кастодиальных рисков.",
     ctaPrimary: "Создать Аккаунт Мерчанта",
     ctaSecondary: "Изучить REST API и Вебхуки",
     statFeeLabel: "Фиксированная комиссия (лимит 5% в смарт-контракте)",

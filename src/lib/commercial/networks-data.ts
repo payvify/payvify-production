@@ -1,6 +1,6 @@
 export interface NetworkPageEntry {
-  slug: "base" | "polygon" | "arbitrum" | "bnb-chain" | "solana" | "bitcoin";
-  internalChainKey: "base" | "polygon" | "arbitrum" | "bsc" | "solana" | "bitcoin";
+  slug: "base" | "polygon" | "arbitrum" | "bnb-chain" | "solana" | "bitcoin" | "tron" | "litecoin" | "dogecoin";
+  internalChainKey: "base" | "polygon" | "arbitrum" | "bsc" | "solana" | "bitcoin" | "tron" | "litecoin" | "dogecoin";
   name: string;
   badge: string;
   heroTitle: string;
@@ -171,7 +171,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
     metaTitle:
       "Arbitrum Crypto Payment Gateway | Accept USDC & USDT With 0.5% Fee",
     metaDescription:
-      "Accept native USDC and USDT0 on Arbitrum One (Chain ID 42161) with ultra-fast Nitro execution, non-custodial smart contract routing, and Safe multisig payouts.",
+      "Accept native USDC and USDT0 on Arbitrum One (Chain ID 42161) with fast Nitro execution, non-custodial contract routing and Safe multisig payouts.",
     heroSubtitle:
       "Home to the deepest Layer-2 stablecoin and DeFi liquidity in Ethereum, Arbitrum One delivers sub-second sequencer responsiveness and institutional-grade B2B treasury settlement.",
     specs: {
@@ -235,7 +235,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
     metaTitle:
       "BNB Smart Chain (BSC / BEP-20) Crypto Payment Gateway | 0.5% Fee, No KYC",
     metaDescription:
-      "Accept BEP-20 USDT and USDC on BNB Smart Chain (Chain ID 56) with 18-decimal precision, 3-second blocks, non-custodial wallet settlement, and WooCommerce plugin.",
+      "Accept BEP-20 USDT and USDC on BNB Smart Chain (Chain ID 56) with 18-decimal precision, fast blocks, non-custodial settlement and a WooCommerce plugin.",
     heroSubtitle:
       "BNB Smart Chain powers massive daily retail and B2B stablecoin volume across Asia, MENA, Latin America, and Eastern Europe. Accept BEP-20 USDT and USDC directly into your own wallet at a flat 0.5% fee.",
     specs: {
@@ -299,7 +299,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
     metaTitle:
       "Solana Crypto Payment Gateway (USDC, USDT & SOL) | 0.5% Non-Custodial",
     metaDescription:
-      "Accept canonical SPL USDC, SPL USDT, and native SOL on Solana Mainnet with ~0.4s confirmation, ~$0.0005 network fees, Phantom/Solflare atomic splits, and zero custody.",
+      "Accept SPL USDC, SPL USDT and native SOL on Solana with ~0.4s confirmation, ~$0.0005 network fees, one-transaction Phantom and Solflare splits, no custody.",
     heroSubtitle:
       "Solana processes thousands of parallel transactions per second with ~400ms slot times and ~$0.0005 buyer fees. Payvify bundles 99.5% merchant payout and 0.5% protocol routing into a single atomic Solana transaction—with zero intermediate custody.",
     specs: {
@@ -370,7 +370,7 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
     metaTitle:
       "Non-Custodial Bitcoin (BTC) Payment Gateway | Direct Wallet UTXO & No KYC",
     metaDescription:
-      "Accept native Bitcoin (BTC) directly into your SegWit (bc1q) or Taproot (bc1p) cold wallet with BIP-21 QR checkout, redundant Esplora verification, and zero custody.",
+      "Accept native Bitcoin (BTC) into your own SegWit (bc1q) or Taproot (bc1p) wallet with BIP-21 QR checkout, redundant Esplora verification and zero custody.",
     heroSubtitle:
       "Accept the world's largest decentralized monetary asset directly into your own hardware wallet or multisig vault. Payvify indexes Bitcoin UTXO outputs in real time across redundant Esplora providers without ever touching your private keys.",
     specs: {
@@ -427,6 +427,168 @@ export const NETWORKS_COMMERCIAL_DATA: Record<
         question: "Does Payvify require KYC/KYB to accept native Bitcoin?",
         answer:
           "No. Payvify never holds or forwards your BTC—buyers pay your Bitcoin address directly on-chain while input prevout addresses are screened automatically for sanctions hygiene.",
+      },
+    ],
+  },
+  tron: {
+    slug: "tron",
+    internalChainKey: "tron",
+    name: "TRON Mainnet",
+    badge: "The Largest USDT Network · TRC-20 Tether and Native TRX",
+    heroTitle: "TRON Payment Gateway: Accept USDT (TRC-20) and TRX Straight to Your Wallet",
+    metaTitle: "TRON (TRC-20) Crypto Payment Gateway for USDT and TRX",
+    metaDescription: "Accept USDT TRC-20 and TRX on TRON directly into your own wallet. Payments count once their block is final, with a flat 0.5% fee and no custody.",
+    heroSubtitle: "More USDT moves on TRON than on any other network, and it is the network most exchanges and customers in emerging markets withdraw to. Payvify verifies each TRC-20 transfer from its on-chain receipt and credits the invoice once the block is solidified, about a minute after the payment is sent.",
+    specs: {
+      chainId: 728126428,
+      chainIdLabel: "Chain ID",
+      avgBlockTime: "~3 seconds",
+      avgGasFee: "~$1–4 per USDT transfer, TRX often free",
+      confirmationsRequired: 1,
+      finalityLabel: "Solidified block (~1 minute)",
+      supportedTokens: [
+        "USDT (TRC-20)",
+        "TRX (native)",
+      ],
+      explorerUrl: "https://tronscan.org",
+      architectureType: "Delegated Proof-of-Stake · Account model with TRC-20 tokens",
+    },
+    rpcReliabilityNote: "Payvify reads TRON through free public APIs with no key: the wallet and walletsolidity HTTP APIs (PublicNode first, TronGrid second) for receipts, and TRON's EVM-style JSON-RPC for finding USDT transfers to a store's address. A USDT payment is read from the Transfer event in the receipt, never from the call data, so a transfer that ran out of energy can never be mistaken for a payment.",
+    idealUseCases: [
+      {
+        title: "Customers who hold USDT on exchanges",
+        description: "Binance, OKX, Bybit and most exchanges withdraw USDT on TRON by default. Accepting TRC-20 lets these customers pay without moving funds to another network first.",
+      },
+      {
+        title: "Emerging-market and cross-border sales",
+        description: "Where cards are declined or international transfers are slow, USDT on TRON is often the payment method customers already use. The invoice is in dollars and settles in about a minute.",
+      },
+      {
+        title: "Digital services, hosting and subscriptions",
+        description: "Each invoice gets its own exact amount, so a store can take many TRON payments to one address and every payment is matched to the right order automatically.",
+      },
+    ],
+    faqs: [
+      {
+        question: "How does Payvify know a TRON payment is final?",
+        answer: "A TRON payment is counted only once its block is solidified, which TRON's walletsolidity API reports about a minute after inclusion. A solidified block cannot be reorganised, so a payment marked paid stays paid.",
+      },
+      {
+        question: "Do customers need to paste a transaction ID?",
+        answer: "Not for USDT: Payvify finds the transfer to your address by its exact amount. For TRX, and for any payment you want checked at once, the customer can paste the 64-character transaction ID on the checkout page.",
+      },
+      {
+        question: "How is the 0.5% fee collected on TRON?",
+        answer: "A TRON wallet pays one recipient per transfer, so the whole payment goes to your address and the 0.5% is added to your Payvify fee balance. When the balance reaches $5, TRON payments pause until you pay it in USDC or USDT.",
+      },
+      {
+        question: "Which TRON address can I use?",
+        answer: "Any TRON account address (34 characters, starting with T). Payvify checks its checksum when you save it, so a mistyped address is refused instead of receiving your customers' payments.",
+      },
+    ],
+  },
+  litecoin: {
+    slug: "litecoin",
+    internalChainKey: "litecoin",
+    name: "Litecoin Mainnet",
+    badge: "Fast, Low-Fee UTXO Payments · Native LTC",
+    heroTitle: "Litecoin Payment Gateway: Accept LTC Straight to Your Wallet",
+    metaTitle: "Litecoin (LTC) Payment Gateway with No Custody",
+    metaDescription: "Accept Litecoin directly into your own LTC wallet. Each payment is matched by its exact amount and counted after two blocks, about five minutes. 0.5% fee.",
+    heroSubtitle: "Litecoin keeps Bitcoin's model with blocks every two and a half minutes and fees of about a cent. Payvify prices each invoice in LTC at the live rate, finds the payment to your address by its exact amount and counts it after two confirmations.",
+    specs: {
+      chainId: "Litecoin L1",
+      chainIdLabel: "Network Layer",
+      avgBlockTime: "~2.5 minutes",
+      avgGasFee: "~$0.01",
+      confirmationsRequired: 2,
+      finalityLabel: "2 blocks (~5 minutes, configurable)",
+      supportedTokens: [
+        "Native LTC (ltc1 SegWit)",
+        "Legacy L... and P2SH M...",
+      ],
+      explorerUrl: "https://litecoinspace.org",
+      architectureType: "Scrypt Proof-of-Work · UTXO model",
+    },
+    rpcReliabilityNote: "Payvify verifies Litecoin through Litecoin Space, which runs the same open-source Esplora API as mempool.space. Payments are matched by the exact litoshi amount sent to your address, confirmations are counted from the chain tip, and the sending addresses are screened against sanctions lists.",
+    idealUseCases: [
+      {
+        title: "Low-fee payments from crypto-native customers",
+        description: "LTC costs about a cent to send, which makes it practical for small orders that Bitcoin fees would make expensive.",
+      },
+      {
+        title: "Digital goods with fast delivery",
+        description: "Two blocks take about five minutes, so licences and downloads can be delivered shortly after payment.",
+      },
+      {
+        title: "An alternative for Bitcoin holders",
+        description: "Customers who keep a mix of coins can pay in LTC from the same wallets they use for Bitcoin.",
+      },
+    ],
+    faqs: [
+      {
+        question: "Which Litecoin addresses does Payvify accept?",
+        answer: "SegWit addresses starting with ltc1, and legacy addresses starting with L or M. Old 3... addresses are refused because they are also valid Bitcoin addresses, and a Bitcoin address pasted by mistake would lose the payment.",
+      },
+      {
+        question: "How many confirmations does a Litecoin payment need?",
+        answer: "Two by default, about five minutes. The platform operator can set a different number in the admin.",
+      },
+      {
+        question: "How is the 0.5% fee collected on Litecoin?",
+        answer: "The full payment goes to your address and the 0.5% is added to your fee balance, as for Bitcoin. Litecoin payments pause if the balance reaches $5 and resume as soon as it is paid.",
+      },
+    ],
+  },
+  dogecoin: {
+    slug: "dogecoin",
+    internalChainKey: "dogecoin",
+    name: "Dogecoin Mainnet",
+    badge: "One-Minute Blocks · Native DOGE",
+    heroTitle: "Dogecoin Payment Gateway: Accept DOGE Straight to Your Wallet",
+    metaTitle: "Dogecoin (DOGE) Payment Gateway with No Custody",
+    metaDescription: "Accept Dogecoin directly into your own DOGE wallet, priced at the live rate and counted after six one-minute blocks. 0.5% fee, no custody, no chargebacks.",
+    heroSubtitle: "Dogecoin has one of the largest communities of everyday crypto spenders. Payvify prices each invoice in DOGE at the live rate, matches the payment to your address and counts it after six one-minute blocks.",
+    specs: {
+      chainId: "Dogecoin L1",
+      chainIdLabel: "Network Layer",
+      avgBlockTime: "~1 minute",
+      avgGasFee: "~$0.01",
+      confirmationsRequired: 6,
+      finalityLabel: "6 blocks (~6 minutes, configurable)",
+      supportedTokens: [
+        "Native DOGE (D... and A.../9... addresses)",
+      ],
+      explorerUrl: "https://dogechain.com",
+      architectureType: "Scrypt Proof-of-Work (merge-mined with Litecoin) · UTXO model",
+    },
+    rpcReliabilityNote: "Payvify verifies Dogecoin through dogechain.com's free API, converting each answer to exact koinu amounts without floating point. Address searches are limited to one every fifteen seconds per invoice to stay within the API's limits; a pasted transaction ID is checked at once.",
+    idealUseCases: [
+      {
+        title: "Community and creator sales",
+        description: "Accept the coin your audience already holds, at a fee of about a cent per payment.",
+      },
+      {
+        title: "Small online orders",
+        description: "Low network fees make DOGE practical for purchases of a few dollars.",
+      },
+      {
+        title: "Tips and donations",
+        description: "Pair Dogecoin with your public payment page to receive tips of any size.",
+      },
+    ],
+    faqs: [
+      {
+        question: "How long does a Dogecoin payment take to count?",
+        answer: "Six blocks by default, about six minutes. The operator can change the number in the admin.",
+      },
+      {
+        question: "Is the DOGE amount fixed when the invoice is created?",
+        answer: "Yes. The dollar amount is converted to DOGE at the live market rate when the customer chooses Dogecoin, and the customer sends exactly that amount.",
+      },
+      {
+        question: "How is the 0.5% fee collected on Dogecoin?",
+        answer: "It is added to your fee balance, as for Bitcoin and Litecoin; the payment itself goes in full to your address.",
       },
     ],
   },

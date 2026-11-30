@@ -9,7 +9,7 @@ export interface SupportedAssetNetworkRow {
 }
 
 export interface AcceptTokenEntry {
-  slug: "usdc" | "usdt" | "eurc" | "sol" | "btc";
+  slug: "usdc" | "usdt" | "eurc" | "sol" | "btc" | "trx" | "ltc" | "doge";
   symbol: string;
   name: string;
   badge: string;
@@ -43,7 +43,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
     metaTitle:
       "Accept USDC Payments (0.5% Fee) | Non-Custodial Merchant Gateway — No KYC",
     metaDescription:
-      "Accept native Circle USDC on Base, Solana, Polygon, Arbitrum One, and BNB Smart Chain with 0.5% atomic settlement, zero custody, zero chargebacks, and instant payout.",
+      "Accept native Circle USDC on Base, Solana, Polygon, Arbitrum One and BNB Smart Chain with a 0.5% on-chain split, zero custody and zero chargebacks.",
     heroSubtitle:
       "Settle digital US dollars directly from customer Web3 or mobile wallets into your own hardware wallet or Safe multisig in ~2 seconds. Zero rolling reserves, zero FX spread, and zero custodial freezes.",
     pegAndVolatilityProfile:
@@ -148,7 +148,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
     metaTitle:
       "Accept USDT (Tether) Payments | 0.5% Non-Custodial Crypto Gateway — No KYC",
     metaDescription:
-      "Accept USDT across BNB Smart Chain, Solana, Polygon, Arbitrum One, and Base with 0.5% non-custodial atomic settlement, HMAC webhooks, and WooCommerce plugin.",
+      "Accept USDT on TRON (TRC-20), BNB Smart Chain, Solana, Polygon, Arbitrum One and Base, straight to your wallet, with a flat 0.5% fee and signed webhooks.",
     heroSubtitle:
       "Tap into over $120B+ of global Tether liquidity across Latin America, Europe, MENA, and APAC. Accept instant USDT checkout without card FX markups, cross-border rejections, or custodial holding pools.",
     pegAndVolatilityProfile:
@@ -217,6 +217,15 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
         finality: "~2 sec",
         avgGas: "<$0.005",
         contractNote: "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2 (Base USDT)",
+      },
+      {
+        network: "TRON Mainnet",
+        chainSlug: "tron",
+        chainId: 728126428,
+        decimals: 6,
+        finality: "Solidified (~1 minute)",
+        avgGas: "~$1–4 (energy)",
+        contractNote: "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t (TRC-20 USDT, verified from the Transfer event)",
       },
     ],
     sampleMonthlyVolumeUsd: 40000,
@@ -331,7 +340,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
     metaTitle:
       "Accept Solana (SOL) Payments | 0.5% Non-Custodial Gateway — No KYC",
     metaDescription:
-      "Accept native SOL and SPL USDC/USDT on Solana Mainnet with ~0.4s confirmation, ~$0.0005 buyer fees, Phantom/Solflare 1-click atomic splits, and zero custody.",
+      "Accept native SOL and SPL USDC/USDT on Solana with ~0.4s confirmation, ~$0.0005 buyer fees, one-click Phantom and Solflare splits and zero custody.",
     heroSubtitle:
       "Settle native SOL (9 decimals / lamports) directly into your self-custodied Base58 wallet or Squads multisig in ~400 milliseconds. Buyers pay ~$0.0005 in network fees and complete checkout in one Phantom or Solflare click.",
     pegAndVolatilityProfile:
@@ -400,7 +409,7 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
     metaTitle:
       "Accept Bitcoin (BTC) Payments | Non-Custodial Direct UTXO Gateway — No KYC",
     metaDescription:
-      "Accept native Bitcoin (BTC) directly into your SegWit (bc1q) or Taproot (bc1p) cold storage wallet with BIP-21 QR codes, redundant Esplora verification, and zero custody.",
+      "Accept native Bitcoin (BTC) into your own SegWit (bc1q) or Taproot (bc1p) cold storage wallet with BIP-21 QR codes, Esplora verification and zero custody.",
     heroSubtitle:
       "Receive native Layer-1 Bitcoin (1 BTC = 100,000,000 satoshis) straight into your own hardware wallet without third-party custodians, KYB underwriting queues, or withdrawal thresholds.",
     pegAndVolatilityProfile:
@@ -456,6 +465,165 @@ export const ACCEPT_TOKENS_DATA: Record<AcceptTokenEntry["slug"], AcceptTokenEnt
         question: "Can a Bitcoin payment ever be reversed via a credit card-style chargeback?",
         answer:
           "No. Confirmed Bitcoin Proof-of-Work blocks are thermodynamically irreversible, eliminating friendly fraud and $15–$25 processor dispute penalties.",
+      },
+    ],
+  },
+  trx: {
+    slug: "trx",
+    symbol: "TRX",
+    name: "TRON",
+    badge: "Native Coin of the TRON Network",
+    heroTitle: "Accept TRX Payments Straight to Your TRON Wallet",
+    metaTitle: "Accept TRX (TRON) Payments with No Custody",
+    metaDescription: "Accept TRX directly into your own TRON wallet. Invoices are priced at the live rate and paid once the block is final, about a minute. Flat 0.5% fee.",
+    heroSubtitle: "TRX is the native coin of TRON, the network that carries most of the world's USDT. Payvify converts your dollar invoice to TRX at the live rate and credits it once the transfer's block is solidified.",
+    pegAndVolatilityProfile: "Market-priced coin. The dollar amount is converted to TRX (6 decimals, in sun) at the live rate when the customer chooses it; the customer sends exactly that amount.",
+    settlementSpeed: "~3 second blocks · final in ~1 minute",
+    typicalGasRange: "Free with bandwidth, otherwise ~0.27 TRX",
+    whyMerchantsChoose: [
+      {
+        title: "Paid straight to your TRON address",
+        description: "No balance is held for you: the TRX arrives in your own wallet, which you can also use for USDT TRC-20.",
+      },
+      {
+        title: "Final in about a minute",
+        description: "A TRON block is solidified about a minute after the transfer; Payvify credits the invoice then, so it can never be reversed.",
+      },
+      {
+        title: "Matched by exact amount or transaction ID",
+        description: "Each invoice has its own amount; the customer can also paste the transaction ID for an immediate check.",
+      },
+    ],
+    supportedNetworks: [
+      {
+        network: "TRON Mainnet",
+        chainSlug: "tron",
+        chainId: 728126428,
+        decimals: 6,
+        finality: "Solidified (~1 minute)",
+        avgGas: "Free with bandwidth",
+        contractNote: "Native TRX (TransferContract), any T... account address",
+      },
+    ],
+    sampleMonthlyVolumeUsd: 20000,
+    faqs: [
+      {
+        question: "What does a TRX payment cost the customer?",
+        answer: "A plain TRX transfer is free when the sending account has bandwidth, which every account receives daily, and otherwise costs a fraction of a TRX.",
+      },
+      {
+        question: "How is the 0.5% fee collected?",
+        answer: "The whole payment goes to your address and the 0.5% is added to your Payvify fee balance; TRON payments pause if the balance reaches $5.",
+      },
+      {
+        question: "Can I accept USDT and TRX on the same address?",
+        answer: "Yes. Your TRON payout address receives both, and the customer chooses which to pay with on the checkout page.",
+      },
+    ],
+  },
+  ltc: {
+    slug: "ltc",
+    symbol: "LTC",
+    name: "Litecoin",
+    badge: "Fast UTXO Payments with Cent-Level Fees",
+    heroTitle: "Accept Litecoin (LTC) Payments Straight to Your Wallet",
+    metaTitle: "Accept Litecoin (LTC) Payments with No Custody",
+    metaDescription: "Accept Litecoin straight into your own wallet: priced at the live rate, matched by exact amount and counted after two blocks. 0.5% fee, no chargebacks.",
+    heroSubtitle: "Litecoin is one of the longest-running cryptocurrencies, with two-and-a-half-minute blocks and fees of about a cent. Payvify prices the invoice in LTC and credits it after two confirmations.",
+    pegAndVolatilityProfile: "Market-priced coin with a fixed 84,000,000 supply. The invoice is converted to LTC (8 decimals) at the live rate when the customer chooses it.",
+    settlementSpeed: "~2.5 minute blocks · 2 confirmations",
+    typicalGasRange: "~$0.01",
+    whyMerchantsChoose: [
+      {
+        title: "Low fees for small orders",
+        description: "About a cent per payment, so even a few-dollar order is practical.",
+      },
+      {
+        title: "Your own SegWit address",
+        description: "Payments go to your ltc1, L or M address; nothing is held by Payvify.",
+      },
+      {
+        title: "Checked like Bitcoin",
+        description: "Exact amount to your address, two confirmations, sender screened against sanctions lists.",
+      },
+    ],
+    supportedNetworks: [
+      {
+        network: "Litecoin Mainnet",
+        chainSlug: "litecoin",
+        chainId: "Litecoin L1",
+        decimals: 8,
+        finality: "2 blocks (~5 minutes)",
+        avgGas: "~$0.01",
+        contractNote: "Native UTXO · ltc1 SegWit, L... and M... addresses",
+      },
+    ],
+    sampleMonthlyVolumeUsd: 20000,
+    faqs: [
+      {
+        question: "Which wallets can pay a Litecoin invoice?",
+        answer: "Any Litecoin wallet or exchange. The checkout shows a litecoin: QR code with the amount, plus the address and amount to copy.",
+      },
+      {
+        question: "How many confirmations are required?",
+        answer: "Two by default, about five minutes; the operator can change it.",
+      },
+      {
+        question: "Why is my 3... address refused?",
+        answer: "That form is also a valid Bitcoin address; to make sure a Bitcoin address is never used for Litecoin by mistake, use an ltc1, L or M address.",
+      },
+    ],
+  },
+  doge: {
+    slug: "doge",
+    symbol: "DOGE",
+    name: "Dogecoin",
+    badge: "One-Minute Blocks, Everyday Spending",
+    heroTitle: "Accept Dogecoin (DOGE) Payments Straight to Your Wallet",
+    metaTitle: "Accept Dogecoin (DOGE) Payments with No Custody",
+    metaDescription: "Accept Dogecoin directly into your own wallet, priced at the live rate and counted after six one-minute blocks. Flat 0.5% fee, no custody, no chargebacks.",
+    heroSubtitle: "Dogecoin is widely held for everyday spending and tipping. Payvify converts your invoice to DOGE at the live rate and credits it after six one-minute blocks.",
+    pegAndVolatilityProfile: "Market-priced coin. The invoice is converted to DOGE (8 decimals, in koinu) at the live rate when the customer chooses it.",
+    settlementSpeed: "~1 minute blocks · 6 confirmations",
+    typicalGasRange: "~$0.01",
+    whyMerchantsChoose: [
+      {
+        title: "A large community of spenders",
+        description: "Accept the coin many customers already hold and like to spend.",
+      },
+      {
+        title: "Cheap and quick",
+        description: "About a cent per payment and roughly six minutes to count.",
+      },
+      {
+        title: "Straight to your wallet",
+        description: "Payments go to your D... address; Payvify never holds them.",
+      },
+    ],
+    supportedNetworks: [
+      {
+        network: "Dogecoin Mainnet",
+        chainSlug: "dogecoin",
+        chainId: "Dogecoin L1",
+        decimals: 8,
+        finality: "6 blocks (~6 minutes)",
+        avgGas: "~$0.01",
+        contractNote: "Native UTXO · D... (P2PKH) and A.../9... (P2SH) addresses",
+      },
+    ],
+    sampleMonthlyVolumeUsd: 10000,
+    faqs: [
+      {
+        question: "How does Payvify find a Dogecoin payment?",
+        answer: "By the exact amount sent to your address, through dogechain.com's API; the customer can also paste the transaction ID.",
+      },
+      {
+        question: "How is the 0.5% fee collected?",
+        answer: "It is added to your fee balance; the payment itself goes in full to your address.",
+      },
+      {
+        question: "Can a DOGE payment be charged back?",
+        answer: "No. Once the blocks confirm, the payment cannot be reversed by the sender or anyone else.",
       },
     ],
   },

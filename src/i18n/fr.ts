@@ -50,10 +50,10 @@ export const fr: TranslationDictionary = {
     networkGasLabel: "Gaz Moyen",
   },
   hero: {
-    badge: "Infrastructure Multi-Chaînes 100% Non-Custodiale (EVM · Solana · Bitcoin)",
+    badge: "Passerelle de paiement crypto non custodiale pour les marchands",
     title: "Acceptez USDC, USDT, SOL et BTC dans le Monde Entier avec 0.5% de Frais",
     subtitle:
-      "Acheminez les paiements directement du portefeuille client vers votre trésorerie marchande sur Base, Solana, Bitcoin, Polygon, Arbitrum et BNB Smart Chain. Zéro rétrofacturation, zéro réserve bloquée.",
+      "Acheminez les paiements directement du portefeuille client vers votre trésorerie marchande sur Base, Solana, Bitcoin, TRON, Polygon, Arbitrum, BNB Smart Chain, Litecoin et Dogecoin. Zéro rétrofacturation, zéro réserve bloquée.",
     ctaPrimary: "Créer un Compte Marchand",
     ctaSecondary: "Explorer l'API REST et Webhooks",
     statFeeLabel: "Frais Atomiques Fixes (Plafond 5% dans Solidity)",

@@ -73,6 +73,11 @@ const SOLUTIONS_MENU_LINKS = [
     desc: "Direct SegWit & Taproot BTC settlement",
   },
   {
+    href: "/networks/tron",
+    label: "TRON USDT Gateway",
+    desc: "USDT TRC-20 and TRX, final in about a minute",
+  },
+  {
     href: "/compare/non-custodial-vs-custodial",
     label: "Compare Gateways",
     desc: "Non-custodial vs. custodial economics",

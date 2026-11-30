@@ -468,10 +468,10 @@ export const en: TranslationDictionary = {
     networkGasLabel: "Avg Gas",
   },
   hero: {
-    badge: "100% Non-Custodial Multi-Chain Infrastructure (EVM · Solana · Bitcoin)",
+    badge: "Non-custodial crypto payment gateway for merchants",
     title: "Accept USDC, USDT, SOL & BTC Globally with Zero Custody and 0.5% Routing",
     subtitle:
-      "Route payments directly from customer wallets into your merchant treasury across Base, Solana, Bitcoin, Polygon, Arbitrum, and BNB Smart Chain. Zero chargebacks, zero rolling reserves, zero KYC lockups.",
+      "Route payments directly from customer wallets into your merchant treasury across Base, Solana, Bitcoin, TRON, Polygon, Arbitrum, BNB Smart Chain, Litecoin and Dogecoin. Zero chargebacks, zero rolling reserves, zero KYC lockups.",
     ctaPrimary: "Create Merchant Account",
     ctaSecondary: "Explore REST API & Webhooks",
     statFeeLabel: "Flat Atomic Fee (Max 5% Cap in Solidity)",

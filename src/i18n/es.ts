@@ -50,10 +50,10 @@ export const es: TranslationDictionary = {
     networkGasLabel: "Gas Prom.",
   },
   hero: {
-    badge: "Infraestructura Multicadena 100% No Custodial (EVM · Solana · Bitcoin)",
+    badge: "Pasarela de pagos cripto sin custodia para comercios",
     title: "Acepte USDC, USDT, SOL y BTC Globalmente sin Custodia y con 0.5% Fijo",
     subtitle:
-      "Enrute pagos directamente desde la billetera del cliente hacia su tesorería comercial en Base, Solana, Bitcoin, Polygon, Arbitrum y BNB Smart Chain. Cero contracargos y cero reservas retenidas.",
+      "Enrute pagos directamente desde la billetera del cliente hacia su tesorería comercial en Base, Solana, Bitcoin, TRON, Polygon, Arbitrum, BNB Smart Chain, Litecoin y Dogecoin. Cero contracargos y cero reservas retenidas.",
     ctaPrimary: "Crear Cuenta de Comerciante",
     ctaSecondary: "Explorar API REST y Webhooks",
     statFeeLabel: "Comisión Atómica Fija (Máx 5% en Solidity)",

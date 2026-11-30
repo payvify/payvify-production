@@ -50,10 +50,10 @@ export const de: TranslationDictionary = {
     networkGasLabel: "Ø Gas",
   },
   hero: {
-    badge: "100% Non-Custodial Multi-Chain-Infrastruktur (EVM · Solana · Bitcoin)",
+    badge: "Non-Custodial Krypto-Zahlungsgateway für Händler",
     title: "USDC, USDT, SOL & BTC Weltweit Akzeptieren ohne Verwahrung bei 0,5% Gebühr",
     subtitle:
-      "Leiten Sie Zahlungen auf Base, Solana, Bitcoin, Polygon, Arbitrum und BNB Smart Chain direkt von der Kunden-Wallet in Ihre Händler-Wallet. Keine Rückbuchungen, keine eingefrorenen Reserven.",
+      "Leiten Sie Zahlungen auf Base, Solana, Bitcoin, TRON, Polygon, Arbitrum, BNB Smart Chain, Litecoin und Dogecoin direkt von der Kunden-Wallet in Ihre Händler-Wallet. Keine Rückbuchungen, keine eingefrorenen Reserven.",
     ctaPrimary: "Händlerkonto Erstellen",
     ctaSecondary: "REST-API & Webhooks Entdecken",
     statFeeLabel: "Atomare Pauschalgebühr (Max. 5% Limit in Solidity)",
